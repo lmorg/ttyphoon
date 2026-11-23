@@ -26,11 +26,13 @@ The pattern, shared by tool permissions and user questions:
 1. Go allocates a request ID and a buffered `chan string`, stored in a
    mutex-guarded package-level map.
 2. Go emits markdown links of the form
-   `ttyphoon://<kind>?request=<id>&<answer-param>=<value>`.
+   `ttyphoon://<kind>?request=<id>&<decision-param>=<value>`. User-question
+   write-in links use `mode=text` instead of an `answer` value.
 3. The requesting goroutine blocks on `select` over the channel and `ctx.Done()`.
 4. `markdown-utils.js` intercepts the scheme, cancels default navigation, and
    dispatches a `CustomEvent` carrying the parsed query parameters.
-5. `notes.js` marks the links resolved and calls the Wails binding.
+5. `notes.js` calls the Wails binding and marks the links resolved only after
+   the binding succeeds.
 6. Go looks up the ID, deletes it from the map, and sends on the channel.
 
 Established conventions:
@@ -39,12 +41,16 @@ Established conventions:
   an error. Streamed content is re-rendered, so the same link can be clicked
   twice or survive a re-render; treating that as an error produced spurious
   `Failed to resolve …` notifications.
-- **The frontend forwards parameters verbatim.** Adding or renaming a decision
-  value requires no JavaScript change.
+- **Answer values are forwarded verbatim.** Adding or renaming a choice value
+  requires no JavaScript change. New query parameters that affect interaction
+  behavior must be parsed by `markdown-utils.js` and included in the event.
 - **Resolved links are visually marked** — dimmed and struck through, with the
   chosen option highlighted — and have their `href` removed.
 - **Cancellation is honoured.** The waiting goroutine also selects on `ctx.Done()`
   and removes its pending request on timeout or stop.
+- **Prompt dismissal is not resolution.** A user-question write-in link opens a
+  text prompt; cancelling it or submitting blank text leaves the request and its
+  links active.
 
 ## Consequences
 

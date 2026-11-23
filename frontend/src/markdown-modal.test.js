@@ -57,6 +57,26 @@ describe('markdown modal', () => {
         expect(document.body.classList.contains('markdown-modal-open')).toBe(true);
     });
 
+    it('routes modal events only to their target Notes window', async () => {
+        initMarkdownModal({ windowID: 'detached-window' });
+        const handler = modalEventHandler();
+        const overlay = document.getElementById('markdown-modal-overlay');
+
+        handler({ windowID: 'main', markdown: '# Main window' });
+        await flushPromises();
+        expect(overlay.style.display).toBe('none');
+
+        handler({ windowID: 'detached-window', markdown: '# Detached window' });
+        await flushPromises();
+        expect(document.getElementById('markdown-modal-body').textContent).toContain('Detached window');
+        expect(overlay.style.display).toBe('flex');
+
+        overlay.style.display = 'none';
+        handler('# Unscoped legacy event');
+        await flushPromises();
+        expect(overlay.style.display).toBe('none');
+    });
+
     it('adds Notes table actions to the table context menu', async () => {
         const filterItem = { title: 'SQL filter...', icon: 0xf0b0, onSelect: vi.fn() };
         const tableMenuItems = vi.fn(() => [filterItem]);

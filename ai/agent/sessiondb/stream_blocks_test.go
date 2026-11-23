@@ -63,6 +63,26 @@ func TestStreamBlockLifecycle(t *testing.T) {
 	}
 }
 
+func TestFinalizeStreamPromptWithoutProvisionalRowLeavesBlocksUnfinalized(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const workspace = "missing-provisional-prompt-test"
+	if err := CreateStreamBlock(workspace, AIStreamBlock{
+		SessionID: 1, RunID: 7, BlockID: "answer",
+		Kind: StreamBlockText, Status: "closed", Content: "Response",
+	}, "finish"); err != nil {
+		t.Fatal(err)
+	}
+	if err := FinalizeStreamPrompt(workspace, 1, 7, 42, "finish", PromptStatusSuccess); err == nil {
+		t.Fatal("finalization succeeded without provisional prompt metadata")
+	}
+	if blocks, err := ListStreamBlockMeta(workspace, 1, 42); err != nil || len(blocks) != 0 {
+		t.Fatalf("unexpected finalized blocks = %+v, error = %v", blocks, err)
+	}
+	if blocks, err := listStreamBlockMetaByRun(workspace, 1, 7); err != nil || len(blocks) != 1 || blocks[0].PromptID != 0 {
+		t.Fatalf("original run blocks = %+v, error = %v", blocks, err)
+	}
+}
+
 func TestDatabaseAllocatesPersistentRunAndBlockIDs(t *testing.T) {
 	workspace := "stream-database-owned-id-test"
 	state, err := CreateSession(workspace, "", 24)

@@ -1649,6 +1649,17 @@ body {
     box-sizing: border-box;
 }
 
+.notes-view .notes-empty-document {
+    display: none;
+}
+
+.notes-view[data-empty="true"] .notes-empty-document {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+}
+
 /* Open documents (ADR 0100), above the view mode tabs. */
 .notes-view .notes-doc-tabs {
     display: flex;
@@ -2151,6 +2162,11 @@ body {
 
 .notes-view .notes-csv-view-wrap[data-active="true"] {
     display: block;
+}
+
+.notes-view[data-empty="true"] .notes-mode-tab,
+.notes-view[data-empty="true"] .notes-view-panel > [role="tabpanel"] {
+    display: none;
 }
 
 .notes-view .notes-csv-view {

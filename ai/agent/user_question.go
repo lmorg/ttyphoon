@@ -83,7 +83,7 @@ func formatUserQuestionRequestMarkdown(question, requestID string, choices []str
 	var lines []string
 	lines = append(lines, fmt.Sprintf("\n\n**Question**\n\n%s", question))
 	if len(choices) == 0 {
-		lines = append(lines, fmt.Sprintf("\n\n- [Answer](ttyphoon://ai-user-question?request=%s&answer=%s)", requestID, url.QueryEscape("answer")))
+		lines = append(lines, fmt.Sprintf("\n\n- [Write an answer...](ttyphoon://ai-user-question?request=%s&mode=text)", requestID))
 		return strings.Join(lines, "\n") + "\n\n"
 	}
 
@@ -95,5 +95,6 @@ func formatUserQuestionRequestMarkdown(question, requestID string, choices []str
 		encoded := url.QueryEscape(label)
 		lines = append(lines, fmt.Sprintf("- [%s](ttyphoon://ai-user-question?request=%s&answer=%s)", label, requestID, encoded))
 	}
+	lines = append(lines, fmt.Sprintf("- [Write my own answer...](ttyphoon://ai-user-question?request=%s&mode=text)", requestID))
 	return strings.Join(lines, "\n") + "\n\n"
 }

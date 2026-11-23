@@ -119,6 +119,31 @@ function createApi(overrides = {}) {
 }
 
 describe('Notes Git panel', () => {
+    it('keeps detached Git status pinned to its captured project root', async () => {
+        const elements = createElements();
+        const api = createApi();
+        const panel = initNotesGitPanel(elements, api, { fixedProjectRoot: '/pinned/repo' });
+        await flushPromises();
+
+        expect(api.getCurrentProject).not.toHaveBeenCalled();
+        expect(api.getStatus).toHaveBeenCalledWith('/pinned/repo');
+        expect(panel.getCurrentRoot()).toBe('/pinned/repo');
+
+        const handlers = Object.fromEntries(api.eventsOn.mock.calls);
+        expect(handlers.notesContextChanged).toBeUndefined();
+        handlers.notesGitStatusChanged({
+            root: '/other/repo',
+            status: { root: '/other/repo', branch: 'other', clean: true, files: [] },
+        });
+        expect(elements.gitBranch.textContent).toBe('main');
+
+        handlers.notesGitStatusChanged({
+            root: '/pinned/repo',
+            status: { root: '/pinned/repo', branch: 'pinned-update', clean: true, files: [] },
+        });
+        expect(elements.gitBranch.textContent).toBe('pinned-update');
+    });
+
     it.each(['read', 'open', 'comparison'])('notifies diff %s errors without replacing the Git file list', async (failure) => {
         const elements = createElements();
         const notify = vi.fn();

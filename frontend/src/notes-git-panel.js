@@ -40,6 +40,14 @@ export function initNotesGitPanel(elements, api, options = {}) {
         return null;
     }
 
+    if (options.interactiveActionsUnavailable) {
+        elements.gitCommitToggle.hidden = true;
+        elements.gitPush.hidden = true;
+    }
+    if (typeof options.showWorkspaceMenu !== 'function') {
+        elements.gitWorkspace.hidden = true;
+    }
+
     let projectRoot = '';
     let requestGeneration = 0;
     let currentStatus = null;
@@ -58,6 +66,8 @@ export function initNotesGitPanel(elements, api, options = {}) {
     let watchActive = false;
     let remoteRequest = 0;
     let fileFilterRequest = 0;
+    const hasFixedProjectRoot = typeof options.fixedProjectRoot === 'string';
+    const fixedProjectRoot = hasFixedProjectRoot ? options.fixedProjectRoot : '';
     const statusCache = new Map();
 
     const syncStatusWatch = () => {
@@ -594,7 +604,10 @@ export function initNotesGitPanel(elements, api, options = {}) {
             const result = await api.runGitAction(projectRoot, 'commit', { message });
             const { mode, ...output } = result || {};
             if (output.error) {
-                options.notify?.('Commit failed. See terminal for output', 'error');
+                options.notify?.(
+                    options.interactiveActionsUnavailable ? output.error : 'Commit failed. See terminal for output',
+                    'error',
+                );
                 return;
             }
             elements.gitCommitMessage.value = '';
@@ -744,12 +757,17 @@ export function initNotesGitPanel(elements, api, options = {}) {
     });
 
     if (typeof api.eventsOn === 'function') {
-        api.eventsOn('notesContextChanged', (context) => {
-            void setProjectRoot(context?.projectRoot || '');
-        });
+        if (!hasFixedProjectRoot) {
+            api.eventsOn('notesContextChanged', (context) => {
+                void setProjectRoot(context?.projectRoot || '');
+            });
+        }
         api.eventsOn('notesGitStatusChanged', (event) => {
             const root = rootKey(event?.root);
             if (!root) {
+                return;
+            }
+            if (hasFixedProjectRoot && root !== rootKey(fixedProjectRoot)) {
                 return;
             }
             if (event?.error) {
@@ -778,7 +796,11 @@ export function initNotesGitPanel(elements, api, options = {}) {
         });
     }
 
-    void api.getCurrentProject().then(setProjectRoot).catch(() => setProjectRoot(''));
+    if (hasFixedProjectRoot) {
+        void setProjectRoot(fixedProjectRoot);
+    } else {
+        void api.getCurrentProject().then(setProjectRoot).catch(() => setProjectRoot(''));
+    }
 
     return {
         refresh,

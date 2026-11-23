@@ -8,7 +8,7 @@ import { initTerminalPopupMenu } from './popup_menu';
 import { initInputBox } from './inputbox';
 import { showFullscreenImageOverlay } from './fullscreen-image-overlay';
 import { bindSharedTooltipEvents, bindSharedTooltipMouseTracking, closeSharedTooltip, showSharedTooltip } from './shared_tooltip';
-import { DARKEN_BACKGROUND_OVERLAY } from './style-utils';
+import { DARKEN_BACKGROUND_OVERLAY, getPopupMenuThemeStyles } from './style-utils';
 import dingSound from './assets/sound/ding.mp3';
 
 (document.getElementById('terminal-pane') || document.querySelector('#app')).innerHTML = `
@@ -670,14 +670,9 @@ function applyTerminalStyles(result) {
             --terminal-green-20: rgba(${result.colors.green.Red}, ${result.colors.green.Green}, ${result.colors.green.Blue}, 0.2);
             --terminal-red: rgb(${result.colors.red.Red}, ${result.colors.red.Green}, ${result.colors.red.Blue});
             --terminal-red-20: rgba(${result.colors.red.Red}, ${result.colors.red.Green}, ${result.colors.red.Blue}, 0.2);
-            --terminal-menu-fg: rgb(${result.colors.fg.Red}, ${result.colors.fg.Green}, ${result.colors.fg.Blue});
-            --terminal-menu-bg: rgb(${result.colors.bg.Red}, ${result.colors.bg.Green}, ${result.colors.bg.Blue});
-            --terminal-menu-border: rgba(${result.colors.selection.Red}, ${result.colors.selection.Green}, ${result.colors.selection.Blue}, 0.3);
-            --terminal-menu-separator: rgba(${result.colors.fg.Red}, ${result.colors.fg.Green}, ${result.colors.fg.Blue}, 0.1);
-            --terminal-menu-hover: rgba(${result.colors.selection.Red}, ${result.colors.selection.Green}, ${result.colors.selection.Blue}, 0.4);
-            --terminal-menu-font: ${result.fontFamily};
-            --terminal-menu-font-size: 12px;
         }
+
+        ${getPopupMenuThemeStyles(result)}
 
         #terminal-app {
             display: flex;

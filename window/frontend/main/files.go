@@ -3,6 +3,7 @@ package mainwindow
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -17,6 +18,7 @@ import (
 	"github.com/lmorg/ttyphoon/utils/lsp"
 	"github.com/lmorg/ttyphoon/utils/notes"
 	runtime "github.com/lmorg/ttyphoon/utils/wailsruntime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type GetFileReturnT struct {
@@ -32,8 +34,19 @@ type NotesGrepReturnT = grep.ReturnValue
 type NotesGrepOptionsT = grep.Options
 
 func (a *WApp) GetFile(filename string) GetFileReturnT {
-	filename = a.filePath(filename)
+	return a.getFileForContext(filename, a.currentNotesContext(), "")
+}
 
+func (a *WApp) GetFileForWindow(windowID, filename string) GetFileReturnT {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return GetFileReturnT{Error: fmt.Sprintf("Notes window %q is not registered", windowID)}
+	}
+	return a.getFileForContext(filename, roots, windowID)
+}
+
+func (a *WApp) getFileForContext(filename string, roots notes.FileContext, windowID string) GetFileReturnT {
+	filename = a.filePathForContext(filename, roots, "")
 	stat, err := os.Stat(filename)
 	if err != nil {
 		//log.Println(err)
@@ -58,7 +71,11 @@ func (a *WApp) GetFile(filename string) GetFileReturnT {
 		return GetFileReturnT{Error: err.Error()}
 	}
 
-	a.setMarkdownBaseDir(filepath.Dir(filename))
+	if windowID == "" {
+		a.setMarkdownBaseDir(filepath.Dir(filename))
+	} else {
+		a.setMarkdownBaseDirForWindow(windowID, filepath.Dir(filename))
+	}
 
 	if bytes.Contains(b[:min(1024, len(b))], []byte{0}) {
 		return GetFileReturnT{Contents: base64.StdEncoding.EncodeToString(b), Binary: true}
@@ -71,13 +88,19 @@ func (a *WApp) GetFile(filename string) GetFileReturnT {
 // If projectPath is set, $PROJECT in filename is expanded against projectPath,
 // which keeps autosave bound to the project where the file was opened.
 func (a *WApp) SaveFile(filename, contents, projectPath string) error {
-	var absPath string
-	if projectPath == "" {
-		absPath = a.filePath(filename)
-	} else {
-		absPath = a.filePathWithProject(filename, projectPath)
-	}
+	return a.saveFileForContext(filename, contents, a.currentNotesContext(), projectPath)
+}
 
+func (a *WApp) SaveFileForWindow(windowID, filename, contents string) error {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.saveFileForContext(filename, contents, roots, "")
+}
+
+func (a *WApp) saveFileForContext(filename, contents string, roots notes.FileContext, projectPath string) error {
+	absPath := a.filePathForContext(filename, roots, projectPath)
 	dir := filepath.Dir(absPath)
 	_, statErr := os.Stat(dir)
 	created := os.IsNotExist(statErr)
@@ -97,7 +120,7 @@ func (a *WApp) SaveFile(filename, contents, projectPath string) error {
 	notes.NotifyFileChanges(absPath)
 
 	if created {
-		a.notifyLspWorkspaceFiles(func(t *lsp.Transport) error {
+		a.notifyLspWorkspaceFilesForProject(roots.PathProjectRoot, func(t *lsp.Transport) error {
 			return lsp.NotifyDidCreateFiles(t, []string{absPath})
 		})
 	}
@@ -106,8 +129,19 @@ func (a *WApp) SaveFile(filename, contents, projectPath string) error {
 }
 
 func (a *WApp) SaveBinaryFile(filename, base64Contents string) error {
-	filename = a.filePath(filename)
+	return a.saveBinaryFileForContext(filename, base64Contents, a.currentNotesContext())
+}
 
+func (a *WApp) SaveBinaryFileForWindow(windowID, filename, base64Contents string) error {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.saveBinaryFileForContext(filename, base64Contents, roots)
+}
+
+func (a *WApp) saveBinaryFileForContext(filename, base64Contents string, roots notes.FileContext) error {
+	filename = a.filePathForContext(filename, roots, "")
 	if err := os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
 		return fmt.Errorf("create directory for binary file: %w", err)
 	}
@@ -158,8 +192,76 @@ func (a *WApp) SaveCodeDialog(defaultFilename string) (string, error) {
 	return path, nil
 }
 
+func (a *WApp) SaveImageDialogForWindow(windowID, defaultFilename string) (string, error) {
+	return a.saveFileDialogForNotesWindow(windowID, runtime.SaveDialogOptions{
+		Title:           "Save Image",
+		DefaultFilename: defaultFilename,
+		Filters: []runtime.FileFilter{
+			{
+				DisplayName: "Images",
+				Pattern:     "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.svg",
+			},
+		},
+	})
+}
+
+func (a *WApp) SaveCodeDialogForWindow(windowID, defaultFilename string) (string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.saveFileDialogForNotesWindow(windowID, runtime.SaveDialogOptions{
+		Title:            "Save Code Block",
+		DefaultDirectory: roots.PathProjectRoot,
+		DefaultFilename:  defaultFilename,
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Code files", Pattern: "*.txt;*.md;*.go;*.js;*.ts;*.py;*.sh;*.json;*.yaml;*.yml;*.html;*.css"},
+		},
+	})
+}
+
+func (a *WApp) saveFileDialogForNotesWindow(windowID string, options runtime.SaveDialogOptions) (string, error) {
+	window, err := a.notesWindowForDialog(windowID)
+	if err != nil {
+		return "", err
+	}
+	ctx := runtime.WithRuntime(a.ctx, &wailsDesktopRuntime{app: a.wailsApp, window: window})
+	return runtime.SaveFileDialog(ctx, options)
+}
+
+func (a *WApp) notesWindowForDialog(windowID string) (application.Window, error) {
+	if a.wailsApp == nil || a.ctx == nil || windowID == "" {
+		return nil, errors.New("Notes window runtime is not ready")
+	}
+	if _, ok := a.notesWindowContext(windowID); !ok {
+		return nil, fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	var window application.Window
+	if notesWindowID(windowID) == "main" {
+		if a.mainWindow == nil {
+			return nil, errors.New("main Notes window is not available")
+		}
+		window = a.mainWindow
+	} else {
+		var ok bool
+		window, ok = a.wailsApp.Window.GetByName("notes-" + windowID)
+		if !ok {
+			return nil, fmt.Errorf("Notes window %q is not available", windowID)
+		}
+	}
+	return window, nil
+}
+
 func (a *WApp) GetFileMetaMarkdown(filename string) string {
 	return meta.DocumentForPath(a.filePath(filename))
+}
+
+func (a *WApp) GetFileMetaMarkdownForWindow(windowID, filename string) string {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return ""
+	}
+	return meta.DocumentForPath(a.filePathForContext(filename, roots, ""))
 }
 
 func (a *WApp) ComposeNoteLocationPath(location, name string) string {
@@ -170,21 +272,42 @@ func (a *WApp) ResolveNoteLocation(path string) string {
 	return a.notesPathForHistory(path)
 }
 
+func (a *WApp) ResolveNoteLocationForWindow(windowID, path string) (string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	absolute := a.filePathForContext(path, roots, "")
+	return a.notesPathForHistoryForContext(absolute, roots), nil
+}
+
 func (a *WApp) RenameFile(oldPath, newPath string) error {
-	oldAbsPath := a.filePath(oldPath)
-	newAbsPath := a.filePath(newPath)
+	return a.renameFileForContext(oldPath, newPath, a.currentNotesContext())
+}
+
+func (a *WApp) RenameFileForWindow(windowID, oldPath, newPath string) error {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.renameFileForContext(oldPath, newPath, roots)
+}
+
+func (a *WApp) renameFileForContext(oldPath, newPath string, roots notes.FileContext) error {
+	oldAbsPath := a.filePathForContext(oldPath, roots, "")
+	newAbsPath := a.filePathForContext(newPath, roots, "")
 	err := os.Rename(oldAbsPath, newAbsPath)
 	if err != nil {
 		return err
 	}
 	notes.NotifyFileChanges(oldAbsPath, newAbsPath)
 
-	err = notes.HistoryListRename(a.notesHistoryWorkspace(), oldAbsPath, newAbsPath)
+	err = notes.HistoryListRename(roots.GroupName, oldAbsPath, newAbsPath)
 	if err != nil {
 		return err
 	}
 
-	a.notifyLspWorkspaceFiles(func(t *lsp.Transport) error {
+	a.notifyLspWorkspaceFilesForProject(roots.PathProjectRoot, func(t *lsp.Transport) error {
 		return lsp.NotifyDidRenameFiles(t, [][2]string{{oldAbsPath, newAbsPath}})
 	})
 
@@ -192,19 +315,31 @@ func (a *WApp) RenameFile(oldPath, newPath string) error {
 }
 
 func (a *WApp) DeleteFile(filename string) error {
-	absPath := a.filePath(filename)
+	return a.deleteFileForContext(filename, a.currentNotesContext())
+}
+
+func (a *WApp) DeleteFileForWindow(windowID, filename string) error {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.deleteFileForContext(filename, roots)
+}
+
+func (a *WApp) deleteFileForContext(filename string, roots notes.FileContext) error {
+	absPath := a.filePathForContext(filename, roots, "")
 	err := os.Remove(absPath)
 	if err != nil {
 		return err
 	}
 	notes.NotifyFileChanges(absPath)
 
-	err = notes.HistoryListDelete(a.notesHistoryWorkspace(), absPath)
+	err = notes.HistoryListDelete(roots.GroupName, absPath)
 	if err != nil {
 		return err
 	}
 
-	a.notifyLspWorkspaceFiles(func(t *lsp.Transport) error {
+	a.notifyLspWorkspaceFilesForProject(roots.PathProjectRoot, func(t *lsp.Transport) error {
 		return lsp.NotifyDidDeleteFiles(t, []string{absPath})
 	})
 

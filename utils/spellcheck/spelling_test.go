@@ -87,6 +87,62 @@ func TestParseAspellOutput_CorrectWord(t *testing.T) {
 	}
 }
 
+func TestParseAspellMultilineOutputUTF16Offsets(t *testing.T) {
+	tests := []struct {
+		name   string
+		text   string
+		output string
+		starts []int
+		length int
+	}{
+		{
+			name:   "ASCII across blank lines",
+			text:   "helo\n\nhello\nhelo",
+			output: "& helo 1 0: hello\n\n*\n\n& helo 1 0: hello\n",
+			starts: []int{0, 12},
+			length: 4,
+		},
+		{
+			name:   "accumulated Unicode in preceding lines",
+			text:   "helo\n\u201cquote\u201d\nhelo\n\u2014 \U0001f600\nhelo",
+			output: "& helo 1 0: hello\n\n*\n\n& helo 1 0: hello\n\n*\n\n& helo 1 0: hello\n",
+			starts: []int{0, 13, 23},
+			length: 4,
+		},
+		{
+			name:   "Unicode columns and repeated words on one line",
+			text:   "\u201cquote\u201d \U0001f600 helo helo",
+			output: "*\n& helo 1 10: hello\n& helo 1 15: hello\n",
+			starts: []int{11, 16},
+			length: 4,
+		},
+		{
+			name:   "non-ASCII misspelt word",
+			text:   "\U0001f600 caf\u00e9e",
+			output: "& caf\u00e9e 1 2: cafe\n",
+			starts: []int{3},
+			length: 5,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseAspellMultilineOutput(tt.text, tt.output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tt.starts) {
+				t.Fatalf("expected %d misspellings, got %+v", len(tt.starts), got)
+			}
+			for i, start := range tt.starts {
+				if got[i].WordStart != start || got[i].WordLength != tt.length {
+					t.Errorf("misspelling %d: expected UTF-16 range [%d, %d), got [%d, %d)",
+						i, start, start+tt.length, got[i].WordStart, got[i].WordStart+got[i].WordLength)
+				}
+			}
+		})
+	}
+}
+
 func TestParseAspellOutput_NoSuggestions(t *testing.T) {
 	input := `@(#) International Ispell Version 3.1.20 (but really Aspell 0.60.8.2)
 # xyzabc 5`

@@ -491,6 +491,10 @@ func (a *WApp) ShowGitWorktreeInfo(projectRoot, worktreePath string) error {
 	})
 }
 
+func (a *WApp) GetGitWorktreeInfo(projectRoot, worktreePath string) (string, error) {
+	return gitutils.RenderWorktreeInfo(projectRoot, worktreePath)
+}
+
 func (a *WApp) ShowGitRefInfo(projectRoot, name string, isTag bool) error {
 	renderer, ok := renderwebkit.CurrentRenderer()
 	if !ok {
@@ -503,6 +507,10 @@ func (a *WApp) ShowGitRefInfo(projectRoot, name string, isTag bool) error {
 	return showGitInfoModel(renderer, "git-info:"+kind+":"+name, func() (string, error) {
 		return gitutils.RenderGitRefInfo(projectRoot, name, isTag)
 	})
+}
+
+func (a *WApp) GetGitRefInfo(projectRoot, name string, isTag bool) (string, error) {
+	return gitutils.RenderGitRefInfo(projectRoot, name, isTag)
 }
 
 func showGitInfoModel(renderer types.Renderer, id string, generate func() (string, error)) error {

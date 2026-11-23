@@ -7,7 +7,7 @@ import (
 )
 
 // SpellCheckSuggestionT holds a misspelled word with correction suggestions.
-// WordStart is the absolute character offset within the checked text.
+// WordStart and WordLength use UTF-16 code units, matching frontend strings.
 type SpellCheckSuggestionT struct {
 	MisspeltWord string   `json:"misspeltWord"`
 	WordStart    int      `json:"wordStart"`

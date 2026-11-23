@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
@@ -16,6 +18,10 @@ import (
 )
 
 func (a *WApp) notifyLspStartError(languageID string, err error) {
+	a.notifyLspStartErrorForProject(a.GetCurrentProject(), languageID, err)
+}
+
+func (a *WApp) notifyLspStartErrorForProject(projectRoot, languageID string, err error) {
 	if err == nil {
 		return
 	}
@@ -24,7 +30,7 @@ func (a *WApp) notifyLspStartError(languageID string, err error) {
 
 	message := err.Error()
 
-	key := fmt.Sprintf("%s|%s", a.GetCurrentProject(), languageID)
+	key := fmt.Sprintf("%s|%s", projectRoot, languageID)
 	a.lspStartErrMu.Lock()
 	if prev, ok := a.lspStartErrs[key]; ok && prev == message {
 		a.lspStartErrMu.Unlock()
@@ -44,18 +50,258 @@ func (a *WApp) notifyLspStartError(languageID string, err error) {
 }
 
 func (a *WApp) clearLspStartError(languageID string) {
-	key := fmt.Sprintf("%s|%s", a.GetCurrentProject(), languageID)
+	a.clearLspStartErrorForProject(a.GetCurrentProject(), languageID)
+}
+
+func (a *WApp) clearLspStartErrorForProject(projectRoot, languageID string) {
+	key := fmt.Sprintf("%s|%s", projectRoot, languageID)
 	a.lspStartErrMu.Lock()
 	defer a.lspStartErrMu.Unlock()
 	delete(a.lspStartErrs, key)
 }
 
+func (a *WApp) notesWindowLspPath(windowID, filePath string) (string, string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", "", fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	if filePath == "" {
+		return "", "", fmt.Errorf("Notes LSP file path is empty")
+	}
+	return a.filePathForContext(filePath, roots, ""), roots.PathProjectRoot, nil
+}
+
+func notesLspPathKey(absPath string) string {
+	return filepath.Clean(absPath)
+}
+
+func (a *WApp) setNotesLspProject(absPath, projectRoot string) {
+	if absPath == "" {
+		return
+	}
+	a.lspProjectMu.Lock()
+	if a.lspProjects == nil {
+		a.lspProjects = make(map[string]string)
+	}
+	a.lspProjects[notesLspPathKey(absPath)] = projectRoot
+	a.lspProjectMu.Unlock()
+}
+
+func (a *WApp) lockNotesWindowLsp(windowID notesWindowID) func() {
+	a.notesWindowLspMu.Lock()
+	if a.notesWindowLspLocks == nil {
+		a.notesWindowLspLocks = make(map[notesWindowID]*sync.Mutex)
+	}
+	lock := a.notesWindowLspLocks[windowID]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		a.notesWindowLspLocks[windowID] = lock
+	}
+	a.notesWindowLspMu.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (a *WApp) registerNotesLspWindow(absPath string, windowID notesWindowID) bool {
+	if absPath == "" {
+		return false
+	}
+	a.lspProjectMu.Lock()
+	if _, closing := a.lspClosingWindows[windowID]; closing {
+		a.lspProjectMu.Unlock()
+		return false
+	}
+	if a.lspWindows == nil {
+		a.lspWindows = make(map[string]map[notesWindowID]notesWindowDocumentRefs)
+	}
+	key := notesLspPathKey(absPath)
+	if a.lspWindows[key] == nil {
+		a.lspWindows[key] = make(map[notesWindowID]notesWindowDocumentRefs)
+	}
+	refs := a.lspWindows[key][windowID]
+	refs.lsp++
+	a.lspWindows[key][windowID] = refs
+	a.lspProjectMu.Unlock()
+	return true
+}
+
+func (a *WApp) registerNotesTyposWindow(absPath string, windowID notesWindowID) bool {
+	if absPath == "" {
+		return false
+	}
+	a.lspProjectMu.Lock()
+	if _, closing := a.lspClosingWindows[windowID]; closing {
+		a.lspProjectMu.Unlock()
+		return false
+	}
+	if a.lspWindows == nil {
+		a.lspWindows = make(map[string]map[notesWindowID]notesWindowDocumentRefs)
+	}
+	key := notesLspPathKey(absPath)
+	if a.lspWindows[key] == nil {
+		a.lspWindows[key] = make(map[notesWindowID]notesWindowDocumentRefs)
+	}
+	refs := a.lspWindows[key][windowID]
+	refs.typos++
+	a.lspWindows[key][windowID] = refs
+	a.lspProjectMu.Unlock()
+	return true
+}
+
+func (a *WApp) unregisterNotesLspWindow(absPath string, windowID notesWindowID) bool {
+	if absPath == "" {
+		return false
+	}
+	a.lspProjectMu.Lock()
+	key := notesLspPathKey(absPath)
+	owners := a.lspWindows[key]
+	refs := owners[windowID]
+	if refs.lsp > 0 {
+		refs.lsp--
+		if refs.lsp == 0 && refs.typos == 0 {
+			delete(owners, windowID)
+		} else {
+			owners[windowID] = refs
+		}
+		if len(owners) == 0 {
+			delete(a.lspWindows, key)
+		}
+		a.lspProjectMu.Unlock()
+		return true
+	}
+	a.lspProjectMu.Unlock()
+	return false
+}
+
+func (a *WApp) unregisterNotesTyposWindow(absPath string, windowID notesWindowID) bool {
+	if absPath == "" {
+		return false
+	}
+	a.lspProjectMu.Lock()
+	key := notesLspPathKey(absPath)
+	owners := a.lspWindows[key]
+	refs := owners[windowID]
+	if refs.typos > 0 {
+		refs.typos--
+		if refs.lsp == 0 && refs.typos == 0 {
+			delete(owners, windowID)
+		} else {
+			owners[windowID] = refs
+		}
+		if len(owners) == 0 {
+			delete(a.lspWindows, key)
+		}
+		a.lspProjectMu.Unlock()
+		return true
+	}
+	a.lspProjectMu.Unlock()
+	return false
+}
+
+func (a *WApp) notesLspProjectForPath(absPath string) string {
+	a.lspProjectMu.RLock()
+	projectRoot, ok := a.lspProjects[notesLspPathKey(absPath)]
+	a.lspProjectMu.RUnlock()
+	if ok {
+		return projectRoot
+	}
+	return a.GetCurrentProject()
+}
+
+func (a *WApp) notesLspWindowsForURI(uri string) []notesWindowID {
+	absPath, err := lsp.URIToFilePath(uri)
+	if err != nil {
+		return nil
+	}
+	a.lspProjectMu.RLock()
+	owners := a.lspWindows[notesLspPathKey(absPath)]
+	windowIDs := make([]notesWindowID, 0, len(owners))
+	for windowID, refs := range owners {
+		if refs.lsp > 0 || refs.typos > 0 {
+			windowIDs = append(windowIDs, windowID)
+		}
+	}
+	a.lspProjectMu.RUnlock()
+	return windowIDs
+}
+
+func (a *WApp) releaseNotesWindowLspDocuments(windowID notesWindowID) {
+	type documentRefs struct {
+		path string
+		refs notesWindowDocumentRefs
+	}
+	a.lspProjectMu.Lock()
+	if a.lspClosingWindows == nil {
+		a.lspClosingWindows = make(map[notesWindowID]struct{})
+	}
+	a.lspClosingWindows[windowID] = struct{}{}
+	a.lspProjectMu.Unlock()
+
+	unlock := a.lockNotesWindowLsp(windowID)
+	defer unlock()
+
+	var documents []documentRefs
+	a.lspProjectMu.Lock()
+	for path, owners := range a.lspWindows {
+		if refs, exists := owners[windowID]; exists {
+			documents = append(documents, documentRefs{path: path, refs: refs})
+			delete(owners, windowID)
+			if len(owners) == 0 {
+				delete(a.lspWindows, path)
+			}
+		}
+	}
+	a.lspProjectMu.Unlock()
+
+	for _, document := range documents {
+		for range document.refs.lsp {
+			a.closeNotesLspDocument(document.path)
+		}
+		for range document.refs.typos {
+			a.closeNotesTyposDocument(document.path)
+		}
+	}
+}
+
+func (a *WApp) clearNotesLspProjectIfUnused(absPath string) {
+	if a.lspDocs.Get(absPath) != nil || a.typosDocs.Get(absPath) != nil {
+		return
+	}
+	a.lspProjectMu.Lock()
+	delete(a.lspProjects, notesLspPathKey(absPath))
+	if len(a.lspWindows[notesLspPathKey(absPath)]) == 0 {
+		delete(a.lspWindows, notesLspPathKey(absPath))
+	}
+	a.lspProjectMu.Unlock()
+}
+
+type notesWindowDiagnosticsPayload struct {
+	lsp.DiagnosticsPayload
+	WindowID string `json:"windowID"`
+}
+
+func (a *WApp) notesWindowDiagnosticsForAll(payload lsp.DiagnosticsPayload) []notesWindowDiagnosticsPayload {
+	windowIDs := a.notesLspWindowsForURI(payload.URI)
+	scoped := make([]notesWindowDiagnosticsPayload, 0, len(windowIDs))
+	for _, windowID := range windowIDs {
+		scoped = append(scoped, notesWindowDiagnosticsPayload{
+			DiagnosticsPayload: payload,
+			WindowID:           string(windowID),
+		})
+	}
+	return scoped
+}
+
 func (a *WApp) notifyLspWorkspaceFiles(send func(t *lsp.Transport) error) {
+	a.notifyLspWorkspaceFilesForProject(a.GetCurrentProject(), send)
+}
+
+func (a *WApp) notifyLspWorkspaceFilesForProject(projectRoot string, send func(t *lsp.Transport) error) {
 	if a == nil || a.lspManager == nil || send == nil {
 		return
 	}
 
-	for _, sp := range a.lspManager.ServersForWorkspace(a.GetCurrentProject()) {
+	for _, sp := range a.lspManager.ServersForWorkspace(projectRoot) {
 		if sp == nil {
 			continue
 		}
@@ -98,6 +344,10 @@ func (a *WApp) NotesLspAvailableForRuntime(runtime string) bool {
 // starting it if necessary. Wires the diagnostics listener on first start.
 // Returns nil if no server is configured.
 func (a *WApp) notesLspServerFor(absPath, languageID string) *lsp.ServerProcess {
+	return a.notesLspServerForProject(absPath, languageID, a.notesLspProjectForPath(absPath))
+}
+
+func (a *WApp) notesLspServerForProject(absPath, languageID, projectRoot string) *lsp.ServerProcess {
 	if languageID == "" {
 		languageID = lsp.ResolveLanguageIDForFile(absPath)
 	}
@@ -134,11 +384,11 @@ func (a *WApp) notesLspServerFor(absPath, languageID string) *lsp.ServerProcess 
 		return nil
 	}
 
-	alreadyRunning := a.lspManager.Has(a.GetCurrentProject(), selectedLanguageID)
+	alreadyRunning := a.lspManager.Has(projectRoot, selectedLanguageID)
 
-	sp, err := a.lspManager.GetOrStart(a.ctx, a.GetCurrentProject(), selectedLanguageID, argv, initOptions, envFiles)
+	sp, err := a.lspManager.GetOrStart(a.ctx, projectRoot, selectedLanguageID, argv, initOptions, envFiles)
 	if err != nil {
-		a.notifyLspStartError(selectedLanguageID, err)
+		a.notifyLspStartErrorForProject(projectRoot, selectedLanguageID, err)
 		return nil
 	}
 
@@ -162,7 +412,9 @@ func (a *WApp) notesLspServerFor(absPath, languageID string) *lsp.ServerProcess 
 
 			return string(b), true
 		}, func(payload lsp.DiagnosticsPayload) {
-			runtime.EventsEmit(a.ctx, "notesLspDiagnostics", payload)
+			for _, scoped := range a.notesWindowDiagnosticsForAll(payload) {
+				runtime.EventsEmit(a.ctx, "notesLspDiagnostics", scoped)
+			}
 		}, func(payload lsp.LspProgressPayload) {
 			runtime.EventsEmit(a.ctx, "notesLspProgress", payload)
 		}, func(payload lsp.LspLogPayload) {
@@ -170,12 +422,12 @@ func (a *WApp) notesLspServerFor(absPath, languageID string) *lsp.ServerProcess 
 		})
 	}
 
-	if err := sp.EnsureInitialized(a.ctx, a.GetCurrentProject()); err != nil {
-		a.notifyLspStartError(selectedLanguageID, err)
+	if err := sp.EnsureInitialized(a.ctx, projectRoot); err != nil {
+		a.notifyLspStartErrorForProject(projectRoot, selectedLanguageID, err)
 		return nil
 	}
 
-	a.clearLspStartError(selectedLanguageID)
+	a.clearLspStartErrorForProject(projectRoot, selectedLanguageID)
 
 	return sp
 }
@@ -183,17 +435,46 @@ func (a *WApp) notesLspServerFor(absPath, languageID string) *lsp.ServerProcess 
 // NotesLspOpenDocument notifies the language server that a file was opened.
 func (a *WApp) NotesLspOpenDocument(filePath, languageID, content string) {
 	absPath := a.filePath(filePath)
-	sp := a.notesLspServerFor(absPath, languageID)
-	if sp == nil {
+	projectRoot := a.GetCurrentProject()
+	if !a.registerNotesLspWindow(absPath, "main") {
 		return
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	if !a.notesLspOpenDocumentAt(absPath, projectRoot, languageID, content) {
+		a.unregisterNotesLspWindow(absPath, "main")
+	}
+}
+
+func (a *WApp) notesLspOpenDocumentAt(absPath, projectRoot, languageID, content string) bool {
+	sp := a.notesLspServerForProject(absPath, languageID, projectRoot)
+	if sp == nil {
+		return false
 	}
 	t := sp.Transport()
 	if t == nil {
-		return
+		return false
 	}
 	if err := a.lspDocs.DidOpen(a.ctx, t, absPath, languageID, content); err != nil {
 		log.Printf("lsp: DidOpen %q: %v", absPath, err)
 	}
+	return true
+}
+
+func (a *WApp) NotesLspOpenDocumentForWindow(windowID, filePath, languageID, content string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, projectRoot, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	if !a.registerNotesLspWindow(absPath, notesWindowID(windowID)) {
+		return fmt.Errorf("Notes window %q is closing", windowID)
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	if !a.notesLspOpenDocumentAt(absPath, projectRoot, languageID, content) {
+		a.unregisterNotesLspWindow(absPath, notesWindowID(windowID))
+	}
+	return nil
 }
 
 // NotesLspChangeDocument notifies the language server of content changes.
@@ -219,6 +500,18 @@ func (a *WApp) NotesLspChangeDocument(filePath, content string) {
 	}
 }
 
+func (a *WApp) NotesLspChangeDocumentForWindow(windowID, filePath, content string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, projectRoot, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	a.NotesLspChangeDocument(absPath, content)
+	return nil
+}
+
 // NotesLspSaveDocument notifies the language server that a file was saved.
 func (a *WApp) NotesLspSaveDocument(filePath string) {
 	absPath := a.filePath(filePath)
@@ -239,22 +532,58 @@ func (a *WApp) NotesLspSaveDocument(filePath string) {
 	}
 }
 
+func (a *WApp) NotesLspSaveDocumentForWindow(windowID, filePath string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, projectRoot, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	a.NotesLspSaveDocument(absPath)
+	return nil
+}
+
 // NotesLspCloseDocument notifies the language server that a file was closed.
 func (a *WApp) NotesLspCloseDocument(filePath string) {
-	absPath := a.filePath(filePath)
+	a.notesLspCloseDocument(a.filePath(filePath), "main")
+}
+
+func (a *WApp) notesLspCloseDocument(absPath string, windowID notesWindowID) {
+	if !a.unregisterNotesLspWindow(absPath, windowID) {
+		return
+	}
+	a.closeNotesLspDocument(absPath)
+}
+
+func (a *WApp) closeNotesLspDocument(absPath string) {
 	doc := a.lspDocs.Get(absPath)
 	if doc == nil {
+		a.clearNotesLspProjectIfUnused(absPath)
 		return
 	}
 	sp := a.notesLspServerFor(absPath, doc.LanguageID)
 	if sp == nil {
 		a.lspDocs.DidClose(a.ctx, nil, absPath) //nolint:errcheck // just clean up store
+		a.clearNotesLspProjectIfUnused(absPath)
 		return
 	}
 	t := sp.Transport()
 	if err := a.lspDocs.DidClose(a.ctx, t, absPath); err != nil {
 		log.Printf("lsp: DidClose %q: %v", absPath, err)
 	}
+	a.clearNotesLspProjectIfUnused(absPath)
+}
+
+func (a *WApp) NotesLspCloseDocumentForWindow(windowID, filePath string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, _, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	a.notesLspCloseDocument(absPath, notesWindowID(windowID))
+	return nil
 }
 
 const typosLspLanguageID = "__typos_lsp__"
@@ -263,6 +592,10 @@ const typosLspLanguageID = "__typos_lsp__"
 // typos-lsp spellcheck server. Returns nil when typos-lsp is not configured or
 // failed to start, in which case callers fall back to aspell.
 func (a *WApp) notesTyposServer() *lsp.ServerProcess {
+	return a.notesTyposServerForProject(a.GetCurrentProject())
+}
+
+func (a *WApp) notesTyposServerForProject(projectRoot string) *lsp.ServerProcess {
 	argv := config.Config.Notes.SpellCheck.TyposLsp.Command
 	if len(argv) == 0 {
 		return nil
@@ -273,21 +606,21 @@ func (a *WApp) notesTyposServer() *lsp.ServerProcess {
 		clear(a.typosUnavail)
 		a.typosUnavailRevision = revision
 	}
-	unavailable := a.typosUnavail[a.GetCurrentProject()]
+	unavailable := a.typosUnavail[projectRoot]
 	a.typosMu.Unlock()
 	if unavailable {
 		return nil
 	}
 
 	initOptions := config.Config.Notes.SpellCheck.TyposLsp.InitOptions
-	alreadyRunning := a.lspManager.Has(a.GetCurrentProject(), typosLspLanguageID)
+	alreadyRunning := a.lspManager.Has(projectRoot, typosLspLanguageID)
 
-	sp, err := a.lspManager.GetOrStart(a.ctx, a.GetCurrentProject(), typosLspLanguageID, argv, initOptions, config.Config.Notes.SpellCheck.TyposLsp.EnvFiles)
+	sp, err := a.lspManager.GetOrStart(a.ctx, projectRoot, typosLspLanguageID, argv, initOptions, config.Config.Notes.SpellCheck.TyposLsp.EnvFiles)
 	if err != nil {
 		// typos-lsp is optional; do not surface a user-facing error. Record the
 		// failure so a missing binary isn't repeatedly respawned.
 		log.Printf("lsp: typos-lsp unavailable (%v); falling back to aspell", err)
-		a.markTyposUnavailable()
+		a.markTyposUnavailable(projectRoot)
 		return nil
 	}
 
@@ -298,23 +631,25 @@ func (a *WApp) notesTyposServer() *lsp.ServerProcess {
 			}
 			return "", false
 		}, func(payload lsp.DiagnosticsPayload) {
-			runtime.EventsEmit(a.ctx, "notesTyposDiagnostics", payload)
+			for _, scoped := range a.notesWindowDiagnosticsForAll(payload) {
+				runtime.EventsEmit(a.ctx, "notesTyposDiagnostics", scoped)
+			}
 		}, nil, nil)
 	}
 
-	if err := sp.EnsureInitialized(a.ctx, a.GetCurrentProject()); err != nil {
+	if err := sp.EnsureInitialized(a.ctx, projectRoot); err != nil {
 		log.Printf("lsp: typos-lsp init failed (%v); falling back to aspell", err)
-		a.lspManager.Stop(a.GetCurrentProject(), typosLspLanguageID)
-		a.markTyposUnavailable()
+		a.lspManager.Stop(projectRoot, typosLspLanguageID)
+		a.markTyposUnavailable(projectRoot)
 		return nil
 	}
 
 	return sp
 }
 
-func (a *WApp) markTyposUnavailable() {
+func (a *WApp) markTyposUnavailable(projectRoot string) {
 	a.typosMu.Lock()
-	a.typosUnavail[a.GetCurrentProject()] = true
+	a.typosUnavail[projectRoot] = true
 	a.typosMu.Unlock()
 }
 
@@ -328,7 +663,21 @@ func (a *WApp) NotesTyposAvailable() bool {
 // frontend then renders typos diagnostics and suppresses aspell for that
 // editor); false means the caller should keep using aspell.
 func (a *WApp) NotesTyposOpenDocument(filePath, languageID, content string) bool {
-	sp := a.notesTyposServer()
+	absPath := a.filePath(filePath)
+	projectRoot := a.GetCurrentProject()
+	if !a.registerNotesTyposWindow(absPath, "main") {
+		return false
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	opened := a.notesTyposOpenDocumentAt(absPath, projectRoot, languageID, content)
+	if !opened {
+		a.unregisterNotesTyposWindow(absPath, "main")
+	}
+	return opened
+}
+
+func (a *WApp) notesTyposOpenDocumentAt(absPath, projectRoot, languageID, content string) bool {
+	sp := a.notesTyposServerForProject(projectRoot)
 	if sp == nil {
 		return false
 	}
@@ -337,7 +686,6 @@ func (a *WApp) NotesTyposOpenDocument(filePath, languageID, content string) bool
 		return false
 	}
 
-	absPath := a.filePath(filePath)
 	if languageID == "" {
 		languageID = "plaintext"
 	}
@@ -345,10 +693,29 @@ func (a *WApp) NotesTyposOpenDocument(filePath, languageID, content string) bool
 	// Opens are reference counted: reopening an open document adds a
 	// reference and sends didChange if its content changed.
 	if err := a.typosDocs.DidOpen(a.ctx, t, absPath, languageID, content); err != nil {
+		a.typosDocs.DidClose(a.ctx, nil, absPath) //nolint:errcheck // roll back failed open
 		log.Printf("lsp: typos DidOpen %q: %v", absPath, err)
 		return false
 	}
 	return true
+}
+
+func (a *WApp) NotesTyposOpenDocumentForWindow(windowID, filePath, languageID, content string) (bool, error) {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, projectRoot, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return false, err
+	}
+	if !a.registerNotesTyposWindow(absPath, notesWindowID(windowID)) {
+		return false, fmt.Errorf("Notes window %q is closing", windowID)
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	opened := a.notesTyposOpenDocumentAt(absPath, projectRoot, languageID, content)
+	if !opened {
+		a.unregisterNotesTyposWindow(absPath, notesWindowID(windowID))
+	}
+	return opened, nil
 }
 
 // NotesTyposChangeDocument notifies typos-lsp of content changes.
@@ -357,7 +724,7 @@ func (a *WApp) NotesTyposChangeDocument(filePath, content string) {
 	if !a.typosDocs.IsOpen(absPath) {
 		return
 	}
-	sp := a.notesTyposServer()
+	sp := a.notesTyposServerForProject(a.notesLspProjectForPath(absPath))
 	if sp == nil {
 		return
 	}
@@ -370,23 +737,62 @@ func (a *WApp) NotesTyposChangeDocument(filePath, content string) {
 	}
 }
 
+func (a *WApp) NotesTyposChangeDocumentForWindow(windowID, filePath, content string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, projectRoot, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	a.setNotesLspProject(absPath, projectRoot)
+	a.NotesTyposChangeDocument(absPath, content)
+	return nil
+}
+
 // NotesTyposCloseDocument notifies typos-lsp that a document was closed.
 func (a *WApp) NotesTyposCloseDocument(filePath string) {
-	absPath := a.filePath(filePath)
-	if !a.typosDocs.IsOpen(absPath) {
+	a.notesTyposCloseDocument(a.filePath(filePath), "main")
+}
+
+func (a *WApp) notesTyposCloseDocument(absPath string, windowID notesWindowID) {
+	if !a.unregisterNotesTyposWindow(absPath, windowID) {
 		return
 	}
-	sp := a.notesTyposServer()
+	a.closeNotesTyposDocument(absPath)
+}
+
+func (a *WApp) closeNotesTyposDocument(absPath string) {
+	if !a.typosDocs.IsOpen(absPath) {
+		a.clearNotesLspProjectIfUnused(absPath)
+		return
+	}
+	sp := a.notesTyposServerForProject(a.notesLspProjectForPath(absPath))
 	if sp == nil {
+		a.typosDocs.DidClose(a.ctx, nil, absPath) //nolint:errcheck // just clean up store
+		a.clearNotesLspProjectIfUnused(absPath)
 		return
 	}
 	t := sp.Transport()
 	if t == nil {
+		a.typosDocs.DidClose(a.ctx, nil, absPath) //nolint:errcheck // just clean up store
+		a.clearNotesLspProjectIfUnused(absPath)
 		return
 	}
 	if err := a.typosDocs.DidClose(a.ctx, t, absPath); err != nil {
 		log.Printf("lsp: typos DidClose %q: %v", absPath, err)
 	}
+	a.clearNotesLspProjectIfUnused(absPath)
+}
+
+func (a *WApp) NotesTyposCloseDocumentForWindow(windowID, filePath string) error {
+	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
+	defer unlock()
+	absPath, _, err := a.notesWindowLspPath(windowID, filePath)
+	if err != nil {
+		return err
+	}
+	a.notesTyposCloseDocument(absPath, notesWindowID(windowID))
+	return nil
 }
 
 // NotesLspHover requests hover text at a document position.

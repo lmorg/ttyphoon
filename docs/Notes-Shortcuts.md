@@ -18,9 +18,25 @@ If there is no neighbouring view in the requested direction, the focus shortcut
 is left to the editor. Closing a dirty tab saves it first; if saving fails, the
 tab stays open.
 
+Closing the last document in a detached Notes window closes that window.
+The main window stays open: when it has no document, its editor area displays
+**No file open** and hides the View/Edit/Run and other mode tabs. The New
+and history controls remain available.
+
 The document tab context menu also offers **Close tab**, **Split right**, and
 **Split down**. Middle-click closes a tab. The command palette offers the tab
 navigation, close, reopen and split commands, including Split down.
+
+In a detached Notes window, `Cmd+P` opens a Notes-only command palette for
+document tabs, split views, saving, printing and opening files from that
+window's captured workspace. It does not expose terminal, workspace-switching,
+Git or AI commands. Application function-key hotkeys are not forwarded to the
+main terminal from detached Notes; editor-local shortcuts remain available.
+
+Detached Notes link menus offer clipboard and default-application actions.
+File links also offer editing, renaming and deletion in the originating
+window. Terminal and configured shell-command link actions are not offered.
+Printing and loading-progress messages stay in the originating Notes window.
 
 Dragged document tabs have four rounded corners, a border on every edge and
 75% opacity; tabs in the tab bar keep their usual style.

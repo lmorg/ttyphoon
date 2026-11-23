@@ -39,7 +39,7 @@ func (a *WApp) GetNotesFilesSnapshot(roots notes.FileContext, refresh bool) (Not
 	if a.notesIndexClosed {
 		return NotesFilesSnapshot{}, context.Canceled
 	}
-	if a.notesContext != roots {
+	if a.notesWindows == nil || !a.notesWindows.hasContext(roots) {
 		return NotesFilesSnapshot{}, context.Canceled
 	}
 	index := a.notesFileIndexLocked()

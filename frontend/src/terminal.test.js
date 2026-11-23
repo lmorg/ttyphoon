@@ -112,7 +112,8 @@ vi.mock('./fullscreen-image-overlay', () => ({
     showFullscreenImageOverlay: showFullscreenImageOverlayMock,
 }));
 
-vi.mock('./style-utils', () => ({
+vi.mock('./style-utils', async (importOriginal) => ({
+    ...await importOriginal(),
     DARKEN_BACKGROUND_OVERLAY: 'rgba(0,0,0,0.2)',
 }));
 

@@ -4,10 +4,13 @@ Date: 2026-11-16
 
 ## Status
 
-Proposed for future implementation. The user wants Notes documents to be
-openable in a separate window without closing or reopening them when the main
-workspace changes. The design below is a recommendation, not an accepted
-implementation plan; no work is implied now.
+Implementation in progress. The user chose Notes feature parity except for
+the main-window-only Git and AI Tools tabs, both
+**Open in new window** and **Move to new window**, and session-only detached
+windows that are not restored after restart. Transactional Move is exposed for
+the safe case described in stage 3. Open is available from the file-list
+context menu; it focuses the existing owner or opens an unowned file in a
+Notes-only window bound to the source window's context.
 
 ## Context
 
@@ -40,6 +43,8 @@ still leave backend operations at risk of targeting the wrong project.
 - Add a Notes-only Wails window which reuses the existing Notes document and
   view pipeline rather than a reduced second editor. It must not start another
   terminal or inherit main-window startup and rendering lifecycle actions.
+- Additional documents opened in a detached window use that window's captured
+  originating context.
 - Capture an immutable originating file context when opening or moving a
   document: project root, workspace identity and Notes roots. Preserve it
   across main-workspace changes. Context-sensitive operations must receive or
@@ -57,22 +62,22 @@ still leave backend operations at risk of targeting the wrong project.
 
 ### Document ownership
 
-For an initial version, prefer **Move to new window** with one editable
-document owner across windows rather than independent editable copies. A
-Monaco model cannot be shared directly across webview JavaScript realms, and
-LSP reference counts alone do not synchronize their contents or undo histories.
-Reopening the same file elsewhere should focus the owning window or otherwise
-prevent a second editable owner; the exact UX remains open.
+Offer both **Move to new window** and **Open in new window**, with one editable
+document owner across windows rather than independent editable copies. Move
+transfers the existing owner. Open creates a window for a document that is not
+already owned; if another window owns it, focus that owner. A Monaco model
+cannot be shared directly across webview JavaScript realms, and LSP reference
+counts alone do not synchronize their contents or undo histories. Go should
+coordinate window ownership and the transfer transaction, not serialize
+Monaco's undo/redo history; if a move cannot preserve that renderer-owned
+state, block it rather than silently recreating the document.
 
 The move must be transactional: retain the source until the destination is
-ready and ownership is transferred, and surface errors without losing unsaved
-text. Define what happens when the same document is shown in several split
-views, and how dirty, conflicted or deleted documents, editor state, undo
-history, active Jupyter runs and pending saves transfer. A save-and-reopen
-approach is simpler but cannot by itself preserve all of that state; it must
-not silently discard it. If full transfer is not feasible, make the limitation
-explicit and require an appropriate user action rather than pretending the
-move succeeded.
+ready and ownership is transferred, and surface errors without losing state.
+If any document state cannot be safely transferred, block the move with a
+clear explanation rather than discarding it or silently saving and reopening.
+Define how dirty, conflicted or deleted documents, editor state, undo history,
+active Jupyter runs, pending saves and multiple split views transfer.
 
 Later, simultaneous editable copies could use a shared document authority or
 an explicit synchronization and conflict protocol. Disk autosave or
@@ -92,26 +97,88 @@ reference-counted LSP registrations alone are not sufficient.
   close and unexpected window loss.
 - Closing, hiding, application shutdown and unsaved or conflicting changes need
   explicit handling. Do not lose data if a window fails to open, a save fails,
-  or a close is cancelled. Decide separately whether windows and their
-  positions should be restored after app restart; persistence is not required
-  merely to survive a workspace switch.
+  or a close is cancelled. Detached Notes windows are session-only: do not
+  restore them, their documents, or their positions after app restart. They
+  must remain bound to their original context across workspace changes during
+  the current session.
 
 ## Suggested implementation stages
 
-1. Define window identity, context and document-ownership APIs; inventory
-   context-sensitive bindings and events. Test two distinct project contexts
-   without changing the existing main-window behaviour.
-2. Introduce a Notes-only window and window-targeted UI routing with shared
-   backend services. Verify its startup and close do not affect the terminal
-   or other windows.
-3. Implement safe document transfer and prevent duplicate editable owners,
-   including explicit failure and close handling. Ensure workspace changes do
-   not close, reload or redirect detached documents.
-4. Bring all exposed Notes features to parity using the existing pipeline,
-   including file changes, LSP, spelling, find and Jupyter. Only enable the
-   feature when its supported behaviour and limitations are clear.
-5. Consider window restoration and synchronized simultaneous editing
-   separately, if wanted.
+1. **Foundation implemented:** define window identity, captured file context and
+   document ownership. Context-specific file operations, Markdown assets,
+   snapshots and watches are available. Backend tests cover distinct project
+   contexts and per-window ownership.
+2. **Runtime foundation implemented:** add a Notes-only entry point using the
+   existing Notes pipeline, without starting the terminal. Detached documents
+   do not participate in workspace tab persistence; closing a window releases
+   its document ownership and watches. The Open API and file-list action focus
+   an existing owner or create a Notes-only window using the source window's
+   captured context. The detached entry point initializes the shared popup
+   menu so document-tab context menus work without a terminal. Its HTML also
+   supplies the Notes status bar normally created by the main-window shell;
+   detached startup and move readiness are tested against that actual HTML.
+   Both entries load the shared menu stylesheet. Terminal and Notes theme
+   updates also use the same popup-theme generator, so detached menus receive
+   the opaque background, colors, font and 12px size without terminal startup.
+3. **Implemented for all document types, with safe-state restrictions:** Move
+   is transactional. The source remains
+   frozen and owns the document while a destination loads it and registers its
+   file watch; ownership transfers only after destination readiness. Failure,
+   destination closure and timeout cancel the move and retain source ownership.
+   The UI supports clean documents of any file type, with no unresolved file
+   state, pending edit-mode document timers, or multiple split-view membership.
+   Editable modes require no buffer change history because undo state cannot be
+   transferred; the standard editor's view state is restored. Other view and
+   Run state need not be transferred. Run output and active runs are not
+   transferred; closing the source document stops its runs. Git, log and AI
+   tool-panel state is not transferred. Desktop verification remains pending.
+4. **Partially implemented:** LSP and spelling document lifecycle uses the
+   captured window context; diagnostics are tagged for each owning window and
+   filtered by the renderer; backend registrations are released when a detached
+   window closes. The Git Tools tab is main-window-only: detached Notes hides
+   its tab and pane, blocks activation, and does not initialize its controller
+   or subscribe to its status events. Detached Git Tools parity is not required.
+   Notebook execution and formatting now use the detached window's
+   captured project; run events carry a window ID, runs are cancelled on window
+   close, and detached Notes does not offer actions that send code to the main
+   terminal. History and recent files use the captured workspace context;
+   project/document caches and note-location resolution use the captured roots.
+   Streamed grep searches use the captured project root; batches, errors and
+   completion events carry window and request IDs, and superseded or closing
+   window searches are cancelled. The renderer ignores events from another
+   window or request. AI is intentionally unsupported in detached Notes: AI
+   controls and document actions are hidden, detached Notes does not call the
+   main renderer's terminal-bound agent, and it does not subscribe to AI events.
+   The shared popup controller runs in local-only mode in detached Notes and
+   does not subscribe to main-terminal menus or command-palette broadcasts.
+   Cmd+P opens a renderer-local Notes palette using that window's commands and
+   file list. Function keys are not forwarded to the main terminal's hotkey
+   handler. Link and file-list action menus execute clipboard, browser and
+   file actions locally rather than invoking main-renderer callbacks; shell
+   and configured command actions are not exposed. Loading progress uses the
+   detached status area instead of main-terminal sticky notifications.
+   Save-image and save-code dialogs attach
+   to their originating Notes window; detached save-code dialogs default to that
+   window's captured project root. Printing resolves the requesting Notes
+   window explicitly, including the native macOS window rather than whichever
+   window is active when printing starts. Markdown-modal events are filtered
+   by window ID. Git Tools actions, including worktrees, tags and branches, are
+   available only in the main window.
+   Main-window file navigation, file actions, LSP commands and document-tab
+   commands carry a window ID and are ignored by detached Notes; detached
+   renderers also ignore unscoped file-change notifications.
+   Remaining verification is desktop-focused: dialog parenting, keyboard/menu
+   routing, printing and lifecycle/context isolation across simultaneous windows.
+   The file-list Open action and restricted document-tab Move action are
+   exposed; keep additional entry points gated until their routing and
+   supported behavior are verified.
+5. **Session-only behavior implemented, desktop verification pending:** do not
+   restore detached Notes windows after app restart. Verify startup, close,
+   shutdown and workspace-switch behavior on supported desktop platforms.
+   Closing or moving away the final document closes a detached Notes window;
+   a failed save keeps the document and window open. The main window remains
+   open with a "No file open" editor placeholder and no document-mode tabs,
+   while retaining the New and history controls.
 
 ## Verification
 
@@ -130,23 +197,9 @@ reference-counted LSP registrations alone are not sufficient.
   another remains open. Test external changes and relevant Notes features in
   both windows.
 - Test the supported desktop platforms and main-window close/hide and
-  application shutdown behaviour. Confirm existing single-window tests and
-  behaviour remain intact.
-
-## Open questions
-
-1. Should the initial action move a tab, open an independent window, or offer
-   both? What happens to other split views showing the same document?
-2. When another window opens an already-owned file, should it focus the owner,
-   show a read-only view, or offer a transfer?
-3. Which Notes chrome and features belong in the detached window? Can it open
-   additional documents or split views, and must all of them share its
-   originating context?
-4. What editor state and running work must survive a move, and what should
-   happen if it cannot be transferred safely?
-5. Should detached windows, their geometry and documents be restored on app
-   restart, and what should happen when their original workspace no longer
-   exists?
+  application shutdown behaviour. Confirm detached Notes windows are not
+  restored after app restart, and existing single-window tests and behaviour
+  remain intact.
 
 ## Consequences
 

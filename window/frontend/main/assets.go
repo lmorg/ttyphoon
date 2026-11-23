@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/lmorg/ttyphoon/utils/file"
+	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
 var rxExtension = regexp.MustCompile(`.[a-zA-Z0-9]+$`)
@@ -43,10 +44,25 @@ func (a *WApp) setMarkdownBaseDir(dir string) {
 	a.mdBaseDirMu.Unlock()
 }
 
+func (a *WApp) setMarkdownBaseDirForWindow(windowID, dir string) {
+	a.mdBaseDirMu.Lock()
+	if a.mdBaseDirs == nil {
+		a.mdBaseDirs = map[notesWindowID]string{}
+	}
+	a.mdBaseDirs[notesWindowID(windowID)] = dir
+	a.mdBaseDirMu.Unlock()
+}
+
 func (a *WApp) markdownBaseDir() string {
 	a.mdBaseDirMu.RLock()
 	defer a.mdBaseDirMu.RUnlock()
 	return a.mdBaseDir
+}
+
+func (a *WApp) markdownBaseDirForWindow(windowID string) string {
+	a.mdBaseDirMu.RLock()
+	defer a.mdBaseDirMu.RUnlock()
+	return a.mdBaseDirs[notesWindowID(windowID)]
 }
 
 func (a *WApp) documentsTtyphoonDir() string {
@@ -60,7 +76,14 @@ func (a *WApp) notesAssetHandler() http.Handler {
 			return
 		}
 
-		resolved, err := a.resolveNotesAsset(r.URL.Query().Get("path"))
+		windowID := r.URL.Query().Get("window")
+		var resolved string
+		var err error
+		if windowID == "" {
+			resolved, err = a.resolveNotesAsset(r.URL.Query().Get("path"))
+		} else {
+			resolved, err = a.resolveNotesAssetForWindow(r.URL.Query().Get("path"), windowID)
+		}
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -75,6 +98,18 @@ func (a *WApp) notesAssetHandler() http.Handler {
 // resolveNotesAsset confines requests to directories Notes owns, so a crafted
 // markdown link cannot walk out and read arbitrary files.
 func (a *WApp) resolveNotesAsset(requested string) (string, error) {
+	return a.resolveNotesAssetWithin(requested, a.markdownBaseDir(), a.currentNotesContext())
+}
+
+func (a *WApp) resolveNotesAssetForWindow(requested, windowID string) (string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", errors.New("Notes window is not registered")
+	}
+	return a.resolveNotesAssetWithin(requested, a.markdownBaseDirForWindow(windowID), roots)
+}
+
+func (a *WApp) resolveNotesAssetWithin(requested, baseDir string, roots notes.FileContext) (string, error) {
 	if requested == "" {
 		return "", errors.New("empty asset path")
 	}
@@ -83,7 +118,6 @@ func (a *WApp) resolveNotesAsset(requested string) (string, error) {
 		return "", errors.New("unsupported asset type")
 	}
 
-	baseDir := a.markdownBaseDir()
 	candidate := requested
 	if !filepath.IsAbs(candidate) {
 		candidate = filepath.Join(baseDir, candidate)
@@ -95,7 +129,7 @@ func (a *WApp) resolveNotesAsset(requested string) (string, error) {
 		return "", errors.New("asset not found")
 	}
 
-	for _, root := range []string{baseDir, a.GetCurrentProject(), a.currentNotesContext().PathUserNotes, a.currentNotesContext().PathGlobalNotes, a.documentsTtyphoonDir()} {
+	for _, root := range []string{baseDir, roots.PathProjectRoot, roots.PathUserNotes, roots.PathGlobalNotes, a.documentsTtyphoonDir()} {
 		if root == "" {
 			continue
 		}

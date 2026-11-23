@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
 func newAssetTestApp(t *testing.T) (*WApp, string) {
@@ -38,6 +40,36 @@ func TestResolveNotesAssetAllowsFilesUnderTheDocumentDirectory(t *testing.T) {
 		if !pathWithinRoot(resolveSymlinks(baseDir), resolved) {
 			t.Fatalf("resolveNotesAsset(%q) escaped the base dir: %s", requested, resolved)
 		}
+	}
+}
+
+func TestResolveNotesAssetUsesTheDetachedWindowsCapturedRoots(t *testing.T) {
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	firstAsset := filepath.Join(firstRoot, "diagram.png")
+	secondAsset := filepath.Join(secondRoot, "diagram.png")
+	for _, path := range []string{firstAsset, secondAsset} {
+		if err := os.WriteFile(path, []byte("image"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := &WApp{
+		homeDir:      t.TempDir(),
+		notesWindows: newNotesWindowRegistry(),
+		mdBaseDirs: map[notesWindowID]string{
+			"detached": firstRoot,
+		},
+	}
+	roots := notes.FileContext{PathProjectRoot: firstRoot}
+	if err := app.notesWindows.register("detached", roots); err != nil {
+		t.Fatal(err)
+	}
+
+	resolved, err := app.resolveNotesAssetForWindow("diagram.png", "detached")
+	if err != nil || resolved != resolveSymlinks(firstAsset) {
+		t.Fatalf("detached asset = %q, %v; want %q", resolved, err, resolveSymlinks(firstAsset))
+	}
+	if _, err := app.resolveNotesAssetForWindow(secondAsset, "detached"); err == nil {
+		t.Fatal("detached window resolved an asset from another project")
 	}
 }
 

@@ -141,6 +141,7 @@ func MenuItems(renderer types.Renderer, url, label string) []types.MenuItem {
 				Title: "Rename file",
 				Fn: func() {
 					runtime.EventsEmit(link.renderer.GetWindowContext(), "fileActionDialog", map[string]string{
+						"windowID": "main",
 						"action":   "rename",
 						"filePath": filePath,
 						"fileName": fileName,
@@ -152,6 +153,7 @@ func MenuItems(renderer types.Renderer, url, label string) []types.MenuItem {
 				Title: "Delete file",
 				Fn: func() {
 					runtime.EventsEmit(link.renderer.GetWindowContext(), "fileActionDialog", map[string]string{
+						"windowID": "main",
 						"action":   "delete",
 						"filePath": filePath,
 						"fileName": fileName,

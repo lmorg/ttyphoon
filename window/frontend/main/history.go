@@ -1,23 +1,40 @@
 package mainwindow
 
 import (
+	"fmt"
+
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/notes"
 	renderwebkit "github.com/lmorg/ttyphoon/window/backend/renderer_webkit"
 )
 
 func (a *WApp) NotesRecentFiles() []string {
-	files := notes.HistoryRecentFiles(a.notesHistoryWorkspace())
+	return a.notesRecentFiles(a.currentNotesContext())
+}
+
+func (a *WApp) NotesRecentFilesForWindow(windowID string) ([]string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return nil, fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return a.notesRecentFiles(roots), nil
+}
+
+func (a *WApp) notesRecentFiles(roots notes.FileContext) []string {
+	files := notes.HistoryRecentFiles(a.notesHistoryWorkspaceForContext(roots))
 	for index, filename := range files {
-		files[index] = a.notesPathForHistory(filename)
+		files[index] = a.notesPathForHistoryForContext(filename, roots)
 	}
 	return files
 }
 
 func (a *WApp) notesHistoryWorkspace() string {
-	context := a.currentNotesContext()
-	notes.MigrateWorkspaceHistory(context.GroupName, context.PathProjectRoot)
-	return context.GroupName
+	return a.notesHistoryWorkspaceForContext(a.currentNotesContext())
+}
+
+func (a *WApp) notesHistoryWorkspaceForContext(roots notes.FileContext) string {
+	notes.MigrateWorkspaceHistory(roots.GroupName, roots.PathProjectRoot)
+	return roots.GroupName
 }
 
 func (a *WApp) GetNotesFindFieldValues(fieldName string) []string {
@@ -33,14 +50,26 @@ func (a *WApp) NotesHistoryAdd(filename string) {
 }
 
 func (a *WApp) NotesHistoryAddPosition(filename string, line int) {
-	expanded := a.filePath(filename)
-	if err := notes.HistoryListAddAt(a.notesHistoryWorkspace(), expanded, line); err != nil {
+	if err := a.addNotesHistoryPosition(a.currentNotesContext(), filename, line); err != nil {
 		if renderer, ok := renderwebkit.CurrentRenderer(); ok {
 			renderer.DisplayNotification(types.NOTIFY_ERROR, err.Error())
 		} else {
 			panic(err)
 		}
 	}
+}
+
+func (a *WApp) NotesHistoryAddPositionForWindow(windowID, filename string, line int) error {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return a.addNotesHistoryPosition(roots, filename, line)
+}
+
+func (a *WApp) addNotesHistoryPosition(roots notes.FileContext, filename string, line int) error {
+	expanded := a.filePathForContext(filename, roots, "")
+	return notes.HistoryListAddAt(a.notesHistoryWorkspaceForContext(roots), expanded, line)
 }
 
 func (a *WApp) NotesHistoryCurrent() string {
@@ -71,31 +100,66 @@ type NotesHistoryPosition struct {
 }
 
 func (a *WApp) NotesHistoryCurrentPosition() NotesHistoryPosition {
-	return a.notesHistoryPosition(notes.HistoryListCurrentEntry(a.notesHistoryWorkspace()))
+	roots := a.currentNotesContext()
+	return a.notesHistoryPosition(notes.HistoryListCurrentEntry(a.notesHistoryWorkspaceForContext(roots)), roots)
+}
+
+func (a *WApp) NotesHistoryCurrentPositionForWindow(windowID string) (NotesHistoryPosition, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return NotesHistoryPosition{}, fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return a.notesHistoryPosition(notes.HistoryListCurrentEntry(a.notesHistoryWorkspaceForContext(roots)), roots), nil
 }
 
 func (a *WApp) NotesHistoryPreviousPosition() (NotesHistoryPosition, error) {
-	entry, err := notes.HistoryListPreviousEntry(a.notesHistoryWorkspace())
+	roots := a.currentNotesContext()
+	return a.notesHistoryPreviousPosition(roots)
+}
+
+func (a *WApp) NotesHistoryPreviousPositionForWindow(windowID string) (NotesHistoryPosition, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return NotesHistoryPosition{}, fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return a.notesHistoryPreviousPosition(roots)
+}
+
+func (a *WApp) notesHistoryPreviousPosition(roots notes.FileContext) (NotesHistoryPosition, error) {
+	entry, err := notes.HistoryListPreviousEntry(a.notesHistoryWorkspaceForContext(roots))
 	if err != nil {
 		return NotesHistoryPosition{}, err
 	}
-	return a.notesHistoryPosition(entry), nil
+	return a.notesHistoryPosition(entry, roots), nil
 }
 
 func (a *WApp) NotesHistoryNextPosition() (NotesHistoryPosition, error) {
-	entry, err := notes.HistoryListNextEntry(a.notesHistoryWorkspace())
+	roots := a.currentNotesContext()
+	return a.notesHistoryNextPosition(roots)
+}
+
+func (a *WApp) NotesHistoryNextPositionForWindow(windowID string) (NotesHistoryPosition, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return NotesHistoryPosition{}, fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return a.notesHistoryNextPosition(roots)
+}
+
+func (a *WApp) notesHistoryNextPosition(roots notes.FileContext) (NotesHistoryPosition, error) {
+	entry, err := notes.HistoryListNextEntry(a.notesHistoryWorkspaceForContext(roots))
 	if err != nil {
 		return NotesHistoryPosition{}, err
 	}
-	return a.notesHistoryPosition(entry), nil
+	return a.notesHistoryPosition(entry, roots), nil
 }
 
-func (a *WApp) notesHistoryPosition(entry notes.HistoryEntryT) NotesHistoryPosition {
+func (a *WApp) notesHistoryPosition(entry notes.HistoryEntryT, roots notes.FileContext) NotesHistoryPosition {
 	if entry.Line < 1 {
 		entry.Line = 1
 	}
 	return NotesHistoryPosition{
-		File: a.notesPathForHistory(entry.Filename),
+		File: a.notesPathForHistoryForContext(entry.Filename, roots),
 		Line: entry.Line,
 	}
 }

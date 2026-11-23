@@ -19,17 +19,21 @@ describe('notes document buffer', () => {
         expect(buffer.getValue()).toBe('hello there');
         expect(buffer.getSelection()).toEqual({ start: 11, end: 11 });
         expect(listener).toHaveBeenCalledWith({ source: 'test' });
+        expect(buffer.getChangeCount()).toBe(1);
     });
 
     it('does not notify on setValue, and normalises CRLF', () => {
         const buffer = createDocumentBuffer();
         const listener = vi.fn();
         buffer.onChange(listener);
+        buffer.replaceRange(0, 0, 'edited');
+        listener.mockClear();
 
         buffer.setValue('a\r\nb\rc');
 
         expect(buffer.getValue()).toBe('a\nb\nc');
         expect(listener).not.toHaveBeenCalled();
+        expect(buffer.getChangeCount()).toBe(1);
     });
 
     it('hands pending text and selection to the view when attached, without notifying', () => {
@@ -55,10 +59,12 @@ describe('notes document buffer', () => {
 
         expect(view.getValue()).toBe('{"a":1}');
         expect(listener).toHaveBeenCalledTimes(1);
+        expect(buffer.getChangeCount()).toBe(1);
 
         view.undo();
         expect(buffer.getValue()).toBe('{ "a": 1 }');
         expect(listener).toHaveBeenCalledTimes(2);
+        expect(buffer.getChangeCount()).toBe(2);
     });
 
     it('replaces the whole document as the smallest changed range', () => {

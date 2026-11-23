@@ -9,6 +9,58 @@ import (
 	"github.com/lmorg/ttyphoon/utils/file"
 )
 
+func TestPromptLogsListNewPromptAfterInterruptedRun(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const workspace = "interrupted-run-prompt-history-test"
+	sessionID, err := ActiveSessionID(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	interruptedRunID, err := AllocateStreamRunID(workspace, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateStreamPrompt(workspace, sessionID, 0, interruptedRunID, "Interrupted prompt", "start"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateStreamBlock(workspace, AIStreamBlock{
+		SessionID: sessionID, RunID: interruptedRunID, BlockID: "partial",
+		Kind: StreamBlockText, Status: "open", Content: "Interrupted response",
+	}, "start"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := SessionLogContext{Workspace: workspace, Query: "New prompt"}
+	WriteToSessionLog(ctx, SESSION_LOG_START_JOB, "")
+	current := GetActiveStreamIdentity(workspace)
+	if current.RunID <= interruptedRunID || current.SessionID != sessionID {
+		t.Fatalf("new run = %+v, want session %d and run ID above %d", current, sessionID, interruptedRunID)
+	}
+	if err := CreateStreamBlock(workspace, AIStreamBlock{
+		SessionID: current.SessionID, RunID: current.RunID, BlockID: "answer",
+		Kind: StreamBlockText, Status: "closed", Content: "New response",
+	}, "finish"); err != nil {
+		t.Fatal(err)
+	}
+	_, promptID, err := AppendActiveSessionEntry(workspace, ctx.Query, "", "", "New response")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.PromptID = promptID
+	ctx.Status = PromptStatusSuccess
+	WriteToSessionLog(ctx, SESSION_LOG_FINALIZE_JOB, "")
+	WriteToSessionLog(ctx, SESSION_LOG_FINISH_JOB, "")
+
+	metas := ListPromptLogs(workspace)
+	if len(metas) != 1 || metas[0].PromptID != promptID || metas[0].Heading != ctx.Query || metas[0].Status != PromptStatusSuccess {
+		t.Fatalf("prompt dropdown metadata = %+v, want completed prompt %d (%q)", metas, promptID, ctx.Query)
+	}
+	blocks, err := ListStreamBlockMeta(workspace, current.SessionID, promptID)
+	if err != nil || len(blocks) != 1 || blocks[0].BlockID != "answer" {
+		t.Fatalf("transcript for prompt %d = %+v, error = %v", promptID, blocks, err)
+	}
+}
+
 func TestPromptLogsUseOnlySQLiteAndLeaveRetiredFilesUntouched(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	workspace := "sqlite-only-prompt-history-test"

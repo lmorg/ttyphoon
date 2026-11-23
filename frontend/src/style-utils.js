@@ -4,6 +4,20 @@
 
 export const DARKEN_BACKGROUND_OVERLAY = 'rgba(0, 0, 0, 0.2)';
 
+export function getPopupMenuThemeStyles({ colors, fontFamily }) {
+    return `
+        :root {
+            --terminal-menu-fg: rgb(${colors.fg.Red}, ${colors.fg.Green}, ${colors.fg.Blue});
+            --terminal-menu-bg: rgb(${colors.bg.Red}, ${colors.bg.Green}, ${colors.bg.Blue});
+            --terminal-menu-border: rgba(${colors.selection.Red}, ${colors.selection.Green}, ${colors.selection.Blue}, 0.3);
+            --terminal-menu-separator: rgba(${colors.fg.Red}, ${colors.fg.Green}, ${colors.fg.Blue}, 0.1);
+            --terminal-menu-hover: rgba(${colors.selection.Red}, ${colors.selection.Green}, ${colors.selection.Blue}, 0.4);
+            --terminal-menu-font: ${fontFamily};
+            --terminal-menu-font-size: 12px;
+        }
+    `;
+}
+
 /**
  * Generate scrollbar styles
  * @param {Object} colors - Color palette from GetWindowStyle

@@ -47,6 +47,172 @@ func TestNotesHistoryUsesWindowNameAcrossProjectRoots(t *testing.T) {
 	}
 }
 
+func TestDetachedNotesHistoryAndLocationUseCapturedContext(t *testing.T) {
+	detached := notes.FileContext{
+		PathProjectRoot: t.TempDir(),
+		PathGlobalNotes: t.TempDir(),
+		PathUserNotes:   t.TempDir(),
+		GroupName:       t.Name() + "-detached",
+	}
+	main := notes.FileContext{
+		PathProjectRoot: t.TempDir(),
+		PathGlobalNotes: detached.PathGlobalNotes,
+		PathUserNotes:   t.TempDir(),
+		GroupName:       t.Name() + "-main",
+	}
+	app := NewWailsApp()
+	app.projRoot = main.PathProjectRoot
+	app.globalNotes = main.PathGlobalNotes
+	app.usrNotesDir = main.PathUserNotes
+	app.groupName = main.GroupName
+	if err := app.notesWindows.register("detached", detached); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := app.NotesHistoryAddPositionForWindow("detached", "$PROJECT/README.md", 12); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := app.NotesHistoryCurrentPositionForWindow("detached"); err != nil ||
+		got != (NotesHistoryPosition{File: "$PROJECT/README.md", Line: 12}) {
+		t.Fatalf("detached history current = %+v, %v", got, err)
+	}
+	if got := app.NotesHistoryCurrentPosition(); got.File != "" {
+		t.Fatalf("detached history changed main-window history: %+v", got)
+	}
+	if got, err := app.NotesRecentFilesForWindow("detached"); err != nil ||
+		!reflect.DeepEqual(got, []string{"$PROJECT/README.md"}) {
+		t.Fatalf("detached recent files = %v, %v", got, err)
+	}
+	if got, err := app.ResolveNoteLocationForWindow("detached", "$PROJECT/README.md"); err != nil ||
+		got != "$PROJECT/README.md" {
+		t.Fatalf("detached note location = %q, %v", got, err)
+	}
+
+}
+
+func TestNotesGrepContextUsesCapturedWindowProject(t *testing.T) {
+	mainProject := t.TempDir()
+	detached := notes.FileContext{
+		PathProjectRoot: t.TempDir(),
+		PathGlobalNotes: t.TempDir(),
+		PathUserNotes:   t.TempDir(),
+		GroupName:       t.Name(),
+	}
+	app := NewWailsApp()
+	app.projRoot = mainProject
+	if err := app.notesWindows.register("detached", detached); err != nil {
+		t.Fatal(err)
+	}
+
+	roots, err := app.notesGrepContext("detached")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roots.PathProjectRoot != detached.PathProjectRoot {
+		t.Fatalf("detached grep root = %q, want %q", roots.PathProjectRoot, detached.PathProjectRoot)
+	}
+	if roots.PathProjectRoot == mainProject {
+		t.Fatal("detached grep resolved to the main project")
+	}
+}
+
+func TestNotesFilePathForContextUsesCapturedRoots(t *testing.T) {
+	first := notes.FileContext{
+		PathProjectRoot: t.TempDir(),
+		PathGlobalNotes: t.TempDir(),
+		PathUserNotes:   t.TempDir(),
+		GroupName:       "first",
+	}
+	second := notes.FileContext{
+		PathProjectRoot: t.TempDir(),
+		PathGlobalNotes: first.PathGlobalNotes,
+		PathUserNotes:   t.TempDir(),
+		GroupName:       "second",
+	}
+	app := &WApp{
+		projRoot:    second.PathProjectRoot,
+		globalNotes: second.PathGlobalNotes,
+		usrNotesDir: second.PathUserNotes,
+		groupName:   second.GroupName,
+		homeDir:     t.TempDir(),
+	}
+
+	for _, test := range []struct {
+		roots notes.FileContext
+		path  string
+		want  string
+	}{
+		{first, "$PROJECT/shared.md", filepath.Join(first.PathProjectRoot, "shared.md")},
+		{second, "$PROJECT/shared.md", filepath.Join(second.PathProjectRoot, "shared.md")},
+		{first, "$NOTES/shared.md", filepath.Join(first.PathUserNotes, "shared.md")},
+		{second, "$NOTES/shared.md", filepath.Join(second.PathUserNotes, "shared.md")},
+		{first, "$GLOBAL/shared.md", filepath.Join(first.PathGlobalNotes, "shared.md")},
+		{first, "shared.md", filepath.Join(first.PathUserNotes, "shared.md")},
+	} {
+		if got := app.filePathForContext(test.path, test.roots, ""); got != test.want {
+			t.Errorf("filePathForContext(%q, roots %+v) = %q, want %q", test.path, test.roots, got, test.want)
+		}
+	}
+
+	firstProjectFile := app.filePathForContext("$PROJECT/shared.md", first, "")
+	secondProjectFile := app.filePath("$PROJECT/shared.md")
+	if firstProjectFile == secondProjectFile {
+		t.Fatalf("captured and current project paths unexpectedly match: %q", firstProjectFile)
+	}
+	if secondProjectFile != filepath.Join(second.PathProjectRoot, "shared.md") {
+		t.Fatalf("main-window path = %q, want current project path %q", secondProjectFile, filepath.Join(second.PathProjectRoot, "shared.md"))
+	}
+}
+
+func TestNotesWindowFileOperationsUseCapturedProjectContext(t *testing.T) {
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	first := notes.FileContext{PathProjectRoot: firstRoot, PathGlobalNotes: t.TempDir(), PathUserNotes: t.TempDir(), GroupName: "first"}
+	second := notes.FileContext{PathProjectRoot: secondRoot, PathGlobalNotes: t.TempDir(), PathUserNotes: t.TempDir(), GroupName: "second"}
+	app := &WApp{
+		projRoot:     secondRoot,
+		globalNotes:  second.PathGlobalNotes,
+		usrNotesDir:  second.PathUserNotes,
+		groupName:    second.GroupName,
+		homeDir:      t.TempDir(),
+		notesWindows: newNotesWindowRegistry(),
+	}
+	if err := app.notesWindows.register("main", second); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.notesWindows.register("detached", first); err != nil {
+		t.Fatal(err)
+	}
+	firstFile := filepath.Join(firstRoot, "shared.md")
+	secondFile := filepath.Join(secondRoot, "shared.md")
+	if err := os.WriteFile(firstFile, []byte("project A"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(secondFile, []byte("project B"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := app.GetFileForWindow("detached", "$PROJECT/shared.md"); got.Error != "" || got.Contents != "project A" {
+		t.Fatalf("read from detached context = %+v, want project A", got)
+	}
+	if err := app.SaveFileForWindow("detached", "$PROJECT/shared.md", "updated A"); err != nil {
+		t.Fatal(err)
+	}
+	firstContents, err := os.ReadFile(firstFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondContents, err := os.ReadFile(secondFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(firstContents) != "updated A" || string(secondContents) != "project B" {
+		t.Fatalf("writes crossed project contexts: first=%q second=%q", firstContents, secondContents)
+	}
+	if got := app.GetFileForWindow("unknown", "$PROJECT/shared.md"); got.Error == "" {
+		t.Fatal("reading from an unregistered window did not return an error")
+	}
+}
+
 func TestNotesReservedWordsResolveFenceAliasesAndRuntimeDescriptions(t *testing.T) {
 	app := &WApp{}
 	for _, test := range []struct{ language, word string }{
@@ -150,6 +316,36 @@ func TestNotesFilesSnapshotIsNonblockingAndDoesNotRescan(t *testing.T) {
 	case <-started:
 		t.Fatal("reading a cached snapshot started another scan")
 	default:
+	}
+}
+
+func TestNotesFilesSnapshotCanReadRegisteredDetachedContextAfterMainSwitch(t *testing.T) {
+	first := notes.FileContext{PathProjectRoot: t.TempDir(), GroupName: "first"}
+	second := notes.FileContext{PathProjectRoot: t.TempDir(), GroupName: "second"}
+	index := notes.NewFileIndex(context.Background(), 4, 1, func(context.Context, string) notes.RootScanResult {
+		return notes.RootScanResult{Files: []string{"note.md"}}
+	}, func(notes.FileIndexEvent) {})
+	t.Cleanup(index.Close)
+	app := &WApp{
+		notesFileIndex:      index,
+		notesIndexActivated: true,
+		notesContext:        second,
+		notesWindows:        newNotesWindowRegistry(),
+	}
+	if err := app.notesWindows.register("main", second); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.notesWindows.register("detached", first); err != nil {
+		t.Fatal(err)
+	}
+	index.Activate(append(notes.FileContextRoots(first), notes.FileContextRoots(second)...))
+
+	snapshot, err := app.GetNotesFilesSnapshot(first, false)
+	if err != nil {
+		t.Fatalf("snapshot for detached context after main switch: %v", err)
+	}
+	if snapshot.Context != first {
+		t.Fatalf("snapshot context = %+v, want %+v", snapshot.Context, first)
 	}
 }
 
@@ -282,6 +478,46 @@ func TestWatchNotesFilesMapsChangesToDocumentsAndIgnoresStaleCalls(t *testing.T)
 	}
 	if got := app.notesFileChangedEvent(other); len(got.Keys) != 0 {
 		t.Fatalf("a stale call's file is watched: %+v", got)
+	}
+}
+
+func TestWatchNotesFilesKeepsEachWindowRegistrationIndependent(t *testing.T) {
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	first := notes.FileContext{PathProjectRoot: firstRoot, GroupName: "first"}
+	second := notes.FileContext{PathProjectRoot: secondRoot, GroupName: "second"}
+	app := &WApp{homeDir: t.TempDir(), notesWindows: newNotesWindowRegistry()}
+	t.Cleanup(func() { watcher.SetFiles(nil) })
+	if err := app.notesWindows.register("main", first); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.notesWindows.register("detached", second); err != nil {
+		t.Fatal(err)
+	}
+
+	firstKey := filepath.Join(firstRoot, "README.md")
+	secondKey := filepath.Join(secondRoot, "README.md")
+	app.WatchNotesFilesForWindow("main", 2, []NotesWatchedFileT{
+		{Key: firstKey, Path: "$PROJECT/README.md"},
+	})
+	app.WatchNotesFilesForWindow("detached", 1, []NotesWatchedFileT{
+		{Key: secondKey, Path: "$PROJECT/README.md"},
+	})
+	app.WatchNotesFilesForWindow("main", 1, nil)
+
+	for path, want := range map[string]string{
+		watcher.CleanPath(firstKey):  firstKey,
+		watcher.CleanPath(secondKey): secondKey,
+	} {
+		if got := app.notesFileChangedEvent(path); !reflect.DeepEqual(got.Keys, []string{want}) {
+			t.Errorf("change at %q = %+v, want key %q", path, got, want)
+		}
+	}
+	app.removeNotesWindowWatches("detached")
+	if got := app.notesFileChangedEvent(watcher.CleanPath(secondKey)); len(got.Keys) != 0 {
+		t.Fatalf("closed detached window retained a file watch: %+v", got)
+	}
+	if got := app.notesFileChangedEvent(watcher.CleanPath(firstKey)); !reflect.DeepEqual(got.Keys, []string{firstKey}) {
+		t.Fatalf("closing detached window removed main watch: %+v", got)
 	}
 }
 

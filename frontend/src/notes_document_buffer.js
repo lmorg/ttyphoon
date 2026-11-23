@@ -19,9 +19,11 @@ export function createDocumentBuffer(initialText = '') {
     let selection = { start: 0, end: 0 };
     let view = null;
     let suppressViewChanges = 0;
+    let changeCount = 0;
     const listeners = new Set();
 
     function emit(source) {
+        changeCount += 1;
         for (const listener of [...listeners]) {
             listener({ source });
         }
@@ -150,6 +152,7 @@ export function createDocumentBuffer(initialText = '') {
 
     return {
         getValue,
+        getChangeCount: () => changeCount,
         setValue,
         getSelection,
         setSelection,

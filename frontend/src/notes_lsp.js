@@ -1,23 +1,20 @@
 // Notes LSP and typos integration for the main editor document.
 // notes.js injects its shared state and helpers via initNotesLsp() so this
 // module does not import the side-effecting notes.js entry point.
-import {
-    NotesLspApplyCodeAction, NotesLspChangeDocument, NotesLspCloseDocument, NotesLspCodeActions,
-    NotesLspCodeLens, NotesLspCompletion, NotesLspDefinition, NotesLspDocumentSymbols,
-    NotesLspExecuteCodeLens, NotesLspFormat, NotesLspFormatRange, NotesLspHover,
-    NotesLspInlayHints, NotesLspOpenDocument, NotesLspPrepareRename, NotesLspReferences,
-    NotesLspRename, NotesLspSemanticTokens, NotesLspSemanticTokensDelta, NotesLspSignatureHelp,
-    NotesLspWorkspaceSymbols,
-    NotesTyposChangeDocument, NotesTyposCloseDocument, NotesTyposOpenDocument,
-    ResolveNotesLspLanguage,
-} from './wails-bindings.js';
 import { EventsOn } from './wails-runtime.js';
+import { ResolveNotesLspLanguage } from './wails-bindings.js';
 import { showLocalMenu } from './popup_menu';
 import { marked } from 'marked';
 import { processMarkdownContainer } from './markdown-utils.js';
 
 let
-    CONTEXT_ICON_CODE, CONTEXT_ICON_FIND, elements, jupyterSpellCheckHandles, mainDocument,
+    CONTEXT_ICON_CODE, CONTEXT_ICON_FIND, elements, jupyterSpellCheckHandles, mainDocument, notesLspApi,
+    NotesLspApplyCodeAction, NotesLspChangeDocument, NotesLspCloseDocument, NotesLspCodeActions,
+    NotesLspCodeLens, NotesLspCompletion, NotesLspDefinition, NotesLspDocumentSymbols,
+    NotesLspExecuteCodeLens, NotesLspFormat, NotesLspFormatRange, NotesLspHover,
+    NotesLspInlayHints, NotesLspOpenDocument, NotesLspPrepareRename, NotesLspReferences,
+    NotesLspRename, NotesLspSemanticTokens, NotesLspSemanticTokensDelta, NotesLspSignatureHelp,
+    NotesLspWorkspaceSymbols, NotesTyposChangeDocument, NotesTyposCloseDocument, NotesTyposOpenDocument,
     notesMutationAdapter, state, addHistoryPosition, applyMonacoLineIndentationForSelection,
     applyMonacoTabIndent, currentEditorToken, escapeHtml, fileUriToPath,
     getMainEditorSelectionRange, getMainEditorValue, isMonacoActive, isSvgFile, jumpEditorToOffset,
@@ -27,9 +24,12 @@ let
     shouldMonacoTabIndent, showNotesLocalMenu, updateFindOptionButtons, getMonacoMainEditor,
     getNotesSpellCheckHandle, getActiveNotesDocument, isNotesDocumentOpen, getFocusedEditorHost;
 
+const notesWindowID = window.ttyphoonNotesWindow?.id || 'main';
+
 export function initNotesLsp(deps) {
     ({
         CONTEXT_ICON_CODE, CONTEXT_ICON_FIND, elements, jupyterSpellCheckHandles, mainDocument,
+        notesLspApi,
         notesMutationAdapter, state, addHistoryPosition, applyMonacoLineIndentationForSelection,
         applyMonacoTabIndent, currentEditorToken, escapeHtml, fileUriToPath,
         getMainEditorSelectionRange, getMainEditorValue, isMonacoActive, isSvgFile,
@@ -40,10 +40,19 @@ export function initNotesLsp(deps) {
         updateFindOptionButtons, getMonacoMainEditor, getNotesSpellCheckHandle,
         getActiveNotesDocument, isNotesDocumentOpen, getFocusedEditorHost,
     } = deps);
+    ({
+        NotesLspApplyCodeAction, NotesLspChangeDocument, NotesLspCloseDocument, NotesLspCodeActions,
+        NotesLspCodeLens, NotesLspCompletion, NotesLspDefinition, NotesLspDocumentSymbols,
+        NotesLspExecuteCodeLens, NotesLspFormat, NotesLspFormatRange, NotesLspHover,
+        NotesLspInlayHints, NotesLspOpenDocument, NotesLspPrepareRename, NotesLspReferences,
+        NotesLspRename, NotesLspSemanticTokens, NotesLspSemanticTokensDelta, NotesLspSignatureHelp,
+        NotesLspWorkspaceSymbols, NotesTyposChangeDocument, NotesTyposCloseDocument, NotesTyposOpenDocument,
+    } = notesLspApi);
 
     EventsOn('notesLspDiagnostics', payload => {
         const data = Array.isArray(payload?.[0]) ? payload[0] : payload;
         if (!data || typeof data.uri !== 'string') return;
+        if (data.windowID !== notesWindowID) return;
 
         lspDiagnosticsStore.set(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
         if (data.uri === state.currentFileUri) {
@@ -59,6 +68,7 @@ export function initNotesLsp(deps) {
     EventsOn('notesTyposDiagnostics', payload => {
         const data = Array.isArray(payload?.[0]) ? payload[0] : payload;
         if (!data || typeof data.uri !== 'string') return;
+        if (data.windowID !== notesWindowID) return;
         typosDiagnosticsStore.set(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
         routeTyposDiagnostics(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
     });

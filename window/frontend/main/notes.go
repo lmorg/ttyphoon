@@ -107,6 +107,13 @@ func (a *WApp) SyncNotesContext(roots notes.FileContext) {
 	if a.notesIndexClosed {
 		return
 	}
+	if a.notesWindows == nil {
+		a.notesWindows = newNotesWindowRegistry()
+	}
+	if err := a.notesWindows.setContext("main", roots); err != nil {
+		log.Printf("[error] notes: failed to update main window context: %v", err)
+		return
+	}
 	if a.notesContext == roots {
 		return
 	}
@@ -126,7 +133,24 @@ func (a *WApp) SyncNotesContext(roots notes.FileContext) {
 		index.Prewarm(paths)
 		a.notesIndexActivated = true
 	}
+	a.activateNotesFileIndexContextsLocked(index)
+}
+
+func (a *WApp) activateNotesFileIndexContextsLocked(index *notes.FileIndex) {
+	paths := []string{}
+	for _, roots := range a.notesWindows.allContexts() {
+		paths = append(paths, notes.FileContextRoots(roots)...)
+	}
 	index.Activate(paths)
+}
+
+func (a *WApp) refreshNotesFileIndexContexts() {
+	a.notesListMu.Lock()
+	defer a.notesListMu.Unlock()
+	if a.notesIndexClosed || !a.notesIndexActivated {
+		return
+	}
+	a.activateNotesFileIndexContextsLocked(a.notesFileIndexLocked())
 }
 
 func (a *WApp) currentNotesContext() notes.FileContext {
@@ -169,21 +193,76 @@ func (a *WApp) ListFilesForContext(roots notes.FileContext) ([]string, error) {
 
 // NotesGrepStream performs a streaming grep search, sending results via EventsEmit in batches.
 // This is non-blocking and suitable for large result sets.
-// The frontend should listen for "notesGrepBatch" events containing batched Results,
-// "notesGrepError" for errors, and "notesGrepDone" when finished.
+// Events include the owning window and request ID so each renderer can ignore
+// results from searches it did not start.
 func (a *WApp) NotesGrepStream(query string, opts NotesGrepOptionsT) {
-	go a.notesGrepStream(query, opts)
+	a.notesGrepMu.Lock()
+	a.notesGrepSequence++
+	requestID := fmt.Sprintf("legacy-%d", a.notesGrepSequence)
+	a.notesGrepMu.Unlock()
+	if err := a.NotesGrepStreamForWindow("main", requestID, query, opts); err != nil {
+		log.Printf("[error] notes: unable to start search: %v", err)
+	}
 }
 
-func (a *WApp) notesGrepStream(query string, opts NotesGrepOptionsT) {
-	searchRoot := strings.TrimSpace(a.GetCurrentProject())
+func (a *WApp) NotesGrepStreamForWindow(windowID, requestID, query string, opts NotesGrepOptionsT) error {
+	if requestID == "" {
+		return errors.New("search request ID is empty")
+	}
+	roots, err := a.notesGrepContext(windowID)
+	if err != nil {
+		return err
+	}
+	searchRoot := strings.TrimSpace(roots.PathProjectRoot)
 	if searchRoot == "" {
-		runtime.EventsEmit(a.ctx, "notesGrepError", "search root is empty")
-		return
+		return errors.New("search root is empty")
 	}
 
+	a.notesGrepMu.Lock()
+	if windowID != "main" {
+		if _, closing := a.notesGrepClosing[notesWindowID(windowID)]; closing {
+			a.notesGrepMu.Unlock()
+			return fmt.Errorf("Notes window %q is closing", windowID)
+		}
+	}
+	if a.notesGrepRequests == nil {
+		a.notesGrepRequests = make(map[notesWindowID]map[string]notesGrepRun)
+	}
+	windowRequests := a.notesGrepRequests[notesWindowID(windowID)]
+	if windowRequests == nil {
+		windowRequests = make(map[string]notesGrepRun)
+		a.notesGrepRequests[notesWindowID(windowID)] = windowRequests
+	}
+	if existing, exists := windowRequests[requestID]; exists {
+		existing.cancel()
+	}
+	a.notesGrepSequence++
+	sequence := a.notesGrepSequence
+	ctx, cancel := context.WithCancel(context.Background())
+	windowRequests[requestID] = notesGrepRun{sequence: sequence, cancel: cancel}
+	a.notesGrepMu.Unlock()
+
+	go a.notesGrepStream(ctx, notesWindowID(windowID), requestID, sequence, roots, searchRoot, query, opts)
+	return nil
+}
+
+func (a *WApp) notesGrepContext(windowID string) (notes.FileContext, error) {
+	if windowID == "main" {
+		return a.currentNotesContext(), nil
+	}
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return notes.FileContext{}, fmt.Errorf("Notes window %q is unavailable", windowID)
+	}
+	return roots, nil
+}
+
+func (a *WApp) notesGrepStream(ctx context.Context, windowID notesWindowID, requestID string, sequence uint64, roots notes.FileContext, searchRoot, query string, opts NotesGrepOptionsT) {
+	defer a.finishNotesGrep(windowID, requestID, sequence)
+	timeout, cancelTimeout := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelTimeout()
 	pathMapper := func(absPath string) string {
-		mapped := a.notesPathForHistory(absPath)
+		mapped := a.notesPathForHistoryForContext(absPath, roots)
 		if mapped != "" {
 			return mapped
 		}
@@ -191,28 +270,86 @@ func (a *WApp) notesGrepStream(query string, opts NotesGrepOptionsT) {
 	}
 
 	resultsChan := make(chan []*grep.Result, 1)
-
 	errChan := make(chan error, 1)
 	go func() {
-		timeout, _ := context.WithTimeout(context.Background(), 5*time.Second)
 		errChan <- grep.BatchedStreamResults(timeout, searchRoot, query, opts, pathMapper, resultsChan)
 	}()
 
-	// Emit batches as they arrive
 	for batch := range resultsChan {
-		runtime.EventsEmit(a.ctx, "notesGrepBatch", batch)
-	}
-
-	// Check for error
-	if err := <-errChan; err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			log.Printf("[debug] NotesGrepStream canceled: %v", err)
-		} else {
-			runtime.EventsEmit(a.ctx, "notesGrepError", err.Error())
+		if timeout.Err() == nil {
+			runtime.EventsEmit(a.ctx, "notesGrepBatch", map[string]any{
+				"windowID":  string(windowID),
+				"requestID": requestID,
+				"results":   batch,
+			})
 		}
 	}
 
-	runtime.EventsEmit(a.ctx, "notesGrepDone", nil)
+	err := <-errChan
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			if ctx.Err() == nil {
+				runtime.EventsEmit(a.ctx, "notesGrepError", map[string]string{
+					"windowID":  string(windowID),
+					"requestID": requestID,
+					"error":     err.Error(),
+				})
+			}
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			log.Printf("[debug] NotesGrepStream timed out: %v", err)
+		} else {
+			runtime.EventsEmit(a.ctx, "notesGrepError", map[string]string{
+				"windowID":  string(windowID),
+				"requestID": requestID,
+				"error":     err.Error(),
+			})
+		}
+	}
+
+	if ctx.Err() == nil {
+		runtime.EventsEmit(a.ctx, "notesGrepDone", map[string]string{
+			"windowID":  string(windowID),
+			"requestID": requestID,
+		})
+	}
+}
+
+type notesGrepRun struct {
+	sequence uint64
+	cancel   context.CancelFunc
+}
+
+func (a *WApp) finishNotesGrep(windowID notesWindowID, requestID string, sequence uint64) {
+	a.notesGrepMu.Lock()
+	defer a.notesGrepMu.Unlock()
+	windowRequests := a.notesGrepRequests[windowID]
+	if current, exists := windowRequests[requestID]; exists && current.sequence == sequence {
+		delete(windowRequests, requestID)
+		if len(windowRequests) == 0 {
+			delete(a.notesGrepRequests, windowID)
+		}
+	}
+}
+
+func (a *WApp) CancelNotesGrepForWindow(windowID, requestID string) {
+	a.notesGrepMu.Lock()
+	run, exists := a.notesGrepRequests[notesWindowID(windowID)][requestID]
+	a.notesGrepMu.Unlock()
+	if exists {
+		run.cancel()
+	}
+}
+
+func (a *WApp) stopNotesWindowGrep(windowID notesWindowID) {
+	a.notesGrepMu.Lock()
+	defer a.notesGrepMu.Unlock()
+	if a.notesGrepClosing == nil {
+		a.notesGrepClosing = make(map[notesWindowID]struct{})
+	}
+	a.notesGrepClosing[windowID] = struct{}{}
+	for _, run := range a.notesGrepRequests[windowID] {
+		run.cancel()
+	}
 }
 
 func (a *WApp) CancelNotesListFiles() {
@@ -229,19 +366,19 @@ func (a *WApp) GetCurrentGroupName() string {
 	return a.currentNotesContext().GroupName
 }
 
-func (a *WApp) expandMappingFuncWithProject(s, projectPath string) string {
+func (a *WApp) expandMappingFuncForContext(s, projectPath string, roots notes.FileContext) string {
 	switch s {
 	case "PROJECT":
 		if projectPath != "" {
 			return projectPath
 		}
-		return a.GetCurrentProject()
+		return roots.PathProjectRoot
 	case "NOTES":
-		return a.currentNotesContext().PathUserNotes
+		return roots.PathUserNotes
 	case "HOME":
 		return a.homeDir
 	case "GLOBAL":
-		return a.currentNotesContext().PathGlobalNotes
+		return roots.PathGlobalNotes
 	//case "HISTORY":
 	//	return a.historyDir
 	default:
@@ -250,6 +387,10 @@ func (a *WApp) expandMappingFuncWithProject(s, projectPath string) string {
 }
 
 func (a *WApp) notesPathForHistory(filename string) string {
+	return a.notesPathForHistoryForContext(filename, a.currentNotesContext())
+}
+
+func (a *WApp) notesPathForHistoryForContext(filename string, roots notes.FileContext) string {
 	cleanFile := filepath.Clean(strings.TrimSpace(filename))
 	if cleanFile == "." || cleanFile == "" {
 		return ""
@@ -259,9 +400,9 @@ func (a *WApp) notesPathForHistory(filename string) string {
 		prefix   string
 		variable string
 	}{
-		{prefix: filepath.Clean(a.GetCurrentProject()), variable: "$PROJECT"},
-		{prefix: filepath.Clean(a.currentNotesContext().PathUserNotes), variable: "$NOTES"},
-		{prefix: filepath.Clean(a.currentNotesContext().PathGlobalNotes), variable: "$GLOBAL"},
+		{prefix: filepath.Clean(roots.PathProjectRoot), variable: "$PROJECT"},
+		{prefix: filepath.Clean(roots.PathUserNotes), variable: "$NOTES"},
+		{prefix: filepath.Clean(roots.PathGlobalNotes), variable: "$GLOBAL"},
 		{prefix: filepath.Clean(a.homeDir), variable: "$HOME"},
 	}
 
@@ -283,11 +424,15 @@ func (a *WApp) notesPathForHistory(filename string) string {
 }
 
 func (a *WApp) filePath(filename string) string {
+	return a.filePathForContext(filename, a.currentNotesContext(), "")
+}
+
+func (a *WApp) filePathForContext(filename string, roots notes.FileContext, projectPath string) string {
 	filename = os.Expand(filename, func(s string) string {
-		return a.expandMappingFuncWithProject(s, "")
+		return a.expandMappingFuncForContext(s, projectPath, roots)
 	})
 	if filepath.IsLocal(filename) {
-		filename = a.currentNotesContext().PathUserNotes + string(filepath.Separator) + filename
+		filename = roots.PathUserNotes + string(filepath.Separator) + filename
 	}
 	return filename
 }
@@ -295,17 +440,19 @@ func (a *WApp) filePath(filename string) string {
 // filePathWithProject returns the expanded file path using a specific project root.
 // This uses the same expansion logic as filePath but allows overriding $PROJECT.
 func (a *WApp) filePathWithProject(filename string, projectPath string) string {
-	filename = os.Expand(filename, func(s string) string {
-		return a.expandMappingFuncWithProject(s, projectPath)
-	})
-	if filepath.IsLocal(filename) {
-		filename = a.currentNotesContext().PathUserNotes + string(filepath.Separator) + filename
-	}
-	return filename
+	return a.filePathForContext(filename, a.currentNotesContext(), projectPath)
 }
 
 func (a *WApp) ResolveFilePath(filename string) string {
 	return a.filePath(filename)
+}
+
+func (a *WApp) ResolveFilePathForWindow(windowID, filename string) string {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return ""
+	}
+	return a.filePathForContext(filename, roots, "")
 }
 
 // GetCurrentProject returns the absolute path of the current project root.
@@ -314,6 +461,14 @@ func (a *WApp) ResolveFilePath(filename string) string {
 // if the user switches projects before autosave completes.
 func (a *WApp) GetCurrentProject() string {
 	return a.currentNotesContext().PathProjectRoot
+}
+
+func (a *WApp) GetCurrentProjectForWindow(windowID string) string {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return ""
+	}
+	return roots.PathProjectRoot
 }
 
 // ViewFileInNotes displays a popup menu (in Go) to select a file to view in the Notes pane.
@@ -347,7 +502,10 @@ func (a *WApp) ViewFileInNotes() {
 		}*/
 
 		// Tell the frontend to open the file in the Notes pane.
-		runtime.EventsEmit(a.ctx, "viewFileInNotesOpen", filename)
+		runtime.EventsEmit(a.ctx, "viewFileInNotesOpen", map[string]string{
+			"windowID": "main",
+			"file":     filename,
+		})
 	}
 
 	renderer.DisplayMenu("Select file to view in Notes", files, nil, onSelect, nil)

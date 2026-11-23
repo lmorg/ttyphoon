@@ -64,7 +64,10 @@ func (wr *webkitRender) NotesEditFile(filename string) {
 			break
 		}
 	}*/
-	runtime.EventsEmit(wr.wapp, "viewFileInNotesEdit", filename)
+	runtime.EventsEmit(wr.wapp, "viewFileInNotesEdit", map[string]string{
+		"windowID": "main",
+		"file":     filename,
+	})
 }
 
 func (wr *webkitRender) NotesCreateAndOpen(filename, content string) {
@@ -80,7 +83,10 @@ func (wr *webkitRender) NotesRecentFiles() {
 	recent := notes.HistoryRecentFiles(context.GroupName)
 
 	okFn := func(i int) {
-		runtime.EventsEmit(wr.wapp, "viewFileInNotesOpen", recent[i])
+		runtime.EventsEmit(wr.wapp, "viewFileInNotesOpen", map[string]string{
+			"windowID": "main",
+			"file":     recent[i],
+		})
 	}
 
 	wr.openMenu("Recent files", recent, nil, nil, okFn, nil, false)
@@ -91,7 +97,7 @@ func (wr *webkitRender) NotesLspOptions() {
 		return
 	}
 
-	runtime.EventsEmit(wr.wapp, "notesShowLspOptions")
+	runtime.EventsEmit(wr.wapp, "notesShowLspOptions", map[string]string{"windowID": "main"})
 }
 
 func (wr *webkitRender) NotesLspFormatDocument() {
@@ -99,7 +105,7 @@ func (wr *webkitRender) NotesLspFormatDocument() {
 		return
 	}
 
-	runtime.EventsEmit(wr.wapp, "notesRunLspFormatDocument")
+	runtime.EventsEmit(wr.wapp, "notesRunLspFormatDocument", map[string]string{"windowID": "main"})
 }
 
 func (wr *webkitRender) NotesLspGoToSymbol() {
@@ -107,7 +113,7 @@ func (wr *webkitRender) NotesLspGoToSymbol() {
 		return
 	}
 
-	runtime.EventsEmit(wr.wapp, "notesRunLspGoToSymbol")
+	runtime.EventsEmit(wr.wapp, "notesRunLspGoToSymbol", map[string]string{"windowID": "main"})
 }
 
 func (wr *webkitRender) NotesLspGoToWorkspaceSymbol() {
@@ -115,5 +121,5 @@ func (wr *webkitRender) NotesLspGoToWorkspaceSymbol() {
 		return
 	}
 
-	runtime.EventsEmit(wr.wapp, "notesRunLspGoToWorkspaceSymbol")
+	runtime.EventsEmit(wr.wapp, "notesRunLspGoToWorkspaceSymbol", map[string]string{"windowID": "main"})
 }

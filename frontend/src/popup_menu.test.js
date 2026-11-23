@@ -69,6 +69,43 @@ describe('popup menu hide/show transitions', () => {
         }
     });
 
+    it('supports detached local menus without subscribing to main-window menu broadcasts', async () => {
+        const { initTerminalPopupMenu, showLocalMenu } = await import('./popup_menu.js');
+        initTerminalPopupMenu(document.body, { localOnly: true });
+
+        expect(eventsOnMock).not.toHaveBeenCalled();
+        const select = vi.fn();
+        showLocalMenu({ options: ['Detached action'], x: 20, y: 30, onSelect: select });
+        const row = document.querySelector('#ttyphoon-listbox-menu .tty-menu-row');
+        expect(row.textContent).toContain('Detached action');
+        row.click();
+        expect(select).toHaveBeenCalledWith(0);
+        expect(terminalMenuSelectMock).not.toHaveBeenCalled();
+        expect(terminalMenuCancelMock).not.toHaveBeenCalled();
+        expect(terminalMenuHighlightMock).not.toHaveBeenCalled();
+    });
+
+    it('captures keyboard navigation and selection in a detached local menu', async () => {
+        const { initTerminalPopupMenu, showLocalMenu } = await import('./popup_menu.js');
+        initTerminalPopupMenu(document.body, { localOnly: true });
+        const select = vi.fn();
+        const underlyingKeydown = vi.fn();
+        document.addEventListener('keydown', underlyingKeydown);
+        try {
+            showLocalMenu({ options: ['First', 'Second'], x: 20, y: 30, onSelect: select });
+            const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+            document.body.dispatchEvent(down);
+            expect(down.defaultPrevented).toBe(true);
+            expect(document.querySelector('.tty-menu-row.is-active').textContent).toContain('Second');
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            expect(select).toHaveBeenCalledWith(1);
+            expect(underlyingKeydown).not.toHaveBeenCalled();
+            expect(terminalMenuSelectMock).not.toHaveBeenCalled();
+        } finally {
+            document.removeEventListener('keydown', underlyingKeydown);
+        }
+    });
+
     it('opens command palette at top center, hides items until typing, and selects via Go callback', async () => {
         const { initTerminalPopupMenu } = await import('./popup_menu.js');
 

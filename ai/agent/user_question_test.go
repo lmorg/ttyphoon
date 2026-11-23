@@ -47,11 +47,28 @@ func TestContinuationChoicesUseUserQuestionLinks(t *testing.T) {
 	if !strings.Contains(markdown, "answer=finish+up") {
 		t.Fatalf("continuation prompt missing finish up choice: %q", markdown)
 	}
-	if strings.Count(markdown, "ttyphoon://ai-user-question") != 2 {
-		t.Fatalf("continuation prompt has %d links, want 2: %q", strings.Count(markdown, "ttyphoon://ai-user-question"), markdown)
+	if !strings.Contains(markdown, "mode=text") {
+		t.Fatalf("continuation prompt missing write-in link: %q", markdown)
+	}
+	if strings.Count(markdown, "ttyphoon://ai-user-question") != 3 {
+		t.Fatalf("continuation prompt has %d links, want 3: %q", strings.Count(markdown, "ttyphoon://ai-user-question"), markdown)
 	}
 
 	ResolveUserQuestionRequest(requestID, "continue")
+}
+
+func TestUserQuestionWithoutChoicesOffersWriteIn(t *testing.T) {
+	requestID, _ := newUserQuestionRequest()
+	markdown := formatUserQuestionRequestMarkdown("What should I name it?", requestID, nil)
+
+	if !strings.Contains(markdown, "Write an answer...") || !strings.Contains(markdown, "mode=text") {
+		t.Fatalf("question without choices is missing write-in link: %q", markdown)
+	}
+	if strings.Contains(markdown, "answer=answer") {
+		t.Fatalf("question without choices contains a literal answer link: %q", markdown)
+	}
+
+	ResolveUserQuestionRequest(requestID, "test")
 }
 
 func TestResolveUserQuestionRequest_NoopWhenRequestAlreadyResolved(t *testing.T) {

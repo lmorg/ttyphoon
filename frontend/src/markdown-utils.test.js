@@ -110,6 +110,21 @@ describe('wails image asset rewriting', () => {
     it('encodes paths that would otherwise break the query string', () => {
         expect(notesAssetURL('a b/c&d.png')).toBe('/__asset?path=a%20b%2Fc%26d.png');
     });
+
+    it('routes detached-window assets through that window context', () => {
+        const previous = window.ttyphoonNotesWindow;
+        window.ttyphoonNotesWindow = { id: 'notes-window-1' };
+        try {
+            expect(notesAssetURL('images/diagram.png'))
+                .toBe('/__asset?path=images%2Fdiagram.png&window=notes-window-1');
+        } finally {
+            if (previous === undefined) {
+                delete window.ttyphoonNotesWindow;
+            } else {
+                window.ttyphoonNotesWindow = previous;
+            }
+        }
+    });
 });
 
 describe('markdown image alt sizing', () => {
@@ -189,6 +204,24 @@ describe('markdown image alt sizing', () => {
 });
 
 describe('custom markdown hyperlinks', () => {
+    it('dispatches user-question write-in mode from the link URL', () => {
+        const container = document.createElement('div');
+        container.innerHTML = '<a href="ttyphoon://ai-user-question?request=uq-1&amp;mode=text">Write an answer...</a>';
+        processLinks(container);
+        const link = container.querySelector('a');
+        const handler = vi.fn();
+        link.addEventListener('ttyphoon-ai-user-question', handler);
+
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+        expect(handler).toHaveBeenCalledOnce();
+        expect(handler.mock.calls[0][0].detail).toMatchObject({
+            requestId: 'uq-1',
+            answer: '',
+            mode: 'text',
+        });
+    });
+
     it('opens HTTP(S) links in a new Wails window on Command-click', () => {
         openURLInNewWindowMock.mockClear();
         hyperlinkOpenWithDefaultMock.mockClear();

@@ -60,7 +60,11 @@ func (runtime *wailsDesktopRuntime) SaveFileDialog(options types.SaveDialogOptio
 			Pattern:     filter.Pattern,
 		})
 	}
-	return runtime.app.Dialog.SaveFileWithOptions(dialogOptions).PromptForSingleSelection()
+	dialog := runtime.app.Dialog.SaveFileWithOptions(dialogOptions)
+	if runtime.window != nil {
+		dialog.AttachToWindow(runtime.window)
+	}
+	return dialog.PromptForSingleSelection()
 }
 
 func (runtime *wailsDesktopRuntime) PrintWindow() error {

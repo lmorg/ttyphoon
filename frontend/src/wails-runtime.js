@@ -55,6 +55,10 @@ export function WindowUnmaximise() {
     return Window.UnMaximise();
 }
 
+export function WindowClose() {
+    return Window.Close();
+}
+
 export function WindowSetPosition(x, y) {
     return Window.SetPosition(x, y);
 }

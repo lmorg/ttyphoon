@@ -187,8 +187,13 @@ func (wr *webkitRender) commandPaletteItems() []types.MenuItem {
 	} {
 		menu = append(menu, types.MenuItem{
 			Title: command.title,
-			Fn:    func() { runtime.EventsEmit(wr.wapp, "notesDocumentTabCommand", command.name) },
-			Icon:  0xf518,
+			Fn: func() {
+				runtime.EventsEmit(wr.wapp, "notesDocumentTabCommand", map[string]string{
+					"windowID": "main",
+					"command":  command.name,
+				})
+			},
+			Icon: 0xf518,
 		})
 	}
 

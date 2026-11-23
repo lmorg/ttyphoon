@@ -172,7 +172,9 @@ export async function applySyntaxHighlighting(container) {
 const NOTES_ASSET_ENDPOINT = '/__asset';
 
 export function notesAssetURL(path) {
-    return `${NOTES_ASSET_ENDPOINT}?path=${encodeURIComponent(path)}`;
+    const windowID = globalThis.window?.ttyphoonNotesWindow?.id;
+    const windowQuery = windowID ? `&window=${encodeURIComponent(windowID)}` : '';
+    return `${NOTES_ASSET_ENDPOINT}?path=${encodeURIComponent(path)}${windowQuery}`;
 }
 
 /**
@@ -465,10 +467,11 @@ export function processLinks(container, options = {}) {
             const params = new URLSearchParams(qStart !== -1 ? rawHref.slice(qStart + 1) : '');
             const requestId = params.get('request') || '';
             const answer = params.get('answer') || '';
+            const mode = params.get('mode') || '';
             a.addEventListener('click', (e) => {
                 e.preventDefault();
                 a.dispatchEvent(new CustomEvent('ttyphoon-ai-user-question', {
-                    detail: { requestId, answer, anchor: a },
+                    detail: { requestId, answer, mode, anchor: a },
                     bubbles: true,
                     composed: true,
                 }));
