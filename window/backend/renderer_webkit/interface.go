@@ -504,6 +504,16 @@ func (wr *webkitRender) ClonePane(command string, callback func(output []byte, e
 	return wr.tmux.ClonePane(command, callback)
 }
 
+func (wr *webkitRender) ClonePaneFocused(command string, callback func(output []byte, exitCode int, err error)) error {
+	if err := wr.ClonePane(command, callback); err != nil {
+		return err
+	}
+	if wr.wapp != nil {
+		runtime.EventsEmit(wr.wapp, "focusTerminalPane")
+	}
+	return nil
+}
+
 func (wr *webkitRender) ClonePaneAtCurrentDirectory() error {
 	if wr == nil || wr.tmux == nil {
 		return fmt.Errorf("terminal is unavailable")

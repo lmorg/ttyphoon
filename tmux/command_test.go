@@ -3,6 +3,7 @@ package tmux
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -1704,7 +1705,7 @@ func TestClosingInteractiveActionPaneFailsPendingCallback(t *testing.T) {
 	}
 
 	tmux.cancelInteractiveActionsForPane("%9")
-	if callbackErr == nil || callbackErr.Error() != "interactive action pane closed before completion" {
+	if !errors.Is(callbackErr, types.ErrInteractiveActionPaneClosed) {
 		t.Fatalf("callback error = %v, want a pane-closed error", callbackErr)
 	}
 	if tmux.completeInteractiveAction(id, "%9", nil, 0) {

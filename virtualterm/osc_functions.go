@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
 )
 
@@ -50,6 +51,9 @@ func (term *Term) osc4ColorNumber(params []string, terminator string) {
 
 		// Example output:
 		// ESC ] 4 ; 2 ; rgb:00ff/00ff/00ff BEL
+		if config.Config.Tmux.Enabled {
+			continue
+		}
 		b := fmt.Appendf(_CODE_OSC, "4;%d;rgb:%x/%x/%x%s", key, c.Red, c.Green, c.Blue, terminator)
 		term.Reply(b)
 	}
@@ -79,6 +83,9 @@ func (term *Term) osc1xColorFgBG(key int, params []string, terminator string) {
 
 	// Example output:
 	// ESC ] 11 ; rgb:0000/0000/0000 BEL
+	if config.Config.Tmux.Enabled {
+		return
+	}
 	b := fmt.Appendf(_CODE_OSC, "%d;rgb:%x/%x/%x%s", key, c.Red, c.Green, c.Blue, terminator)
 	term.Reply(b)
 }
