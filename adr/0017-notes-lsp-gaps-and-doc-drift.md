@@ -5,6 +5,8 @@ Date: 2026-09-06
 ## Status
 
 Accepted — audit findings, 2026-09-06. Companion to ADR 0016.
+References were implemented later; see ADR 0019. Other historical findings
+should be rechecked before treating them as current.
 
 ## Context
 
@@ -46,19 +48,20 @@ so the visual result is Monaco's theme-driven token styling rather than the
 bespoke classes described in the doc. `LSP.md` §5.12 should be read as intent
 only.
 
-### Gaps the docs describe accurately
+### Gaps identified in the original audit
 
-These are genuine current limitations, not drift:
+At the time these were limitations rather than documentation drift. The
+references gap has since been closed:
 
-- **`textDocument/references` is absent entirely** — no backend method, no
-  bridge, no UI, no hotkey. Docs correctly list it only as a post-MVP suggestion.
+- **`textDocument/references`** is implemented, including the Find UI and a
+  text-search fallback (ADR 0019).
 - **WorkspaceEdit application is active-file only.** Both `code_actions.go` and
   `rename.go` filter edits through `editsForURI(uri)`; edits for other files are
   silently discarded. A rename touching several files updates only the open one,
   with no warning.
 - **Definition uses the first location only.** No picker when a server returns
-  several targets, and no navigation-back stack. Targets outside indexed Notes
-  files are rejected with a warning.
+  several targets. Targets outside indexed Notes files are rejected with a
+  warning; navigation uses Notes history.
 - **Full document sync only.** No incremental sync.
 - **Completion cap is a plain truncation** at 200 items, with no ranking or
   server-specific adaptation, so a wanted item can be cut off.
@@ -76,9 +79,7 @@ silent hot loop.
 - Silent multi-file edit loss is the most user-hostile gap — a rename appears to
   succeed while leaving other files stale. Any fix should either apply the edits
   or tell the user what was skipped.
-- Adding `references` requires the full vertical slice: `utils/lsp`, a bridge
-  method, regenerated bindings plus the `notes.js` import (ADR 0013), UI, and a
-  hotkey registration.
+- References now have the backend, bridge and Find UI described in ADR 0019.
 - Semantic tokens and inlay hints were both fetched-but-discarded until
   2026-09-06; see ADR 0018. When auditing an LSP feature, check that something
   actually *consumes* the response, not merely that the request exists.
@@ -86,9 +87,6 @@ silent hot loop.
 ## Reference
 
 - `utils/lsp/semantic_tokens.go`, `code_actions.go`, `rename.go`,
-  `completion.go`, `document.go`, `process.go`
-- `frontend/src/notes.js` — LSP request orchestration; note the absent
-  `NotesLspSemanticTokens` import
-- `frontend/wailsjs/go/main/WApp.d.ts` — `NotesLspSemanticTokens` exposed but
-  unused
+  `completion.go`, `document.go`, `process.go`, `references.go`
+- `frontend/src/notes_lsp.js` — LSP request orchestration
 - `ai-docs/LSP-steps.md`, `ai-docs/LSP.md` — historical intent

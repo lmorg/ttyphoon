@@ -106,6 +106,24 @@ describe('popup menu hide/show transitions', () => {
         }
     });
 
+    it('skips session separators and preserves original option indices during keyboard selection', async () => {
+        const { initTerminalPopupMenu, showLocalMenu } = await import('./popup_menu.js');
+        initTerminalPopupMenu(document.body, { localOnly: true });
+        const select = vi.fn();
+        showLocalMenu({
+            options: ['Current (#2)', '-', 'New session', '-', 'Other (#1)'],
+            x: 20, y: 30, onSelect: select,
+        });
+
+        expect(document.querySelectorAll('#ttyphoon-listbox-menu .tty-menu-separator')).toHaveLength(2);
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        expect(document.querySelector('.tty-menu-row.is-active').textContent).toContain('New session');
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        expect(document.querySelector('.tty-menu-row.is-active').textContent).toContain('Other (#1)');
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(select).toHaveBeenCalledWith(4);
+    });
+
     it('opens command palette at top center, hides items until typing, and selects via Go callback', async () => {
         const { initTerminalPopupMenu } = await import('./popup_menu.js');
 

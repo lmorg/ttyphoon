@@ -1864,6 +1864,11 @@ body {
     color: var(--accent);
 }
 
+.notes-mode-tab:not([aria-selected="true"]):hover,
+.tools-tab:not([aria-selected="true"]):hover {
+    border-bottom-color: currentColor;
+}
+
 #notes-new:hover {
     border-color: var(--green);
     color: var(--green);

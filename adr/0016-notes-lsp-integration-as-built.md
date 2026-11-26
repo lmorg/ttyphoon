@@ -28,21 +28,22 @@ from Jupyter language metadata. Unconfigured file types silently have no LSP.
 
 ### Protocol coverage
 
-25 methods implemented across `utils/lsp/`:
+Methods implemented across `utils/lsp/` include:
 
 - **Lifecycle** — `initialize`, `initialized`, `shutdown`, `exit`,
   `$/cancelRequest`
 - **Sync** — `didOpen`, `didChange`, `didSave`, `didClose`
 - **Server notifications** — `publishDiagnostics`, `window/logMessage`,
   `$/progress`, dispatched through one unified listener
-- **Language features** — `hover`, `completion`, `definition`, `formatting`,
+- **Language features** — `hover`, `completion`, `definition`, `references`, `formatting`,
   `rangeFormatting`, `codeAction`, `prepareRename`, `rename`, `documentSymbol`,
   `signatureHelp`, `semanticTokens/full`, `inlayHint`, `codeLens`,
   `resolveCodeLens`
 - **Workspace** — `workspace/symbol`, `workspace/executeCommand`,
   `didCreateFiles`, `didRenameFiles`, `didDeleteFiles`
 
-`textDocument/references` is **not** implemented anywhere.
+References were added after the original audit; see ADR 0019 for the Find
+integration and text-search fallback.
 
 ### Document sync
 
@@ -84,7 +85,7 @@ Surrogate pairs are handled explicitly in `position_encoding.go`.
 
 ### Invocation surfaces
 
-LSP actions are **not** mouse-only. Three hotkeys are registered in
+LSP actions are **not** mouse-only. Hotkeys registered in
 `config/defaults.yaml` and wired through the renderer hotkey registry:
 
 | Binding | Function | Description |
@@ -98,9 +99,10 @@ These reach the frontend as runtime events (`notesRunLspFormatDocument`, etc.).
 Because `commandPaletteItems()` enumerates `hotkeys.List()`, they also appear in
 the command palette automatically — there are no hardcoded LSP palette entries.
 
-The editor LSP options menu offers six core actions (format document, go to
-symbol, go to workspace symbol, signature help, code lens, rename symbol) plus
-code actions grouped dynamically when the cursor position has any.
+The editor LSP options menu offers core actions including format document, go to
+symbol, go to workspace symbol, signature help, code lens, rename symbol and
+references, plus code actions grouped dynamically when the cursor position has
+any.
 
 The completion popup is fully keyboard-driven: `ArrowUp`/`ArrowDown` to move,
 `Enter`/`Tab` to commit, `Escape` to dismiss, `Ctrl`/`Cmd+Space` to trigger, with

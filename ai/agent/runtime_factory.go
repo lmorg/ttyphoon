@@ -25,6 +25,9 @@ func (r *runtimeInitError) RunSkillSelection(_ context.Context, _ []*schema.Mess
 func (r *runtimeInitError) Reset() {}
 
 func newPreferredRuntime(agent *Agent) agentRuntime {
+	if agent.ProviderName() == LLM_COPILOT {
+		return &copilotRuntime{agent: agent}
+	}
 	rt, err := newEinoRuntime(agent)
 	if err != nil {
 		return &runtimeInitError{err: err}

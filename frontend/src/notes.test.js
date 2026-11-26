@@ -1869,6 +1869,8 @@ describe('notes rendering', () => {
                 'border-bottom-color': 'var(--accent)',
             });
             expect(getNotesStyleProperties(`${selector}:hover`).color).toBe('var(--accent)');
+            expect(getNotesStyleProperties(`${selector}:not([aria-selected="true"]):hover`))
+                .toMatchObject({ 'border-bottom-color': 'currentColor' });
         }
         expect(document.querySelectorAll('.notes-tabs .tab')).toHaveLength(0);
         expect(getNotesStyleProperties('.tab')['border-top-left-radius']).toBe('5px');

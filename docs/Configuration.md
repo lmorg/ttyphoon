@@ -207,7 +207,7 @@ Workspaces:
 Each service supports `Label`, `Description`, `Provider`, `ImageGenService`,
 `DefaultModel`, `SummariseModel` (strings), `Models` (string list),
 `EnvFiles` (string list), and `Env` (string-to-string map). Providers include
-`openai`, `anthropic`, and `ollama`. If `SummariseModel` is omitted, the
+`openai`, `anthropic`, `ollama`, and `copilot`. If `SummariseModel` is omitted, the
 default model is used. `ImageGenService` identifies another service by its
 `Label`; image generation uses the selected chat service when it is omitted.
 
@@ -240,6 +240,47 @@ For MCP OAuth, `TTYPHOON_MCP_OAUTH_ENABLE_PRM_SHIM` can be set in an AI-wide
 file or the host environment to `1`, `true`, `yes`, or `on` to force the
 compatibility shim. The shim relaxes issuer validation and normally activates
 only for an issuer mismatch.
+
+#### GitHub Copilot
+
+The built-in Copilot service can be selected in the model picker. To make it
+the default, set `AI.DefaultService: copilot`, or configure it explicitly:
+
+```yaml
+AI:
+  DefaultService: copilot
+  Services:
+    copilot:
+      Label: GitHub Copilot
+      Provider: copilot
+      Models: [auto]
+      DefaultModel: auto
+```
+
+The tested sign-in uses a GitHub CLI login, for example with `gh auth login`.
+The account must have Copilot access; organisation policies, model
+availability and usage limits still apply. A VS Code sign-in does not
+necessarily provide credentials to the CLI. No API key is required for the
+tested sign-in. See the [Copilot setup guide](AI-Copilot.md) for the complete
+authentication flow and current limitations.
+
+The picker lists configured models, not dynamically discovered models. `auto`
+is the default; other model identifiers can be added to `Models` when available
+to the account. Model or authentication errors are reported by the runtime.
+Install a compatible Copilot CLI separately; TTYphoon runs `copilot` from
+`PATH` or the executable specified by `COPILOT_CLI_PATH`. The SDK v2.0.3
+integration was verified with CLI v1.0.116. Service `EnvFiles` and `Env`
+can override `PATH`, `COPILOT_CLI_PATH` and other runtime environment values.
+See the [installation dependencies](../INSTALL.md) for details.
+
+TTYphoon retains its own conversation history when switching services and
+imports recent prompts and answers into a temporary Copilot session without
+replaying tool calls. The Copilot child process is not a security sandbox.
+TTYphoon tool permissions still apply, and built-in Copilot execution tools are
+not exposed. With Copilot, `AI.MaxIterations` limits tool calls per continuation
+window rather than model iterations; `AI.MaxContinuations` controls when the
+user is asked whether to continue. Noninteractive subagents stop at the tool
+call limit.
 
 #### SearXNG web search
 

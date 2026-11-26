@@ -32,6 +32,13 @@ with placeholders. No Go source files are rewritten and no `jq` or `yq` is neede
 `make build-flags` prints these flags for manual builds. Direct `go build` or
 `go test` without the flags leaves those fields, including the license, as `"undef"`.
 
+## Copilot Runtime
+
+The Copilot CLI is a separately installed runtime dependency, not embedded
+in builds. See [INSTALL.md](../INSTALL.md) for the compatible CLI and setup.
+With that CLI installed and an authenticated account, run the opt-in tests
+with `TTYPHOON_COPILOT_LIVE_TEST=1 go test ./ai ./ai/agent -run 'Copilot.*Live'`.
+
 ## CI Artifacts
 
 `.github/workflows/release-artifacts.yml` builds on every push to `main`

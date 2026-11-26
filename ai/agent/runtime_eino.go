@@ -95,8 +95,13 @@ type continuationCheckpoint struct {
 	toolObservations []aitypes.ToolObservation
 }
 
+type toolExecutionRuntime interface {
+	toolAgent() *Agent
+	summariseToolOutput(context.Context, string, string, string) (string, error)
+}
+
 type einoAgentTool struct {
-	runtime         *einoRuntime
+	runtime         toolExecutionRuntime
 	delegate        aitypes.Tool
 	stringInputTool aitypes.StringInputTool
 	info            *schema.ToolInfo
@@ -104,6 +109,13 @@ type einoAgentTool struct {
 }
 
 func newEinoAgentTool(r *einoRuntime, t aitypes.Tool) (*einoAgentTool, error) {
+	if r == nil {
+		return newAgentTool(nil, t)
+	}
+	return newAgentTool(r, t)
+}
+
+func newAgentTool(r toolExecutionRuntime, t aitypes.Tool) (*einoAgentTool, error) {
 	if t == nil {
 		return nil, fmt.Errorf("nil tool")
 	}
@@ -184,7 +196,7 @@ func (t *einoAgentTool) InvokableRun(ctx context.Context, argumentsInJSON string
 		structuredInput = input.Interface()
 	}
 
-	if t.runtime != nil && t.runtime.agent != nil {
+	if t.runtime != nil && t.runtime.toolAgent() != nil {
 		var describeCall func() string
 		if describer, ok := t.delegate.(aitypes.ToolCallDescriber); ok {
 			callInput := any(argumentsInJSON)
@@ -195,7 +207,7 @@ func (t *einoAgentTool) InvokableRun(ctx context.Context, argumentsInJSON string
 				return describer.CallDescription(ctx, callInput)
 			}
 		}
-		if err := t.runtime.agent.requestToolPermission(ctx, t.delegate.Name(), describeCall); err != nil {
+		if err := t.runtime.toolAgent().requestToolPermission(ctx, t.delegate.Name(), describeCall); err != nil {
 			emitAIStreamToolBlock(ctx, sessiondb.StreamBlockToolError, err.Error())
 			recordContinuationToolObservation(ctx, t.toolObservationForInput(argumentsInJSON, structuredInput, "", err))
 			if errors.Is(err, ErrToolPermissionRefused) {
@@ -267,6 +279,10 @@ func (t *einoAgentTool) InvokableRun(ctx context.Context, argumentsInJSON string
 
 	recordContinuationToolObservation(ctx, t.toolObservationForInput(argumentsInJSON, structuredInput, output, nil))
 	return output, nil
+}
+
+func (r *einoRuntime) toolAgent() *Agent {
+	return r.agent
 }
 
 func (t *einoAgentTool) toolObservationForInput(rawInput string, structuredInput any, output string, err error) aitypes.ToolObservation {

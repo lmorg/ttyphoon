@@ -8,10 +8,10 @@ Accepted and implemented on 2026-11-15 (stages 1 to 8).
 
 ## Context
 
-Notes can only have one document open at a time. Supporting several documents
-is an open item in `improvements.md` and has been attempted twice without
-success. This record explains why those attempts failed, what is already
-multi-document capable, and what has to change.
+At the time of this decision, Notes could only have one document open at a
+time. Supporting several documents had been attempted twice without success.
+This record explains why those attempts failed, what was already
+multi-document capable, and what had to change.
 
 ### Previous attempts
 
@@ -457,6 +457,8 @@ as `lspOpenFile === currentFile`.
 - Mode tabs (View, Edit, Run, etc.) and Tools tabs (Find, Git, etc.) instead
   use the flat Swagger request/response tab style: muted inactive text and an
   accent underline on the selected tab, with accent-coloured text on hover.
+  Hovering an inactive flat tab also underlines it in the same colour as its
+  hovered text; the selected tab keeps its accent underline.
   Document and terminal tabs retain
   their rounded, bordered style.
 - `.notes-mode-tab` and `.tools-tab` share the underline styling.
@@ -818,8 +820,7 @@ full test suite stays green at every step:
 Any stage that needs a "secondary" or "legacy" code path is a sign that an
 earlier stage is incomplete.
 
-Tasks for each stage are tracked in `improvements.md`, under the multiple
-documents item in "future ambitions".
+The completed work for each stage is recorded in the implementation notes above.
 
 ## Open questions
 

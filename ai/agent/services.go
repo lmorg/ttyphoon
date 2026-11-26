@@ -14,6 +14,7 @@ const (
 	LLM_OPENAI    = "openai"
 	LLM_ANTHROPIC = "anthropic"
 	LLM_OLLAMA    = "ollama"
+	LLM_COPILOT   = "copilot"
 )
 
 func init() {

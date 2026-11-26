@@ -54,6 +54,9 @@ describe('style-utils', () => {
             expect(selectedIndex).toBeGreaterThanOrEqual(0);
             expect(hoverIndex).toBeGreaterThan(selectedIndex);
             expect(rules[hoverIndex].style.getPropertyValue('color')).toBe('var(--accent)');
+            const inactiveHover = rules.find((rule) => rule.selectorText?.includes(`.${tab}:not([aria-selected="true"]):hover`));
+            expect(inactiveHover?.style.getPropertyValue('border-bottom-color')).toBe('currentColor');
+            expect(rules[selectedIndex].style.getPropertyValue('border-bottom-color')).toBe('var(--accent)');
         }
     });
 

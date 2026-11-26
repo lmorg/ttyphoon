@@ -17,13 +17,8 @@ import (
 // only ever sees its own system prompt and task.
 func (agent *Agent) RunSubagentWithTools(ctx context.Context, systemPrompt, prompt string, emit func(string)) (string, error) {
 	tools := agent.subagentToolSet()
-	if len(tools) == 0 {
+	if len(tools) == 0 && agent.ProviderName() != LLM_COPILOT {
 		return "", errors.New("no tools are enabled for sub-agents")
-	}
-
-	runtime := &einoRuntime{agent: agent, tools: tools}
-	if err := runtime.init(); err != nil {
-		return "", err
 	}
 
 	messages := make([]*schema.Message, 0, 2)
@@ -32,6 +27,25 @@ func (agent *Agent) RunSubagentWithTools(ctx context.Context, systemPrompt, prom
 	}
 	messages = append(messages, schema.UserMessage(prompt))
 
+	if agent.ProviderName() == LLM_COPILOT {
+		emitter := newChildAIStreamEmitter(ctx, emit)
+		ctx = withAIStreamCallback(ctx, emitter)
+		defer emitter.flush()
+		return (&copilotRuntime{agent: agent}).run(ctx, messages, agent.ModelName(), tools, func(text string) {
+			if emitter.blocks != nil {
+				if emit != nil {
+					emit(text)
+				}
+			} else {
+				emitter.emitText(text)
+			}
+		}, emitter.emitReasoning, false)
+	}
+
+	runtime := &einoRuntime{agent: agent, tools: tools}
+	if err := runtime.init(); err != nil {
+		return "", err
+	}
 	return runtime.runSubagentStream(ctx, messages, emit)
 }
 

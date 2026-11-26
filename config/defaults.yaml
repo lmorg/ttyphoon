@@ -210,6 +210,13 @@ AI:
   DefaultService: anthropic-default
   
   Services:
+    copilot:
+      Label: GitHub Copilot
+      Description: GitHub Copilot subscription
+      Provider: copilot
+      Models: [auto]
+      DefaultModel: auto
+
     openai:
       Label: "OpenAI (default)"
       Description: Default service for OpenAI

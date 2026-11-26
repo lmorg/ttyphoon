@@ -180,9 +180,9 @@ func (t *Subagent) runRequests(ctx context.Context, requests []*requestT) (strin
 					blockMu.Unlock()
 				},
 			}
-			// With no delegable tools, fall through to the toolless sub-agent
-			// rather than failing the request.
-			if runner, ok := t.agent.(delegateToolRunner); ok && len(t.subagentToolNames()) > 0 {
+			// Copilot also uses this runner for toolless sub-agents; the other
+			// providers fall through to their standalone toolless runner.
+			if runner, ok := t.agent.(delegateToolRunner); ok && (len(t.subagentToolNames()) > 0 || configured.ProviderName() == agent.LLM_COPILOT) {
 				subagentRequest.RunWithTools = runner.RunSubagentWithTools
 			}
 

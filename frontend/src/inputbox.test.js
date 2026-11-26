@@ -412,6 +412,33 @@ describe('inputbox', () => {
         }, true);
     });
 
+    it.each(['-', 'Deleted (#3)'])('falls back to the current session for draft value %s', async (draftSession) => {
+        await openImageInputbox({
+            defaultValue: 'Explain this',
+            variables: [{
+                name: 'ttyphoonSession', label: 'Session', type: 'list',
+                default: 'Current (#2)', options: ['Current (#2)', '-', 'New session', '-', 'Other (#1)'],
+            }],
+            draft: { value: 'Explain this', variables: { ttyphoonSession: draftSession } },
+            historyEntries: [{ value: 'Previous', variables: { ttyphoonSession: '-' } }],
+        });
+        const session = document.querySelector('.inputbox-variable-list-btn');
+        expect(session.textContent).toBe('Current (#2)');
+        document.getElementById('inputbox-history-btn').click();
+        showLocalMenuMock.mock.calls.at(-1)[0].onSelect(0);
+        expect(session.textContent).toBe('Current (#2)');
+        session.click();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).toEqual(['Current (#2)', '-', 'New session', '-', 'Other (#1)']);
+        menu.onSelect(1);
+        expect(session.textContent).toBe('Current (#2)');
+        menu.onSelect(2);
+        document.getElementById('inputbox-ok').click();
+        expect(terminalInputBoxSubmitMock).toHaveBeenCalledWith(101, {
+            value: 'Previous', variables: { ttyphoonSession: 'New session' },
+        }, true);
+    });
+
     it('uses distinct field-only history for Up Arrow in a variable text field', async () => {
         await openImageInputbox({ defaultValue: 'Keep this prompt',
             variables: [

@@ -107,8 +107,10 @@ Each record uses: **Status**, **Context**, **Decision**, **Consequences**,
 | [0098](0098-backend-logging-conventions.md) | Backend logging conventions: `log` package with `[level] area:` prefixes | Cross-cutting / Diagnostics |
 | [0099](0099-pause-terminal-rendering-when-hidden.md) | Pause terminal rendering while the window is hidden | Rendering / Performance |
 | [0100](0100-notes-multiple-open-documents.md) | Notes: multiple open documents | Notes |
-| [0101](0101-notes-documents-in-separate-windows.md) | (proposed) Notes documents in separate windows | Notes |
-| [0102](0102-feature-scoped-environment-files.md) | (proposed) Feature-scoped environment files | Config / Environment |
+| [0101](0101-notes-documents-in-separate-windows.md) | (in progress) Notes documents in separate windows | Notes |
+| [0102](0102-feature-scoped-environment-files.md) | Feature-scoped environment files | Config / Environment |
+| [0103](0103-ai-prompt-dialog-session-selection.md) | AI prompt dialogs select workspace sessions | AI sessions |
+| [0104](0104-ai-subscription-integrations.md) | (partially implemented) Integrate supported AI subscriptions | AI runtime |
 
 ## Recurring themes
 

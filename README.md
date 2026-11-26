@@ -186,6 +186,10 @@ Sometimes you just need to view the raw bytes of a file
 
 AI is crammed everywhere - even where you don't want it. TTYphoon integrates AI but does so non-intrusively. It's there if you need to quickly debug something. Or want to quickly generate code. Or not there if you prefer. It isn't a clown constantly fighting you for your attention.
 
+AI prompt dialogs let you choose an existing workspace session or start a new one. New sessions are created when you submit the prompt and are named from it automatically; cancelling or saving a draft leaves the current session unchanged.
+
+For GitHub Copilot setup and sign-in, see the [Copilot setup guide](docs/AI-Copilot.md).
+
 ![ai-explain](images/ai-explain.png)
 
 ## How It Works
@@ -360,6 +364,7 @@ Support for the following platforms is planned:
 ## Install Guide
 
 Currently TTYphoon can only be compiled from source.
+See [INSTALL.md](INSTALL.md) for build and runtime dependencies.
 
 To do so you will need the following installed:
 - C compiler (eg GNU C)

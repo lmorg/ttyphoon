@@ -669,6 +669,11 @@ export function getSwaggerUIStyles(colors, fontSize) {
             color: var(--accent);
         }
 
+        .swagger-request-tab:not([aria-selected="true"]):hover,
+        .swagger-response-tab:not([aria-selected="true"]):hover {
+            border-bottom-color: currentColor;
+        }
+
         /* Tab Panels */
         .swagger-request-panel,
         .swagger-response-panel {

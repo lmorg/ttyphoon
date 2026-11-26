@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 
+	"github.com/cloudwego/eino/schema"
 	"github.com/lmorg/ttyphoon/ai/agent/sessiondb"
 	"github.com/lmorg/ttyphoon/ai/subagent"
 )
@@ -44,6 +45,23 @@ func (r *einoRuntime) summariseToolOutput(ctx context.Context, toolName, toolInp
 			return text
 		},
 	})
+	if err != nil {
+		return "", err
+	}
+	return summariserPrefix + content, nil
+}
+
+func (r *copilotRuntime) summariseToolOutput(ctx context.Context, toolName, toolInput, rawOutput string) (string, error) {
+	streamBlock := OpenAIStreamBlock(ctx, sessiondb.StreamBlockSummary, "")
+	emit := EmitAIStreamToolProgress(ctx)
+	if streamBlock != nil {
+		defer streamBlock.Close()
+		emit = streamBlock.Emit
+	}
+	content, err := r.run(ctx, []*schema.Message{
+		schema.SystemMessage(summariserSystemPrompt),
+		schema.UserMessage(toolOutputSummaryPrompt(ctx, toolName, toolInput, rawOutput)),
+	}, r.agent.SummariseModelName(), nil, emit, nil, false)
 	if err != nil {
 		return "", err
 	}

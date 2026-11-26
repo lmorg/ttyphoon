@@ -43,6 +43,8 @@ credentials.
   Do not rewrite Go source or add a `jq`/`yq` build dependency.
   After Wails updates assets, apply `info.license` to nfpm's generated license
   field so Linux packaging does not retain Wails' default MIT label.
+- `make generate` increments the patch component of `info.version` before
+  generating bindings. `make build` uses the current version without incrementing it.
 - Keep these stages sequential within each job. Limit Task execution to one
   task at a time and Go execution/compilation parallelism to two workers through
   `GOMAXPROCS=2` and `GOFLAGS=-p=2`. Platform jobs may run concurrently, and a

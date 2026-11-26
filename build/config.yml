@@ -1,5 +1,5 @@
 # This file contains the configuration for this project.
-# `make build` increments info.version before updating generated build assets.
+# `make generate` increments info.version before generating bindings.
 # After changing other info fields, run `wails task common:update:build-assets`.
 version: '3'
 
@@ -11,7 +11,7 @@ info:
   copyright: "2023-2026 Laurence Morgan"
   license: "GPL-2.0-or-later"
   comments: "The Next Generation Terminal Emulator"
-  version: "1.4.2356"
+  version: "1.5.0006"
 
 dev_mode:
   root_path: .

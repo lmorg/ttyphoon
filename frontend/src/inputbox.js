@@ -586,9 +586,11 @@ export function initInputBox(canvas) {
                 options = parseListOptions(definition.default);
             }
 
-            let selected = options[0];
+            const firstSelectable = options.find((option) => option !== '-');
+            const isSelectable = (value) => value !== '-' && options.includes(value);
+            let selected = firstSelectable;
             const defaultValue = String(initialValue ?? '').trim();
-            if (defaultValue.length > 0 && options.includes(defaultValue)) {
+            if (defaultValue.length > 0 && isSelectable(defaultValue)) {
                 selected = defaultValue;
             }
 
@@ -606,7 +608,7 @@ export function initInputBox(canvas) {
                     showNextToMouseCursor: true,
                     onSelect: (index) => {
                         const value = options[index];
-                        if (typeof value !== 'string') {
+                        if (typeof value !== 'string' || !isSelectable(value)) {
                             return;
                         }
                         selected = value;
@@ -619,7 +621,7 @@ export function initInputBox(canvas) {
 
             getter = () => selected;
             setter = (value) => {
-                selected = options.includes(String(value)) ? String(value) : options[0];
+                selected = isSelectable(String(value)) ? String(value) : firstSelectable;
                 control.textContent = selected;
             };
         } else {
