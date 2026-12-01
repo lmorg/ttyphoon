@@ -111,6 +111,9 @@ Each record uses: **Status**, **Context**, **Decision**, **Consequences**,
 | [0102](0102-feature-scoped-environment-files.md) | Feature-scoped environment files | Config / Environment |
 | [0103](0103-ai-prompt-dialog-session-selection.md) | AI prompt dialogs select workspace sessions | AI sessions |
 | [0104](0104-ai-subscription-integrations.md) | (partially implemented) Integrate supported AI subscriptions | AI runtime |
+| [0105](0105-acp-agent-integration.md) | (proposed) Integrate external agents through ACP | AI runtime |
+| [0106](0106-os-support-for-ttyphoon-urls.md) | OS support for ttyphoon:// URLs | Desktop integration |
+| [0107](0107-custom-urls-for-mcp-oauth.md) | Custom ttyphoon:// URLs for MCP OAuth | MCP OAuth |
 
 ## Recurring themes
 

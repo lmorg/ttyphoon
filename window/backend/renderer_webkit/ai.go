@@ -9,6 +9,7 @@ import (
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
 	"github.com/lmorg/ttyphoon/ai/skills"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
 func (wr *webkitRender) AskAi() {
@@ -51,7 +52,11 @@ func askAiSkills(wr *webkitRender) {
 }
 
 func askAiSkillsAt(wr *webkitRender, x, y int, anchored bool) {
-	skills := skills.ReadSkills().UserInvocable()
+	projectRoot := ""
+	if tile := wr.ActiveTile(); tile != nil {
+		projectRoot = notes.DirProjectRoot(tile.Pwd())
+	}
+	skills := skills.ReadSkills(projectRoot).UserInvocable()
 
 	if len(skills) == 0 {
 		wr.DisplayNotification(types.NOTIFY_WARN, "You don't have any Agent Skills available to use")

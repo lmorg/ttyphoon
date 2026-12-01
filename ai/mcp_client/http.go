@@ -19,7 +19,6 @@ type OAuthConfig struct {
 	ClientURI             string
 	ClientSecret          string
 	RedirectURI           string
-	Scopes                []string
 	AuthServerMetadataURL string
 	TokenFile             string
 }

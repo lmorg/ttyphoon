@@ -1,9 +1,51 @@
 package skills
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func writeTestSkill(t *testing.T, root, name, description, prompt string) {
+	t.Helper()
+	dir := filepath.Join(root, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "---\nname: " + name + "\ndescription: " + description + "\n---\n" + prompt + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadSkillsLoadsHomeAndProjectAgentsDirectories(t *testing.T) {
+	home := t.TempDir()
+	projectRoot := t.TempDir()
+	t.Setenv("HOME", home)
+
+	homeSkills := filepath.Join(home, ".agents", "skills")
+	projectSkills := filepath.Join(projectRoot, ".agents", "skills")
+	writeTestSkill(t, homeSkills, "shared", "Home skill", "Home instructions")
+	writeTestSkill(t, homeSkills, "home-only", "Home only", "Home only instructions")
+	writeTestSkill(t, projectSkills, "shared", "Project skill", "Project instructions")
+	writeTestSkill(t, projectSkills, "project-only", "Project only", "Project only instructions")
+
+	found := ReadSkills(projectRoot)
+	if skill := found.FromName("shared"); skill == nil {
+		t.Fatal("project override skill not found")
+	} else {
+		if strings.TrimSpace(skill.Prompt) != "Project instructions" {
+			t.Fatalf("shared skill prompt = %q, want project instructions", skill.Prompt)
+		}
+		if skill.Directory != filepath.Join(projectSkills, "shared") {
+			t.Fatalf("shared skill directory = %q, want project directory", skill.Directory)
+		}
+	}
+	if found.FromName("home-only") == nil || found.FromName("project-only") == nil {
+		t.Fatalf("expected home-only and project-only skills, got %#v", found)
+	}
+}
 
 func TestParseSkillInvocationControlsAndStandardName(t *testing.T) {
 	skill, err := parseSkill(strings.NewReader(`---

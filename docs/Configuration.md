@@ -16,6 +16,7 @@ On macOS the default list includes `~/Library/Preferences`,
 | Explicit environment files, e.g. `secrets.env` | Feature-scoped `NAME=value` settings | Only when listed in `EnvFiles` or `envFiles` |
 | `themes/*.itermcolors` | iTerm2 colour themes | Theme menu and `Terminal.ColorTheme` |
 | `agent-skills/*/SKILL.md`, `skills/*/SKILL.md` | AI skills | One directory level below either skill directory |
+| `~/.agents/skills/*/SKILL.md`, `<project-root>/.agents/skills/*/SKILL.md` | AI skills | Portable Agent Skills locations; project skills override user skills |
 | `AGENTS.md` | Additional AI instructions | Matching file in each config directory |
 | `system-prompts/<name>` | Prompt text for terminal AI integration | Loaded when that integration requests the name |
 

@@ -111,7 +111,11 @@ func (wr *webkitRender) commandPaletteItems() []types.MenuItem {
 
 	// AI skills:
 
-	skills := skills.ReadSkills()
+	projectRoot := ""
+	if tile := wr.ActiveTile(); tile != nil {
+		projectRoot = notes.DirProjectRoot(tile.Pwd())
+	}
+	skills := skills.ReadSkills(projectRoot)
 	if len(skills) > 0 {
 		menu = append(menu, types.MenuItem{Title: types.MENU_SEPARATOR})
 

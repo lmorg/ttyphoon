@@ -41,7 +41,6 @@ func ConnectAndUseHttpContext(ctx context.Context, overrides *mcp_config.Overrid
 		log.Printf("[debug] MCP OAuth: provided config redirect_uri=%q metadata_url=%q scopes=%d client_id_set=%t client_secret_set=%t",
 			oauth.RedirectURI,
 			sanitizeURLForLog(oauth.AuthServerMetadataURL),
-			len(oauth.Scopes),
 			oauth.ClientID != "",
 			oauth.ClientSecret != "",
 		)
@@ -82,7 +81,6 @@ func ConnectAndUseHttpContext(ctx context.Context, overrides *mcp_config.Overrid
 	log.Printf("[debug] MCP OAuth: interactive config redirect_uri=%q metadata_url=%q scopes=%d client_id_set=%t client_secret_set=%t",
 		oauthCfg.RedirectURI,
 		sanitizeURLForLog(oauthCfg.AuthServerMetadataURL),
-		len(oauthCfg.Scopes),
 		oauthCfg.ClientID != "",
 		oauthCfg.ClientSecret != "",
 	)
@@ -118,8 +116,6 @@ func BuildOAuthConfig(workspace, server, serverURL string, oauth *mcp_config.OAu
 	redirectURI := DefaultRedirectURI()
 	clientURI := ""
 	var clientID, clientSecret, authServerMetadataURL string
-	var scopes []string
-
 	if oauth != nil {
 		if oauth.RedirectURI != "" {
 			redirectURI = oauth.RedirectURI
@@ -129,7 +125,6 @@ func BuildOAuthConfig(workspace, server, serverURL string, oauth *mcp_config.OAu
 			clientURI = oauth.ClientURI
 		}
 		clientSecret = oauth.ClientSecret
-		scopes = oauth.Scopes
 		authServerMetadataURL = oauth.AuthServerMetadataURL
 	}
 
@@ -143,7 +138,6 @@ func BuildOAuthConfig(workspace, server, serverURL string, oauth *mcp_config.OAu
 		ClientID:              clientID,
 		ClientURI:             clientURI,
 		ClientSecret:          clientSecret,
-		Scopes:                scopes,
 		AuthServerMetadataURL: authServerMetadataURL,
 		TokenFile:             tokenFile,
 	}
@@ -154,9 +148,6 @@ func BuildOAuthConfig(workspace, server, serverURL string, oauth *mcp_config.OAu
 	log.Printf("[debug] MCP OAuth: BuildOAuthConfig server=%q mcp_host=%q auth_metadata_host=%q redirect_host=%q", server, mcpHost, authHost, redirectHost)
 	if cfg.ClientURI != "" {
 		log.Printf("[debug] MCP OAuth: BuildOAuthConfig client_uri=%q", sanitizeURLForLog(cfg.ClientURI))
-	}
-	if len(cfg.Scopes) > 0 {
-		log.Printf("[debug] MCP OAuth: BuildOAuthConfig default/requested scopes=%v", cfg.Scopes)
 	}
 	if mcpHost != "" && authHost != "" && mcpHost != authHost {
 		log.Printf("[debug] MCP OAuth: info MCP host differs from Auth host (often valid): mcp=%q auth=%q", mcpHost, authHost)
@@ -207,7 +198,7 @@ func buildGoSDKAuthHandler(oauthCfg OAuthConfig, overrides *mcp_config.OverrideT
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		authURL := ensureAuthorizationRequestScopes(args.URL, oauthCfg.Scopes)
+		authURL := args.URL
 		logOAuthAuthorizeRequest(authURL)
 
 		// Try automatic callback server first
@@ -215,6 +206,32 @@ func buildGoSDKAuthHandler(oauthCfg OAuthConfig, overrides *mcp_config.OverrideT
 		if parseErr != nil {
 			return nil, parseErr
 		}
+		expectedState := authorizeURL.Query().Get("state")
+
+		if isCustomTTYphoonRedirect(oauthCfg.RedirectURI) {
+			callback, err := startCustomTTYphoonCallback(expectedState)
+			if err != nil {
+				return nil, err
+			}
+			defer callback.Close()
+			if hooks.OpenBrowser != nil {
+				log.Printf("[debug] MCP OAuth: opening browser for custom-scheme authorization")
+				if err := hooks.OpenBrowser(authURL); err != nil {
+					return nil, fmt.Errorf("open OAuth authorization page: %w", err)
+				}
+			}
+			log.Printf("[debug] MCP OAuth: waiting for ttyphoon://oauth/callback")
+			waitCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			res, waitErr := callback.WaitContext(waitCtx)
+			if waitErr != nil {
+				log.Printf("[error] MCP OAuth: custom-scheme callback wait failed: %v", waitErr)
+				return nil, waitErr
+			}
+			log.Printf("[debug] MCP OAuth: custom-scheme callback received state_present=%t code_len=%d", res.State != "", len(res.Code))
+			return &authsdk.AuthorizationResult{Code: res.Code, State: res.State, Iss: res.Iss}, nil
+		}
+
 		callback, err := startOAuthCallbackServer(oauthCfg.RedirectURI, authorizeURL.Query().Get("state"))
 		if err == nil {
 			log.Printf("[debug] MCP OAuth: automatic callback server started redirect_uri=%q", oauthCfg.RedirectURI)
@@ -288,11 +305,22 @@ func buildGoSDKAuthHandler(oauthCfg OAuthConfig, overrides *mcp_config.OverrideT
 		return nil, err
 	}
 	log.Printf("[debug] MCP OAuth: NewAuthorizationCodeHandler created")
+	dcrMetadata := (*oauthex.ClientRegistrationMetadata)(nil)
+	if dcrCfg := cfg.DynamicClientRegistrationConfig; dcrCfg != nil && dcrCfg.Metadata != nil {
+		dcrMetadata = dcrCfg.Metadata
+		log.Printf("[debug] MCP OAuth: DCR metadata redirect_uris=%v client_name=%q application_type=%q scope=%q",
+			dcrCfg.Metadata.RedirectURIs,
+			dcrCfg.Metadata.ClientName,
+			dcrCfg.Metadata.ApplicationType,
+			dcrCfg.Metadata.Scope,
+		)
+	}
 
 	// Wrap the handler to persist tokens to file
 	return &gosdkOAuthHandler{
 		inner: h, tokenFile: oauthCfg.TokenFile, onAuthenticated: hooks.OnAuthenticated,
-		forcePRMShim: isPRMShimEnabled(environment.Value("TTYPHOON_MCP_OAUTH_ENABLE_PRM_SHIM")),
+		forcePRMShim:                isPRMShimEnabled(environment.Value("TTYPHOON_MCP_OAUTH_ENABLE_PRM_SHIM")),
+		dynamicRegistrationMetadata: dcrMetadata,
 	}, nil
 }
 
@@ -319,30 +347,27 @@ func ensureAuthorizationRequestScopes(rawURL string, scopes []string) string {
 }
 
 func buildDynamicClientRegistrationMetadata(oauthCfg OAuthConfig) *oauthex.ClientRegistrationMetadata {
-	metadata := &oauthex.ClientRegistrationMetadata{
+	return  &oauthex.ClientRegistrationMetadata{
 		RedirectURIs: []string{oauthCfg.RedirectURI},
 		ClientName:   app.Name(),
 	}
-	if len(oauthCfg.Scopes) > 0 {
-		metadata.Scope = strings.Join(oauthCfg.Scopes, " ")
-	}
-	return metadata
 }
 
 // gosdkOAuthHandler wraps an auth.AuthorizationCodeHandler and persists tokens
 // to a file when TokenSource is requested.
 type gosdkOAuthHandler struct {
-	authMu                sync.Mutex
-	authorized            bool
-	authorizationErr      error
-	onAuthenticated       func()
-	inner                 *authsdk.AuthorizationCodeHandler
-	tokenFile             string
-	forcePRMShim          bool
-	prmMu                 sync.Mutex
-	prmMetadataBaseURL    string
-	prmMetadataServer     *http.Server
-	prmMetadataServerAddr string
+	authMu                      sync.Mutex
+	authorized                  bool
+	authorizationErr            error
+	onAuthenticated             func()
+	inner                       *authsdk.AuthorizationCodeHandler
+	tokenFile                   string
+	forcePRMShim                bool
+	dynamicRegistrationMetadata *oauthex.ClientRegistrationMetadata
+	prmMu                       sync.Mutex
+	prmMetadataBaseURL          string
+	prmMetadataServer           *http.Server
+	prmMetadataServerAddr       string
 }
 
 func (g *gosdkOAuthHandler) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
@@ -461,6 +486,19 @@ func (g *gosdkOAuthHandler) closeProtectedResourceMetadataServer() {
 	log.Printf("[debug] MCP OAuth: local PRM server shut down")
 }
 
+// applyDynamicRegistrationScopes replaces a configured fallback scope with
+// scopes explicitly advertised by the protected resource metadata.
+func (g *gosdkOAuthHandler) applyDynamicRegistrationScopes(scopes []string) {
+	if g.dynamicRegistrationMetadata == nil || len(scopes) == 0 {
+		return
+	}
+	advertised := strings.Join(scopes, " ")
+	if g.dynamicRegistrationMetadata.Scope != advertised {
+		g.dynamicRegistrationMetadata.Scope = advertised
+		log.Printf("[debug] MCP OAuth: DCR metadata scope set from protected resource scopes scope=%q", advertised)
+	}
+}
+
 func (g *gosdkOAuthHandler) maybeInjectProtectedResourceMetadata(req *http.Request, resp *http.Response) {
 	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
 		return
@@ -496,6 +534,7 @@ func (g *gosdkOAuthHandler) maybeInjectProtectedResourceMetadata(req *http.Reque
 		log.Printf("[error] MCP OAuth: failed to read resource_metadata: %v", err)
 		return
 	}
+	g.applyDynamicRegistrationScopes(rm.scopesSupported)
 	rawIssuer := rm.authorizationServer
 
 	// The shim rewrites the authorization server's issuer so the SDK's strict
@@ -957,6 +996,7 @@ func (rt *oauthLoggingRoundTripper) RoundTrip(req *http.Request) (*http.Response
 	start := time.Now()
 	sanitized := sanitizeURLForLog(req.URL.String())
 	log.Printf("[debug] MCP OAuth: http request method=%s url=%q", req.Method, sanitized)
+	logOAuthRequestMetadata(req)
 
 	resp, err := rt.base.RoundTrip(req)
 	if err != nil {
@@ -967,6 +1007,46 @@ func (rt *oauthLoggingRoundTripper) RoundTrip(req *http.Request) (*http.Response
 	log.Printf("[debug] MCP OAuth: http response status=%d url=%q duration=%s", resp.StatusCode, sanitized, time.Since(start).Round(time.Millisecond))
 	logSafeOAuthResponseFields(resp)
 	return resp, nil
+}
+
+// logOAuthRequestMetadata logs only public, allowlisted fields from JSON OAuth
+// control-plane requests. It restores the body so the SDK can still send it.
+// Secrets such as client_secret, authorization codes and token values are never
+// included.
+func logOAuthRequestMetadata(req *http.Request) {
+	if req == nil || req.Body == nil || req.Method != http.MethodPost {
+		return
+	}
+	if ct := req.Header.Get("Content-Type"); !strings.Contains(strings.ToLower(ct), "json") {
+		return
+	}
+
+	body, err := io.ReadAll(io.LimitReader(req.Body, 1<<20))
+	req.Body.Close()
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	if err != nil {
+		log.Printf("[trace] MCP OAuth: request metadata unavailable: %v", err)
+		return
+	}
+
+	var parsed map[string]any
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return
+	}
+
+	safe := []string{
+		"redirect_uris", "client_name", "application_type", "scope",
+		"grant_types", "response_types", "token_endpoint_auth_method",
+	}
+	fields := make([]string, 0, len(safe))
+	for _, k := range safe {
+		if v, ok := parsed[k]; ok {
+			fields = append(fields, fmt.Sprintf("%s=%v", k, v))
+		}
+	}
+	if len(fields) > 0 {
+		log.Printf("[trace] MCP OAuth: DCR request fields %s", strings.Join(fields, " "))
+	}
 }
 
 // logSafeOAuthResponseFields buffers a JSON OAuth response, restores it for the
@@ -1004,6 +1084,8 @@ func logSafeOAuthResponseFields(resp *http.Response) {
 		"code_challenge_methods_supported", "grant_types_supported",
 		"response_types_supported", "client_id", "resource", "aud", "audience",
 		"token_type", "expires_in", "issuer",
+		"redirect_uris", "client_name", "application_type",
+		"error", "error_description",
 	}
 	fields := make([]string, 0, len(safe))
 	for _, k := range safe {

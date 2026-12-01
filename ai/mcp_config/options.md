@@ -23,6 +23,22 @@ providers reject embedded login windows; select the external browser for those
 providers. The selection is explicit: failures do not silently switch browsers.
 OAuth callback validation and token storage are unchanged.
 
+## Custom OAuth Callback URLs
+
+The default MCP OAuth redirect remains `http://127.0.0.1:7700/`. Providers
+that require a custom redirect URI can opt into ttyphoon's OS-routed callback:
+
+```json
+"oauth": {
+  "redirectUri": "ttyphoon://oauth/callback"
+}
+```
+
+The application package must be registered for `ttyphoon://` URLs. Ttyphoon
+does not fall back to loopback when this custom URI is configured. The exact
+redirect URI must also match the provider's integration or dynamic registration
+settings. State, PKCE, issuer validation and token persistence remain enabled.
+
 ## Descriptions and On-Demand Startup
 
 Each server accepts an optional `description` explaining what its tools are useful

@@ -104,10 +104,25 @@ func ParseSelection(response string, available Skills) (Skills, error) {
 	return selected, nil
 }
 
-func ReadSkills() (skills Skills) {
-	files := file.GetConfigGlob("agent-skills/*/SKILL.md")
+func ReadSkills(projectRoots ...string) (skills Skills) {
+	var files []string
+	files = append(files, file.GetConfigGlob("agent-skills/*/SKILL.md")...)
 	files = append(files, file.GetConfigGlob("skills/*/SKILL.md")...)
 
+	home, err := os.UserHomeDir()
+	if err == nil {
+		files = append(files, globSkillFiles(filepath.Join(home, ".agents", "skills"))...)
+	}
+
+	if len(projectRoots) > 0 {
+		projectRoot := strings.TrimSpace(projectRoots[0])
+		if projectRoot != "" {
+			files = append(files, globSkillFiles(filepath.Join(projectRoot, ".agents", "skills"))...)
+		}
+	}
+
+	byName := make(map[string]*SkillT)
+	byPath := make(map[string]string)
 	for i := range files {
 		f, err := os.Open(files[i])
 		if err != nil {
@@ -122,14 +137,27 @@ func ReadSkills() (skills Skills) {
 			continue
 		}
 		skill.Directory = filepath.Dir(files[i])
-		skills = append(skills, skill)
+		if _, exists := byName[skill.Name]; exists {
+			log.Printf("[warn] ai skills: skill %q from %q overrides %q", skill.Name, files[i], byPath[skill.Name])
+		}
+		byName[skill.Name] = skill
+		byPath[skill.Name] = files[i]
 	}
 
+	skills = make(Skills, 0, len(byName))
+	for _, skill := range byName {
+		skills = append(skills, skill)
+	}
 	sort.Slice(skills, func(i, j int) bool {
 		return skills[i].Name < skills[j].Name
 	})
 
 	return
+}
+
+func globSkillFiles(root string) []string {
+	files, _ := filepath.Glob(filepath.Join(root, "*", "SKILL.md"))
+	return files
 }
 
 func parseSkill(reader io.Reader) (*SkillT, error) {

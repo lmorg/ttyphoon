@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "Ttyphoon"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "1.5.0006"
+    !define INFO_PRODUCTVERSION "1.5.0017"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "2023-2026 Laurence Morgan"
@@ -255,9 +255,13 @@ RequestExecutionLevel "${REQUEST_EXECUTION_LEVEL}"
 !macro wails.associateCustomProtocols
     ; Create custom protocols associations
     
+      !insertmacro CUSTOM_PROTOCOL_ASSOCIATE "ttyphoon" "Ttyphoon application URL handler" "$INSTDIR\${PRODUCT_EXECUTABLE},0" "$INSTDIR\${PRODUCT_EXECUTABLE} $\"%1$\""
+    
 !macroend
 
 !macro wails.unassociateCustomProtocols
     ; Delete app custom protocol associations
+    
+      !insertmacro CUSTOM_PROTOCOL_UNASSOCIATE "ttyphoon"
     
 !macroend

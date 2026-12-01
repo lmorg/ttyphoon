@@ -36,7 +36,7 @@ import (
 
 var CMD_CLIENT_REFRESH = "refresh-client"
 
-type clientT struct {
+/*type clientT struct {
 	Name         string `tmux:"client_name"`
 	SessionName  string `tmux:"client_session"`
 	ControlMode  bool   `tmux:"?client_control_mode,true,false"`
@@ -47,7 +47,7 @@ type clientT struct {
 	TermType     string `tmux:"client_termtype"`
 	Tty          string `tmux:"client_tty"`
 	Utf8         bool   `tmux:"?client_utf8,true,false"`
-}
+}*/
 
 func (tmux *Tmux) RefreshClient(size *types.XY) error {
 	/*strSize := fmt.Sprintf("%dx%d", size.X, size.Y)

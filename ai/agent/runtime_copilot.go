@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
 	"github.com/lmorg/ttyphoon/ai/agent/sessiondb"
+	"github.com/lmorg/ttyphoon/app"
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/envvars"
@@ -212,7 +213,7 @@ func (r *copilotRuntime) runOnce(ctx context.Context, messages []*schema.Message
 	stream := newCopilotStream(history, emit, reasoning)
 	session, err := client.CreateSession(ctx, &copilot.CreateSessionOptions{
 		Model:                 model,
-		ClientName:            "ttyphoon",
+		ClientName:            app.Name(),
 		EnableConfigDiscovery: copilot.Bool(false),
 		SystemMessage:         &copilot.SystemMessageConfig{Mode: "append", Content: system},
 		Tools:                 copilot.SessionToolOptions{Definitions: set.definitions, AvailableTools: []string{"custom:*"}},

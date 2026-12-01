@@ -130,7 +130,7 @@ func GetAsk(agt *agent.Agent, userPrompt string) string {
 	}
 
 	agt.Meta.Function = strings.TrimRight(fn[1:], " ")
-	skill := skills.ReadSkills().FromName(agt.Meta.Function)
+	skill := skills.ReadSkills(agt.ProjectRoot()).FromName(agt.Meta.Function)
 	if skill == nil || !skill.IsUserInvocable() {
 		setSkillResourceDirectories(agt, nil)
 		return os.Expand(_PROMPT_ASK, promptVars(agt, userPrompt))
@@ -150,7 +150,7 @@ func GetAskMessages(agt *agent.Agent, userPrompt string) []*schema.Message {
 		return normalAskMessages(agt, userPrompt)
 	}
 
-	skill := skills.ReadSkills().FromName(strings.TrimRight(fn[1:], " "))
+	skill := skills.ReadSkills(agt.ProjectRoot()).FromName(strings.TrimRight(fn[1:], " "))
 	if skill == nil || !skill.IsUserInvocable() {
 		return normalAskMessages(agt, userPrompt)
 	}
@@ -174,7 +174,7 @@ type skillSelectionRunner interface {
 
 func SelectSkills(ctx context.Context, agt *agent.Agent, userPrompt string) skills.Skills {
 	agt.SetSkillResourceDirectories(nil)
-	return selectSkills(ctx, userPrompt, skills.ReadSkills(), agt)
+	return selectSkills(ctx, userPrompt, skills.ReadSkills(agt.ProjectRoot()), agt)
 }
 
 func selectSkills(ctx context.Context, userPrompt string, available skills.Skills, runner skillSelectionRunner) skills.Skills {

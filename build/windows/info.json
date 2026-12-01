@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "1.5.0006",
-		"product_version": "1.5.0006"
+		"file_version": "1.5.0017",
+		"product_version": "1.5.0017"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "1.5.0006",
-			"ProductVersion": "1.5.0006",
+			"FileVersion": "1.5.0017",
+			"ProductVersion": "1.5.0017",
 			"CompanyName": "Laurence Morgan",
 			"FileDescription": "The Next Generation Terminal Emulator",
 			"LegalCopyright": "2023-2026 Laurence Morgan",
