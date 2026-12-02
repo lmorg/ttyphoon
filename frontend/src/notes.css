@@ -3674,6 +3674,14 @@ body {
     line-height: 1.4;
 }
 
+.notes-view .notes-monaco-editor.notes-monaco-definition-modifier-held .view-lines {
+    cursor: pointer;
+}
+
+.notes-view .notes-monaco-editor .notes-monaco-definition-underline {
+    text-decoration: underline;
+}
+
 .notes-view .notes-editor-scroll> :not(.notes-monaco-editor) {
     display: none !important;
 }

@@ -189,6 +189,98 @@ export function attachMonacoSpellcheckContextMenu(editor, findMisspelling, repla
     };
 }
 
+export function registerMonacoDefinitionOpener(monaco, editor, openDefinition) {
+    return monaco.editor.registerEditorOpener({
+        openCodeEditor: async (source, resource, selectionOrPosition) => {
+            if (source !== editor) {
+                return false;
+            }
+
+            return await openDefinition({
+                model: editor.getModel(),
+                uri: resource.toString(),
+                position: selectionOrPosition,
+            }) === true;
+        },
+    });
+}
+
+export function attachMonacoDefinitionCursor(editor, eventTarget = window) {
+    const container = editor.getContainerDomNode();
+    const platform = String(navigator.userAgentData?.platform || navigator.platform || '');
+    const isMac = /mac|iphone|ipad|ipod/i.test(platform);
+    const className = 'notes-monaco-definition-modifier-held';
+    let modifierHeld = false;
+    let hoveredWord = null;
+    let decoratedRange = '';
+    const decorations = editor.createDecorationsCollection();
+
+    const updateCursor = () => {
+        const range = modifierHeld ? hoveredWord : null;
+        container?.classList.toggle(className, Boolean(range));
+        const rangeKey = range ? `${range.startLineNumber}:${range.startColumn}:${range.endColumn}` : '';
+        if (rangeKey !== decoratedRange) {
+            decoratedRange = rangeKey;
+            decorations.set(range ? [{
+                range,
+                options: { inlineClassName: 'notes-monaco-definition-underline' },
+            }] : []);
+        }
+    };
+    const modifierIsPressed = (event) => (
+        isMac ? event?.metaKey === true : event?.ctrlKey === true
+    );
+    const onModifierChange = (event) => {
+        modifierHeld = modifierIsPressed(event);
+        updateCursor();
+    };
+    const mouseMoveDisposable = editor.onMouseMove((event) => {
+        const browserEvent = event?.event?.browserEvent;
+        if (browserEvent) {
+            modifierHeld = modifierIsPressed(browserEvent);
+        }
+        const position = event?.target?.position;
+        const word = position && editor.getModel()?.getWordAtPosition(position);
+        hoveredWord = word ? {
+            startLineNumber: position.lineNumber,
+            startColumn: word.startColumn,
+            endLineNumber: position.lineNumber,
+            endColumn: word.endColumn,
+        } : null;
+        updateCursor();
+    });
+    const onMouseLeave = () => {
+        hoveredWord = null;
+        updateCursor();
+    };
+    const onWindowBlur = () => {
+        modifierHeld = false;
+        hoveredWord = null;
+        updateCursor();
+    };
+    const modelChangeDisposable = editor.onDidChangeModel(onMouseLeave);
+    const contentChangeDisposable = editor.onDidChangeModelContent(onMouseLeave);
+
+    eventTarget.addEventListener('keydown', onModifierChange, true);
+    eventTarget.addEventListener('keyup', onModifierChange, true);
+    eventTarget.addEventListener('blur', onWindowBlur);
+    container?.addEventListener('mouseleave', onMouseLeave);
+
+    return {
+        dispose() {
+            mouseMoveDisposable.dispose();
+            modelChangeDisposable.dispose();
+            contentChangeDisposable.dispose();
+            eventTarget.removeEventListener('keydown', onModifierChange, true);
+            eventTarget.removeEventListener('keyup', onModifierChange, true);
+            eventTarget.removeEventListener('blur', onWindowBlur);
+            container?.removeEventListener('mouseleave', onMouseLeave);
+            container?.classList.remove(className);
+            decorations.clear();
+        },
+    };
+}
+
 export function attachMonacoEditorHooks(editor, options, onEscape) {
     const keyDownDisposable = editor.onKeyDown((event) => {
         const browserEvent = event?.browserEvent;
@@ -820,6 +912,7 @@ export async function createMonacoAdapter(container, options = {}) {
         model,
         automaticLayout: true,
         contextmenu: false,
+        multiCursorModifier: 'alt',
         lightbulb: { enabled: false },
         quickSuggestions: false,
         suggestOnTriggerCharacters: false,
@@ -1633,6 +1726,12 @@ export async function createMonacoAdapter(container, options = {}) {
                     }));
                 },
             }));
+
+            lspDisposables.push(attachMonacoDefinitionCursor(editor));
+
+            if (typeof callbacks.openDefinition === 'function') {
+                lspDisposables.push(registerMonacoDefinitionOpener(monaco, editor, callbacks.openDefinition));
+            }
 
             lspDisposables.push(monaco.languages.registerRenameProvider(languageId, {
                 resolveRenameLocation: async (targetModel, position) => {

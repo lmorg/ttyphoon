@@ -660,35 +660,43 @@ async function requestLspDefinition() {
             return;
         }
 
-        const targetAbsPath = normalizePathForMatch(target.filePath || fileUriToPath(target.uri));
-        if (!targetAbsPath) {
-            notifyTerminal('Definition target is not a local file', 'warn');
-            return;
-        }
-
-        const targetNotesFile = await resolveNotesFileFromAbsolutePath(targetAbsPath);
-        if (!targetNotesFile) {
-            notifyTerminal('Definition target is outside indexed Notes files', 'warn');
-            return;
-        }
-
-        addHistoryPosition(targetNotesFile, Math.max(0, Number(target.line) || 0) + 1);
-        await loadFile(targetNotesFile);
-
-        const targetLine = Math.max(0, Number(target.line) || 0);
-        const targetChar = Math.max(0, Number(target.character) || 0);
-        const offset = lspPositionToEditorOffset(getMainEditorValue(), targetLine, targetChar);
-        setMainEditorSelectionRange(offset, offset);
-        if (isMonacoActive()) {
-            getMonacoMainEditor().focus();
-            getMonacoMainEditor().revealOffset(offset);
-        }
-
-        state.lspHoverLastKey = '';
-        scheduleLspHover();
+        await navigateToLspDefinition(target, isShown);
     } catch {
         notifyTerminal('Failed to resolve definition', 'error');
     }
+}
+
+async function navigateToLspDefinition(target, isShown) {
+    const targetAbsPath = normalizePathForMatch(target.filePath || fileUriToPath(target.uri));
+    if (!targetAbsPath) {
+        notifyTerminal('Definition target is not a local file', 'warn');
+        return true;
+    }
+
+    const targetNotesFile = await resolveNotesFileFromAbsolutePath(targetAbsPath);
+    if (!isShown()) {
+        return true;
+    }
+    if (!targetNotesFile) {
+        notifyTerminal('Definition target is outside indexed Notes files', 'warn');
+        return true;
+    }
+
+    const targetLine = Math.max(0, Number(target.line) || 0);
+    const targetChar = Math.max(0, Number(target.character) || 0);
+    addHistoryPosition(targetNotesFile, targetLine + 1);
+    await loadFile(targetNotesFile);
+
+    const offset = lspPositionToEditorOffset(getMainEditorValue(), targetLine, targetChar);
+    setMainEditorSelectionRange(offset, offset);
+    if (isMonacoActive()) {
+        getMonacoMainEditor().focus();
+        getMonacoMainEditor().revealOffset(offset);
+    }
+
+    state.lspHoverLastKey = '';
+    scheduleLspHover();
+    return true;
 }
 
 export async function formatCurrentLspDocument(options = {}) {
@@ -1679,6 +1687,25 @@ export async function openCurrentLspDocument(content) {
                     }
                     const locations = await NotesLspDefinition(doc.filePath, line, character);
                     return Array.isArray(locations) ? locations : [];
+                },
+                openDefinition: async ({ model, uri, position }) => {
+                    const doc = lspDocumentForModel(model);
+                    if (!doc || doc.filePath !== state.currentFile || state.lspOpenFile !== doc.filePath) {
+                        return false;
+                    }
+
+                    const lineNumber = Number(position?.lineNumber ?? position?.startLineNumber);
+                    const column = Number(position?.column ?? position?.startColumn);
+                    try {
+                        return await navigateToLspDefinition({
+                            uri,
+                            line: Number.isFinite(lineNumber) && lineNumber > 0 ? lineNumber - 1 : 0,
+                            character: Number.isFinite(column) && column > 0 ? column - 1 : 0,
+                        }, captureShownDocument());
+                    } catch {
+                        notifyTerminal('Failed to resolve definition', 'error');
+                        return true;
+                    }
                 },
                 prepareRename: async ({ model, line, character }) => {
                     const doc = lspDocumentForModel(model);

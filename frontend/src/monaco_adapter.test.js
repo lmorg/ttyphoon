@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachMonacoEditorHooks, attachMonacoFontMetricsRefresh, attachMonacoSpellcheckContextMenu } from './monaco_adapter';
+import {
+    attachMonacoEditorHooks,
+    attachMonacoFontMetricsRefresh,
+    attachMonacoDefinitionCursor,
+    attachMonacoSpellcheckContextMenu,
+    registerMonacoDefinitionOpener,
+} from './monaco_adapter';
 import { showSpellcheckSuggestionsPopup } from './spellcheck';
 
 vi.mock('./spellcheck', () => ({ showSpellcheckSuggestionsPopup: vi.fn() }));
@@ -200,6 +206,132 @@ describe('Monaco spelling context menu', () => {
         node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
         expect(editor.getTargetAtClientPoint).not.toHaveBeenCalled();
         expect(normalMenu).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Monaco definition opener', () => {
+    it('routes cross-file definitions from its own editor through the Notes callback', async () => {
+        const editor = { getModel: vi.fn(() => ({ uri: 'file:///project/source.go' })) };
+        const model = editor.getModel();
+        const resource = { toString: () => 'file:///project/definition.go' };
+        const position = { lineNumber: 8, column: 3 };
+        const openDefinition = vi.fn(async () => true);
+        let opener;
+        const registration = { dispose: vi.fn() };
+        const monaco = {
+            editor: {
+                registerEditorOpener: vi.fn((value) => {
+                    opener = value;
+                    return registration;
+                }),
+            },
+        };
+
+        expect(registerMonacoDefinitionOpener(monaco, editor, openDefinition)).toBe(registration);
+        expect(await opener.openCodeEditor({}, resource, position)).toBe(false);
+        expect(openDefinition).not.toHaveBeenCalled();
+
+        expect(await opener.openCodeEditor(editor, resource, position)).toBe(true);
+        expect(openDefinition).toHaveBeenCalledWith({
+            model,
+            uri: 'file:///project/definition.go',
+            position,
+        });
+    });
+});
+
+describe('Monaco definition cursor', () => {
+    it.each([
+        ['MacIntel', 'Meta', 'metaKey'],
+        ['Linux x86_64', 'Control', 'ctrlKey'],
+    ])('underlines the hovered word on %s while %s is held', (platform, key, modifier) => {
+        vi.stubGlobal('navigator', { platform });
+        const container = document.createElement('div');
+        const model = { getWordAtPosition: vi.fn(() => ({ word: 'symbol', startColumn: 2, endColumn: 8 })) };
+        const decorations = { set: vi.fn(), clear: vi.fn() };
+        const disposables = { mouse: vi.fn(), model: vi.fn(), content: vi.fn() };
+        let onMouseMove;
+        let onModelChange;
+        let onContentChange;
+        const editor = {
+            getContainerDomNode: () => container,
+            getModel: () => model,
+            createDecorationsCollection: () => decorations,
+            onMouseMove: (callback) => {
+                onMouseMove = callback;
+                return { dispose: disposables.mouse };
+            },
+            onDidChangeModel: (callback) => {
+                onModelChange = callback;
+                return { dispose: disposables.model };
+            },
+            onDidChangeModelContent: (callback) => {
+                onContentChange = callback;
+                return { dispose: disposables.content };
+            },
+        };
+        const position = { lineNumber: 1, column: 3 };
+        const handle = attachMonacoDefinitionCursor(editor);
+
+        onMouseMove({
+            event: { browserEvent: { [modifier]: false } },
+            target: { position },
+        });
+        expect(container.classList.contains('notes-monaco-definition-modifier-held')).toBe(false);
+        expect(decorations.set).not.toHaveBeenCalled();
+
+        window.dispatchEvent(new KeyboardEvent('keydown', {
+            key,
+            [modifier]: true,
+        }));
+        expect(container.classList.contains('notes-monaco-definition-modifier-held')).toBe(true);
+        expect(decorations.set).toHaveBeenLastCalledWith([{
+            range: { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 8 },
+            options: { inlineClassName: 'notes-monaco-definition-underline' },
+        }]);
+
+        model.getWordAtPosition.mockReturnValue({ word: 'other', startColumn: 4, endColumn: 9 });
+        onMouseMove({
+            event: { browserEvent: { [modifier]: true } },
+            target: { position: { lineNumber: 2, column: 5 } },
+        });
+        expect(decorations.set).toHaveBeenLastCalledWith([{
+            range: { startLineNumber: 2, startColumn: 4, endLineNumber: 2, endColumn: 9 },
+            options: { inlineClassName: 'notes-monaco-definition-underline' },
+        }]);
+
+        model.getWordAtPosition.mockReturnValue(null);
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+        model.getWordAtPosition.mockReturnValue({ word: 'symbol', startColumn: 2, endColumn: 8 });
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        window.dispatchEvent(new KeyboardEvent('keyup', {
+            key,
+            [modifier]: false,
+        }));
+        expect(container.classList.contains('notes-monaco-definition-modifier-held')).toBe(false);
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        container.dispatchEvent(new MouseEvent('mouseleave'));
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        onModelChange();
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        onContentChange();
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        window.dispatchEvent(new Event('blur'));
+        expect(decorations.set).toHaveBeenLastCalledWith([]);
+        onMouseMove({ event: { browserEvent: { [modifier]: true } }, target: { position } });
+        handle.dispose();
+        expect(decorations.clear).toHaveBeenCalledOnce();
+        expect(container.classList.contains('notes-monaco-definition-modifier-held')).toBe(false);
+        expect(disposables.mouse).toHaveBeenCalledOnce();
+        expect(disposables.model).toHaveBeenCalledOnce();
+        expect(disposables.content).toHaveBeenCalledOnce();
+        vi.unstubAllGlobals();
     });
 });
 

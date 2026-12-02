@@ -3762,6 +3762,40 @@ describe('notes rendering', () => {
         expect(notesLspInlayHintsMock).not.toHaveBeenCalled();
     });
 
+    it('underlines Monaco definition-hover decorations', () => {
+        expect(getNotesStyleProperties('.notes-view .notes-monaco-editor .notes-monaco-definition-underline'))
+            .toHaveProperty('text-decoration', 'underline');
+    });
+
+    it('opens cross-file Monaco definitions through Notes navigation', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go', '$NOTES/defs.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        resolveFilePathMock.mockImplementation(async (file) => ({
+            '$NOTES/main.go': '/project/main.go',
+            '$NOTES/defs.go': '/project/defs.go',
+        }[file] || ''));
+        getFileMock.mockImplementation(async (file) => ({
+            contents: file === '$NOTES/main.go' ? 'package main\n' : 'package defs\nfunc target() {}\n',
+            text: '',
+            error: '',
+        }));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        await expect(editor.lspCallbacks.openDefinition({
+            model: editor.model,
+            uri: 'file:///project/defs.go',
+            position: { lineNumber: 2, column: 6 },
+        })).resolves.toBe(true);
+
+        expect(mainEditorAdapter().getValue()).toBe('package defs\nfunc target() {}\n');
+        expect(mainEditorAdapter().getSelectionOffsets()).toEqual({ start: 18, end: 18 });
+    });
+
     it('applies LSP code actions at the position they were requested for', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/main.go']);
         resolveNotesLspLanguageMock.mockResolvedValue('go');

@@ -141,6 +141,17 @@ Regression tests use a mock Monaco adapter, verifying model searches and visible
 YAML, YML and XML. Shortcut tests simulate a Monaco-level handler that would
 consume the event and verify Notes captures both modifier variants first.
 
+### Monaco definition navigation
+
+Updated 2026-12-01: Monaco's native Cmd+left-click (macOS) and Ctrl+left-click
+(Windows/Linux) gesture uses the registered LSP definition provider. Same-file
+results can navigate directly in the live model. Cross-file results must pass
+through `monaco.editor.registerEditorOpener` and Notes' `loadFile` path so the
+visible Notes document, navigation history and caret all move together; do not
+let Monaco create or switch to an unmanaged model. While the corresponding
+modifier is held over an editor word, show a hand cursor and underline the word;
+clear both on release, pointer exit, model or content change, and window blur.
+
 ## Consequences
 
 - Symbol navigation works on the visible editor, and survives the

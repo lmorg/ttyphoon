@@ -108,6 +108,24 @@ The completion popup is fully keyboard-driven: `ArrowUp`/`ArrowDown` to move,
 `Enter`/`Tab` to commit, `Escape` to dismiss, `Ctrl`/`Cmd+Space` to trigger, with
 `Backspace`/`Delete` re-requesting.
 
+### Go to definition from Monaco
+
+Monaco's native definition gesture is enabled whenever the current editor has an
+LSP definition provider: **Cmd+left-click on macOS** and **Ctrl+left-click on
+Windows/Linux**. Monaco's `multiCursorModifier` is explicitly set to `alt`, so
+the platform's command modifier remains available for definition navigation.
+While that modifier is held over a word, Notes switches the cursor to a hand
+and underlines the hovered word. Releasing the modifier or moving away clears
+both; the underline indicates a potential target, not a confirmed definition.
+The registered provider requests `textDocument/definition`; Monaco navigates
+within the current model for same-file results.
+
+For results in another file, `registerEditorOpener` routes the target URI and
+position through Notes file resolution and `loadFile`, then restores the caret
+and navigation history. It only handles opens from its own editor, allowing
+other Monaco editors to use their own opener. Non-local or unindexed targets
+remain visible as warnings rather than opening an empty Monaco model.
+
 ### Diagnostics rendering
 
 Rendering is deferred while typing: the handler returns early if a change timer
@@ -122,6 +140,9 @@ cleared on input and reload before repaint.
   and those documents as historical.
 - Adding an LSP action means registering a hotkey function in
   `renderer_webkit/hotkeys.go`, which gets command-palette presence for free.
+- Monaco definition clicks use its native platform-aware Cmd/Ctrl gesture;
+  cross-file navigation must be routed through Notes rather than Monaco's
+  standalone model opener.
 - Full sync means every keystroke burst sends the whole document. Acceptable at
   current file sizes; the first thing to revisit if large files feel slow.
 - Unlimited restart backoff means a permanently broken server retries forever at
