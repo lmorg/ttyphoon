@@ -18,6 +18,13 @@ If there is no neighbouring view in the requested direction, the focus shortcut
 is left to the editor. Closing a dirty tab saves it first; if saving fails, the
 tab stays open.
 
+For a Git-tracked project file in the main window, **History** appears after
+**Meta**. It lists commits reachable from the current HEAD, following renames,
+with their date, short hash, message and committer. Hover over the committer for
+their email. Click a hash to compare against that commit, or right-click it for
+the same actions as the Git commit log. Detached Notes windows do not offer
+this mode.
+
 Closing the last document in a detached Notes window closes that window.
 The main window stays open: when it has no document, its editor area displays
 **No file open** and hides the View/Edit/Run and other mode tabs. The New

@@ -78,6 +78,81 @@ type Commit struct {
 	Graph    []string `json:"graph"`
 }
 
+type FileHistory struct {
+	Tracked bool         `json:"tracked"`
+	Commits []FileCommit `json:"commits"`
+}
+
+type FileCommit struct {
+	Hash           string `json:"hash"`
+	FullHash       string `json:"fullHash"`
+	Subject        string `json:"subject"`
+	Message        string `json:"message"`
+	Date           string `json:"date"`
+	Committer      string `json:"committer"`
+	CommitterEmail string `json:"committerEmail"`
+}
+
+func HistoryForFile(root, path string, includeCommits bool) (FileHistory, error) {
+	history := FileHistory{Commits: []FileCommit{}}
+	gitPath, repoRoot, err := checkedRepository(root)
+	if err != nil {
+		return history, err
+	}
+	relPath, err := validateRelativePath(path)
+	if err != nil {
+		return history, err
+	}
+	pathspec := filepath.ToSlash(relPath)
+	tracked, err := runGit(gitPath, repoRoot, "--literal-pathspecs", "ls-files", "-z", "--", pathspec)
+	if err != nil {
+		return history, err
+	}
+	found := false
+	for _, entry := range bytes.Split(tracked, []byte{0}) {
+		if string(entry) == pathspec {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return history, nil
+	}
+	history.Tracked = true
+	if !includeCommits {
+		return history, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, gitPath, "-C", repoRoot, "rev-parse", "--verify", "--quiet", "HEAD")
+	head, err := cmd.CombinedOutput()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && len(head) == 0 && ctx.Err() == nil {
+			return history, nil
+		}
+		return history, fmt.Errorf("git rev-parse HEAD: %w: %s", err, strings.TrimSpace(string(head)))
+	}
+	output, err := runGit(gitPath, repoRoot, "--literal-pathspecs", "log", "--follow", "--full-history",
+		"--no-color", "--encoding=UTF-8", "--date=format:%Y-%m-%d %H:%M:%S",
+		"--format=%H%x00%h%x00%cd%x00%cn%x00%ce%x00%s%x00%B%x00", "HEAD", "--", pathspec)
+	if err != nil {
+		return history, err
+	}
+	fields := strings.Split(string(output), "\x00")
+	for i := 0; i+6 < len(fields); i += 7 {
+		hash := strings.TrimSpace(fields[i])
+		if hash == "" {
+			continue
+		}
+		history.Commits = append(history.Commits, FileCommit{
+			FullHash: hash, Hash: fields[i+1], Date: fields[i+2], Committer: fields[i+3],
+			CommitterEmail: fields[i+4], Subject: fields[i+5], Message: strings.TrimRight(fields[i+6], "\r\n"),
+		})
+	}
+	return history, nil
+}
+
 func ListCommits(root string, limit int) ([]Commit, error) {
 	return listCommits(root, limit, false)
 }

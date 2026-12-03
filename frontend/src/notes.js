@@ -1,7 +1,7 @@
 import {
     GetWindowStyle, GetNotesMaxLogLines, GetNotesColumnWidths, SetNotesColumnWidths, GetFile,
     GetGitStatus, GetGitBrowserLink, GetGitBranchDiffFiles, GetGitDiff, GetGitDiffAgainstBranch,
-    GetGitRefInfo, GetGitWorktreeInfo,
+    GetGitRefInfo, GetGitWorktreeInfo, GetGitFileHistory,
     RefreshGitStatus, SetGitStatusWatch, StageGitFile, StageAllGitFiles, UnstageGitFile, RunGitAction, ConfirmGitPush,
         ListGitWorktrees, ListGitBranches, ListGitTags, ListGitCommits, ListGitCommitsWithFiles, GetDefaultGitWorktreePath, CreateGitWorktree, CreateGitTagWorktree,
     CheckoutGitBranch, DeleteGitBranch,
@@ -769,6 +769,7 @@ const elements = {
     get tabSwaggerRun() { return focusedView().parts.tabSwaggerRun; },
     get tabImageView() { return focusedView().parts.tabImageView; },
     get tabMeta() { return focusedView().parts.tabMeta; },
+    get tabHistory() { return focusedView().parts.tabHistory; },
     get tabs() { return focusedView().parts.tabs; },
     get tabDiff() { return focusedView().parts.tabDiff; },
     get tabCsvView() { return focusedView().parts.tabCsvView; },
@@ -786,6 +787,7 @@ const elements = {
     get imageViewImg() { return focusedView().parts.imageViewImg; },
     get metaWrap() { return focusedView().parts.metaWrap; },
     get meta() { return focusedView().parts.meta; },
+    get historyWrap() { return focusedView().parts.historyWrap; },
     get csvViewWrap() { return focusedView().parts.csvViewWrap; },
     get csvView() { return focusedView().parts.csvView; },
     get swaggerViewWrap() { return focusedView().parts.swaggerViewWrap; },
@@ -6660,6 +6662,7 @@ function emitCurrentFileName() {
         detail: { fileName }
     }));
     updateGitDiffTabForCurrentFile();
+    updateGitHistoryForCurrentFile();
 }
 
 function currentProjectRelativeGitPath() {
@@ -6700,12 +6703,125 @@ function updateGitDiffTabForCurrentFile(status, projectRoot) {
     }
 }
 
+function updateGitHistoryForCurrentFile(status, projectRoot, force = false) {
+    const view = focusedView();
+    const doc = activeNotesDocument;
+    const root = state.currentFileProject || state.currentProjectRoot || projectRoot || notesGitPanel?.getCurrentRoot() || '';
+    const path = currentProjectRelativeGitPath();
+    const normalizeRoot = (value) => String(value || '').replaceAll('\\', '/').replace(/\/+$/, '');
+    if (projectRoot && root && normalizeRoot(projectRoot) !== normalizeRoot(root)) return;
+    const snapshot = status === undefined ? notesGitPanel?.getCachedStatus(root) : status;
+    if (detachedNotesWindow || !doc || !root || !path || (!snapshot && (state.viewMode !== 'history' || status === null))) {
+        view.gitFileHistory = null;
+        view.parts.tabHistory.style.display = 'none';
+        view.parts.history.replaceChildren();
+        if (state.viewMode === 'history' && (detachedNotesWindow || !doc || !root || !path || status === null)) {
+            setViewMode('viewer');
+        }
+        return;
+    }
+
+    const key = `${root}\0${path}`;
+    const previous = view.gitFileHistory?.key === key && view.gitFileHistory.doc === doc ? view.gitFileHistory : null;
+    const includeCommits = state.viewMode === 'history';
+    if (!force && previous && (!includeCommits || previous.includeCommits)) return;
+    const request = { key, doc, root, path, includeCommits, result: previous?.result };
+    view.gitFileHistory = request;
+    view.parts.tabHistory.style.display = previous?.result?.tracked ? '' : 'none';
+    if (!previous?.result?.tracked || includeCommits) {
+        view.parts.history.textContent = 'Loading history...';
+    }
+    const isCurrent = () => {
+        if (view.gitFileHistory !== request || !notesViews.has(view.id)) return false;
+        const stillShown = view === focusedView() ? doc === activeNotesDocument : view.shownDocumentKey === doc.key;
+        if (!stillShown) view.gitFileHistory = null;
+        return stillShown;
+    };
+    void GetGitFileHistory(root, path, includeCommits).then((history) => {
+        if (!isCurrent()) return;
+        request.result = history;
+        view.parts.tabHistory.style.display = history?.tracked ? '' : 'none';
+        if (includeCommits) renderGitFileHistory(view, request);
+        if (!history?.tracked && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            setViewMode('viewer');
+        } else if (history?.tracked && !includeCommits && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            updateGitHistoryForCurrentFile(undefined, undefined, true);
+        }
+    }).catch((error) => {
+        if (!isCurrent()) return;
+        view.parts.history.textContent = `Failed to load history: ${error?.message || error}`;
+        notifyTerminal(`Failed to load Git history: ${error?.message || error}`, 'error');
+        if (!previous?.result?.tracked && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            setViewMode('viewer');
+        }
+    });
+}
+
+function renderGitFileHistory(view, request) {
+    const commits = request.result?.commits || [];
+    if (!commits.length) {
+        view.parts.history.textContent = 'No commits for this file';
+        return;
+    }
+    const table = document.createElement('table');
+    const head = table.createTHead().insertRow();
+    for (const label of ['Date, Time', 'Commit', 'Commit message', 'Committer']) {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = label;
+        head.appendChild(cell);
+    }
+    const body = table.createTBody();
+    for (const commit of commits) {
+        const row = body.insertRow();
+        const date = row.insertCell();
+        date.className = 'notes-history-date';
+        date.textContent = commit.date || '';
+        const hash = document.createElement('button');
+        hash.type = 'button';
+        hash.className = 'notes-history-hash';
+        hash.textContent = commit.hash;
+        const compare = () => {
+            void (async () => {
+                if (notesGitPanel?.getCurrentRoot() !== request.root) {
+                    await notesGitPanel?.setProjectRoot(request.root);
+                }
+                await notesGitPanel?.setCompareBranch(commit.fullHash || commit.hash, commit.hash);
+            })().catch((error) => notifyTerminal(String(error?.message || error), 'error'));
+        };
+        hash.addEventListener('click', compare);
+        hash.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            showNotesGitCommitMenu({ root: request.root, commit, x: event.clientX, y: event.clientY, compare });
+        });
+        row.insertCell().appendChild(hash);
+        const message = row.insertCell();
+        message.className = 'notes-history-message';
+        message.textContent = commit.message || commit.subject || '';
+        const committer = row.insertCell();
+        committer.className = 'notes-history-committer';
+        committer.textContent = commit.committer || '';
+        if (commit.committerEmail) {
+            committer.addEventListener('mouseenter', (event) => {
+                updateSharedTooltipPointer(event.clientX, event.clientY);
+                void showSharedTooltip(escapeHtml(commit.committerEmail));
+            });
+            committer.addEventListener('mousemove', (event) => updateSharedTooltipPointer(event.clientX, event.clientY));
+            committer.addEventListener('mouseleave', closeSharedTooltip);
+        }
+    }
+    view.parts.history.replaceChildren(table);
+}
+
 function setViewMode(mode) {
     if (activeGitDiff && focusedView().root.dataset.gitDiff === 'true') {
         void closeNotesGitDiff();
     }
     // Determine the mode based on current file type.
-    if (mode === 'meta') {
+    if (mode === 'history') {
+        state.viewMode = 'history';
+    } else if (mode === 'meta') {
         state.viewMode = 'meta';
     } else if (mode === 'hex') {
         state.viewMode = 'hex';
@@ -6743,12 +6859,14 @@ function setViewMode(mode) {
     const isViewer = state.viewMode === 'viewer';
     const isHtmlView = state.viewMode === 'html-view';
     const isMeta = state.viewMode === 'meta';
+    const isHistory = state.viewMode === 'history';
     
     elements.tabEditor.setAttribute('aria-selected', isEditor ? 'true' : 'false');
     elements.tabHex.setAttribute('aria-selected', isHex ? 'true' : 'false');
     elements.tabViewer.setAttribute('aria-selected', (isViewer || isHtmlView) ? 'true' : 'false');
     elements.tabJupyter.setAttribute('aria-selected', isJupyter ? 'true' : 'false');
     elements.tabMeta.setAttribute('aria-selected', isMeta ? 'true' : 'false');
+    elements.tabHistory.setAttribute('aria-selected', isHistory ? 'true' : 'false');
     elements.tabDiff.setAttribute('aria-selected', 'false');
     
     const isStructuredEdit = state.currentFileType === 'json' && state.viewMode === 'swagger-edit';
@@ -6758,6 +6876,7 @@ function setViewMode(mode) {
     elements.htmlViewWrap.dataset.active = isHtmlView ? 'true' : 'false';
     elements.jupyterWrap.dataset.active = isJupyter ? 'true' : 'false';
     elements.metaWrap.dataset.active = isMeta ? 'true' : 'false';
+    elements.historyWrap.dataset.active = isHistory ? 'true' : 'false';
     elements.gitDiffWrap.dataset.active = 'false';
     
     // Swagger tabs
@@ -8210,7 +8329,12 @@ function applyDocumentCache(documentCache, defaultMode) {
         setEditorWrapMode(documentCache.WordWrap === true);
     }
 
-    setViewMode(documentCache?.DocumentTab || defaultMode);
+    const cachedMode = documentCache?.DocumentTab;
+    const history = focusedView().gitFileHistory;
+    setViewMode(cachedMode === 'history' && (detachedNotesWindow || !currentProjectRelativeGitPath()
+        || (history?.result && !history.result.tracked))
+        ? defaultMode : cachedMode || defaultMode);
+    if (state.viewMode === 'history') updateGitHistoryForCurrentFile();
     // The Tools panel open/closed state and selected tab are intentionally not
     // restored from cache. The panel keeps whatever state it already had; if the
     // active tab isn't available for the newly loaded document, select Find
@@ -8851,6 +8975,7 @@ function openFolderTreeContextMenu(category, nodes, x, y, title = 'Folder action
 function updateTabVisibility(fileType) {
     updateToolsTabVisibility(fileType);
     updateGitDiffTabForCurrentFile();
+    updateGitHistoryForCurrentFile();
 
     if (fileType === 'error') {
         elements.tabMeta.style.display = '';
@@ -11081,7 +11206,8 @@ function isFindAvailableInCurrentMode() {
         && state.viewMode !== 'image-view'
     && state.viewMode !== 'html-view'
         && state.viewMode !== 'hex'
-        && state.viewMode !== 'meta';
+        && state.viewMode !== 'meta'
+        && state.viewMode !== 'history';
 }
 
 function updateFindAvailability() {
@@ -15921,6 +16047,38 @@ elements.toolsTabGit.addEventListener('click', () => {
 disableNativeTextAssistanceIn(document);
 attachSpellCheck(elements.gitCommitMessage);
 
+function showNotesGitCommitMenu({ root, commit, x, y, compare }) {
+    const fullHash = commit.fullHash || commit.hash;
+    const items = [
+        {
+            title: 'Info', icon: 0xf129,
+            onSelect: async () => {
+                try {
+                    await showNotesGitRefInfo(root, fullHash, false);
+                } catch (error) {
+                    notifyTerminal(String(error?.message || error), 'error');
+                }
+            },
+        },
+        { title: 'Copy commit hash', icon: CONTEXT_ICON_COPY, onSelect: () => ClipboardSetText(fullHash) },
+        { title: '-', icon: 0 },
+        { title: 'Compare commit', icon: 0xe13a, onSelect: compare },
+        {
+            title: 'Create worktree', icon: CONTEXT_ICON_ADD,
+            onSelect: async () => {
+                try {
+                    const defaultPath = await GetDefaultGitWorktreePath(root);
+                    const worktreePath = `${String(defaultPath).replace(/[\\/]+$/, '')}/${commit.hash}`;
+                    await createNotesGitWorktree(root, fullHash, worktreePath, false);
+                } catch (error) {
+                    notifyTerminal(String(error?.message || error), 'error');
+                }
+            },
+        },
+    ];
+    showNotesLocalMenu(items, x, y, commit.hash);
+}
+
 notesGitPanel = detachedNotesWindow ? null : initNotesGitPanel(elements, {
     getStatus: GetGitStatus,
     getBrowserLink: GetGitBrowserLink,
@@ -15954,37 +16112,7 @@ notesGitPanel = detachedNotesWindow ? null : initNotesGitPanel(elements, {
         ? String(detachedNotesWindow.context?.projectRoot || '')
         : null,
     onOpenDiff: openNotesGitDiff,
-    showCommitMenu: ({ root, commit, x, y, compare }) => {
-        const fullHash = commit.fullHash || commit.hash;
-        const items = [
-            {
-                title: 'Info', icon: 0xf129,
-                onSelect: async () => {
-                    try {
-                        await showNotesGitRefInfo(root, fullHash, false);
-                    } catch (error) {
-                        notifyTerminal(String(error?.message || error), 'error');
-                    }
-                },
-            },
-            { title: 'Copy commit hash', icon: CONTEXT_ICON_COPY, onSelect: () => ClipboardSetText(fullHash) },
-            { title: '-', icon: 0 },
-            { title: 'Compare commit', icon: 0xe13a, onSelect: compare },
-            {
-                title: 'Create worktree', icon: CONTEXT_ICON_ADD,
-                onSelect: async () => {
-                    try {
-                        const defaultPath = await GetDefaultGitWorktreePath(root);
-                        const worktreePath = `${String(defaultPath).replace(/[\\/]+$/, '')}/${commit.hash}`;
-                        await createNotesGitWorktree(root, fullHash, worktreePath, false);
-                    } catch (error) {
-                        notifyTerminal(String(error?.message || error), 'error');
-                    }
-                },
-            },
-        ];
-        showNotesLocalMenu(items, x, y, commit.hash);
-    },
+    showCommitMenu: showNotesGitCommitMenu,
     getCommitFilter: () => state.fileFilterQuery,
     onCommitsChange: (active) => {
         const wasActive = !elements.gitCommitList.hidden;
@@ -16006,6 +16134,12 @@ notesGitPanel = detachedNotesWindow ? null : initNotesGitPanel(elements, {
     },
     onStatusChange: (status, root) => {
         updateGitDiffTabForCurrentFile(status, root);
+        for (const view of notesViews.values()) {
+            if (view !== focusedView() && view.gitFileHistory?.root === root) {
+                view.gitFileHistory = null;
+            }
+        }
+        updateGitHistoryForCurrentFile(status, root, true);
     },
     showWorkspaceMenu: async (root, button) => {
         let worktrees;
@@ -16940,6 +17074,11 @@ function bindNotesView(view) {
         setViewMode('meta');
     });
 
+    view.parts.tabHistory.addEventListener('click', () => {
+        setViewMode('history');
+        updateGitHistoryForCurrentFile(undefined, undefined, true);
+    });
+
     view.parts.tabDiff.addEventListener('click', () => {
         if (activeGitDiff) {
             setNotesGitDiffTabActive(true);
@@ -17024,6 +17163,8 @@ if (elements.status) {
 }
 
 function getVisibleNotesTabs() {
+    const withHistory = (tabs) => [...tabs, elements.tabHistory]
+        .filter((tab) => tab && tab.style.display !== 'none');
     if (state.currentFileType === 'json') {
         const tabs = [elements.tabSwaggerView, elements.tabSwaggerEdit];
         if (state.swaggerRunAvailable && elements.tabSwaggerRun?.style.display !== 'none') {
@@ -17031,29 +17172,29 @@ function getVisibleNotesTabs() {
         }
         tabs.push(elements.tabHex);
         tabs.push(elements.tabMeta);
-        return tabs.filter(Boolean);
+        return withHistory(tabs);
     }
 
     if (state.currentFileType === 'code') {
         const tabs = [elements.tabEditor];
         if (isSvgFile(state.currentFile)) tabs.push(elements.tabImageView);
         tabs.push(elements.tabHex, elements.tabMeta);
-        return tabs.filter(Boolean);
+        return withHistory(tabs);
     }
 
     if (state.currentFileType === 'binary') {
-        return [elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabHex, elements.tabMeta]);
     }
 
     if (state.currentFileType === 'image') {
-        return [elements.tabImageView, elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabImageView, elements.tabHex, elements.tabMeta]);
     }
 
     if (state.currentFileType === 'csv') {
-        return [elements.tabCsvView, elements.tabCsvEdit, elements.tabCsvRun, elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabCsvView, elements.tabCsvEdit, elements.tabCsvRun, elements.tabHex, elements.tabMeta]);
     }
 
-    return [elements.tabViewer, elements.tabEditor, elements.tabJupyter, elements.tabHex, elements.tabMeta].filter((tab) => tab && tab.style.display !== 'none');
+    return withHistory([elements.tabViewer, elements.tabEditor, elements.tabJupyter, elements.tabHex, elements.tabMeta]);
 }
 
 function cycleNotesTabs(direction = 1) {

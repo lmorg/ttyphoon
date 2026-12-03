@@ -56,6 +56,10 @@ func (a *WApp) ListGitCommitsWithFiles(projectRoot string, limit int) ([]gitutil
 	return gitutils.ListCommitsWithFiles(projectRoot, limit)
 }
 
+func (a *WApp) GetGitFileHistory(projectRoot, filePath string, includeCommits bool) (gitutils.FileHistory, error) {
+	return gitutils.HistoryForFile(projectRoot, filePath, includeCommits)
+}
+
 func (a *WApp) RefreshGitStatus(projectRoot string) (gitutils.Status, error) {
 	return a.refreshGitStatus(projectRoot)
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -466,6 +467,102 @@ func TestListCommitsIncludesMetadataAndGraph(t *testing.T) {
 	}
 	if _, err := ListCommits(root, 0); err == nil {
 		t.Fatal("ListCommits accepted an invalid limit")
+	}
+}
+
+func TestHistoryForFileFollowsRenamesAndUsesCommitter(t *testing.T) {
+	root := initGitTestRepo(t)
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "mv", "--", "tracked file.txt", "file[1].txt")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "-m", "renamed", "-m", "Full message body", "--author", "Other Author <author@example.invalid>")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "--allow-empty", "-m", "unrelated")
+	runGitTestCommand(t, gitPath, root, "branch", "side")
+	runGitTestCommand(t, gitPath, root, "checkout", "--quiet", "side")
+	if err := os.WriteFile(filepath.Join(root, "file[1].txt"), []byte("side branch\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "--literal-pathspecs", "add", "--", "file[1].txt")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "-m", "side only")
+	runGitTestCommand(t, gitPath, root, "checkout", "--quiet", "main")
+
+	history, err := HistoryForFile(root, "file[1].txt", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !history.Tracked || len(history.Commits) != 2 {
+		t.Fatalf("history = %+v", history)
+	}
+	first := history.Commits[0]
+	if first.Subject != "renamed" || first.Message != "renamed\n\nFull message body" ||
+		first.Committer != "Test User" || first.CommitterEmail != "test@example.invalid" ||
+		len(first.Date) != 19 || len(first.Hash) < 7 || !strings.HasPrefix(first.FullHash, first.Hash) {
+		t.Fatalf("commit metadata = %+v", first)
+	}
+	if history.Commits[1].Subject != "initial" {
+		t.Fatalf("rename history = %+v", history.Commits)
+	}
+	tracked, err := HistoryForFile(root, "file[1].txt", false)
+	if err != nil || !tracked.Tracked || len(tracked.Commits) != 0 {
+		t.Fatalf("tracking check = %+v, %v", tracked, err)
+	}
+	if _, err := HistoryForFile(root, "../outside", true); err == nil {
+		t.Fatal("accepted a path outside the repository")
+	}
+	untracked, err := HistoryForFile(root, "missing.txt", true)
+	if err != nil || untracked.Tracked || len(untracked.Commits) != 0 {
+		t.Fatalf("untracked history = %+v, %v", untracked, err)
+	}
+}
+
+func TestHistoryForFileStagedInUnbornRepository(t *testing.T) {
+	root := t.TempDir()
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	runGitTestCommand(t, gitPath, root, "init", "--quiet")
+	if err := os.WriteFile(filepath.Join(root, "new.txt"), []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "add", "--", "new.txt")
+	history, err := HistoryForFile(root, "new.txt", true)
+	if err != nil || !history.Tracked || len(history.Commits) != 0 {
+		t.Fatalf("staged history = %+v, %v", history, err)
+	}
+}
+
+func TestHistoryForFileHasNoCommitLimit(t *testing.T) {
+	root := initGitTestRepo(t)
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := exec.Command(gitPath, "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input strings.Builder
+	for i := 0; i < 105; i++ {
+		message := fmt.Sprintf("change %d", i)
+		content := fmt.Sprintf("content %d\n", i)
+		fmt.Fprintf(&input, "commit refs/heads/main\ncommitter Test User <test@example.invalid> %d +0000\ndata %d\n%s\n",
+			1700000000+i, len(message), message)
+		if i == 0 {
+			fmt.Fprintf(&input, "from %s\n", strings.TrimSpace(string(head)))
+		}
+		fmt.Fprintf(&input, "M 100644 inline tracked file.txt\ndata %d\n%s\n\n", len(content), content)
+	}
+	cmd := exec.Command(gitPath, "-C", root, "fast-import", "--quiet")
+	cmd.Stdin = strings.NewReader(input.String())
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fast-import: %v: %s", err, output)
+	}
+	history, err := HistoryForFile(root, "tracked file.txt", true)
+	if err != nil || len(history.Commits) != 106 {
+		t.Fatalf("history has %d commits, want 106: %v", len(history.Commits), err)
 	}
 }
 

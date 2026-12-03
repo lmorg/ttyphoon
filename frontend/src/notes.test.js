@@ -148,6 +148,7 @@ const getGitStatusMock = vi.fn(() => Promise.resolve({ root: '', branch: '', ahe
 const setGitStatusWatchMock = vi.fn(() => Promise.resolve());
 const getGitBrowserLinkMock = vi.fn(() => Promise.resolve({ provider: 'github', url: 'https://github.com/org/repo/tree/main' }));
 const getGitDiffMock = vi.fn(() => Promise.resolve({ path: '', original: '', working: '', binary: false, deleted: false }));
+const getGitFileHistoryMock = vi.fn(() => Promise.resolve({ tracked: false, commits: [] }));
 const stageGitFileMock = vi.fn(() => Promise.resolve());
 const stageAllGitFilesMock = vi.fn(() => Promise.resolve());
 const runGitActionMock = vi.fn(() => Promise.resolve({ mode: 'interactive', stdout: '', stderr: '', error: '' }));
@@ -307,6 +308,7 @@ vi.mock('./wails-bindings.js', () => ({
     RefreshGitStatus: getGitStatusMock,
     SetGitStatusWatch: setGitStatusWatchMock,
     GetGitDiff: getGitDiffMock,
+    GetGitFileHistory: getGitFileHistoryMock,
     GetGitDiffAgainstBranch: vi.fn(() => Promise.resolve({ path: '', original: '', working: '', binary: false, deleted: false })),
     GetGitWorktreeInfo: getGitWorktreeInfoMock,
     GetGitRefInfo: getGitRefInfoMock,
@@ -753,6 +755,7 @@ describe('notes rendering', () => {
         getGitBrowserLinkMock.mockReset();
         getGitBrowserLinkMock.mockResolvedValue({ provider: 'github', url: 'https://github.com/org/repo/tree/main' });
         getGitDiffMock.mockReset();
+        getGitFileHistoryMock.mockReset().mockResolvedValue({ tracked: false, commits: [] });
         stageGitFileMock.mockReset();
         stageAllGitFilesMock.mockReset();
         runGitActionMock.mockReset();
@@ -1818,6 +1821,14 @@ describe('notes rendering', () => {
             'font-family': 'var(--font-family)',
             'font-size': 'var(--notes-font-size)',
             'line-height': '1.4',
+        });
+    });
+
+    it('keeps document tab labels at a consistent line height', () => {
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab-name')).toMatchObject({
+            'line-height': '1.2',
+            overflow: 'hidden',
+            'text-overflow': 'ellipsis',
         });
     });
 
@@ -3473,6 +3484,8 @@ describe('notes rendering', () => {
         expect(gitTab.hidden).toBe(true);
         expect(gitPane.hidden).toBe(true);
         expect(getGitStatusMock).not.toHaveBeenCalled();
+        expect(document.querySelector('.notes-tab-history').style.display).toBe('none');
+        expect(getGitFileHistoryMock).not.toHaveBeenCalled();
         expect(eventsOnMock.mock.calls.map(([name]) => name)).not.toContain('notesGitStatusChanged');
         const selectedTab = document.querySelector('.tools-tab[aria-selected="true"]');
         gitTab.click();
@@ -10423,6 +10436,128 @@ describe('notes rendering', () => {
             status: { root: '/workspace/repo', branch: 'main', ahead: 0, behind: 0, clean: true, files: [] },
         });
         expect(document.querySelector('.notes-tab-diff').style.display).toBe('none');
+    });
+
+    it('shows tracked file history and reuses commit comparison and menu actions', async () => {
+        const fullHash = 'abcdef1' + '0'.repeat(33);
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({
+            root: '/workspace/repo', branch: 'main', ahead: 0, behind: 0, clean: false,
+            files: [{ path: 'src/main.go', code: ' M', unstaged: true }],
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/src/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [{
+            hash: 'abcdef1', fullHash, date: '2026-12-03 10:11:12',
+            message: 'A commit\n\nMore details', subject: 'A commit',
+            committer: 'Committer', committerEmail: 'committer@example.invalid',
+        }, {
+            hash: '1234567', fullHash: '1234567' + '1'.repeat(33), date: '2026-12-02 09:00:00',
+            message: 'Earlier commit', committer: 'Earlier', committerEmail: 'earlier@example.invalid',
+        }] });
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'src/main.go', false);
+        expect(getGitFileHistoryMock).not.toHaveBeenCalledWith('/workspace/repo', 'src/main.go', true);
+        const tab = document.querySelector('.notes-tab-history');
+        expect(tab.style.display).toBe('');
+        expect(tab.previousElementSibling.classList.contains('notes-tab-meta')).toBe(true);
+        expect(tab.nextElementSibling.classList.contains('notes-tab-diff')).toBe(true);
+        expect(getNotesStyleProperties('.notes-view .notes-history table')['font-size']).toBe('calc(1em - 2pt)');
+        for (const column of ['message', 'committer']) {
+            expect(getNotesStyleProperties(`.notes-view .notes-history-${column}`)['font-family'])
+                .toBe('"Lato", var(--font-family), sans-serif');
+        }
+        tab.click();
+        await flushPromises();
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'src/main.go', true);
+        const history = document.querySelector('.notes-history-wrap');
+        expect(history.dataset.active).toBe('true');
+        expect([...history.querySelectorAll('th')].map((cell) => cell.textContent))
+            .toEqual(['Date, Time', 'Commit', 'Commit message', 'Committer']);
+        expect([...history.querySelectorAll('tbody tr')[0].querySelectorAll('td')].map((cell) => cell.textContent))
+            .toEqual(['2026-12-03 10:11:12', 'abcdef1', 'A commit\n\nMore details', 'Committer']);
+        expect(history.querySelectorAll('tbody tr')).toHaveLength(2);
+        expect(document.getElementById('notes-find-input').disabled).toBe(true);
+        history.querySelector('.notes-history-committer').dispatchEvent(new MouseEvent('mouseenter', { clientX: 10, clientY: 20 }));
+        await flushPromises();
+        expect(document.getElementById('ttyphoon-shared-tooltip').textContent).toContain('committer@example.invalid');
+        history.querySelector('.notes-history-committer').dispatchEvent(new MouseEvent('mouseleave'));
+        expect(document.getElementById('ttyphoon-shared-tooltip').style.display).toBe('none');
+
+        const hash = history.querySelector('.notes-history-hash');
+        hash.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 80 }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).toEqual(['Info', 'Copy commit hash', '-', 'Compare commit', 'Create worktree']);
+        menu.onSelect(0);
+        await flushPromises();
+        expect(showGitRefInfoMock).toHaveBeenCalledWith('/workspace/repo', fullHash, false);
+        menu.onSelect(1);
+        expect(clipboardSetTextMock).toHaveBeenCalledWith(fullHash);
+        hash.click();
+        await flushPromises();
+        expect(document.getElementById('notes-tools-git-compare').textContent).toBe('abcdef1');
+        history.querySelectorAll('.notes-history-hash')[1]
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        showLocalMenuMock.mock.calls.at(-1)[0].onSelect(3);
+        await flushPromises();
+        expect(document.getElementById('notes-tools-git-compare').textContent).toBe('1234567');
+    });
+
+    it('hides History for untracked files and ignores stale history responses', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/first.go', '$PROJECT/second.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        let finishFirst;
+        getGitFileHistoryMock.mockImplementation((_root, path) => path === 'first.go'
+            ? new Promise((resolve) => { finishFirst = resolve; })
+            : Promise.resolve({ tracked: false, commits: [] }));
+        await importNotesModule();
+        document.querySelector('[data-file="$PROJECT/first.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(finishFirst).toBeTypeOf('function');
+        document.querySelector('[data-file="$PROJECT/second.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        finishFirst({ tracked: true, commits: [{ hash: 'old', message: 'old file' }] });
+        await flushPromises();
+        expect(document.querySelector('.notes-tab-history').style.display).toBe('none');
+        expect(document.querySelector('.notes-history').textContent).not.toContain('old file');
+    });
+
+    it('restores History while Git status is loading and refreshes it on re-entry', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        let finishStatus;
+        getGitStatusMock.mockImplementation(() => new Promise((resolve) => { finishStatus = resolve; }));
+        getDocumentCacheMock.mockResolvedValue({ DocumentTab: 'history' });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true, commits: [{ hash: 'first', message: 'First commit' }],
+        });
+
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'main.go', true);
+        expect(document.querySelector('.notes-tab-history').getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector('.notes-history').textContent).toContain('First commit');
+
+        finishStatus({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        await flushPromises();
+        document.querySelector('.notes-tab-meta').click();
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true, commits: [{ hash: 'second', message: 'New commit' }],
+        });
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        expect(document.querySelector('.notes-history').textContent).toContain('New commit');
     });
 
     it.each([

@@ -93,6 +93,15 @@ are unavailable, so it can explain the current context's limitations.
 - Removing a worktree removes only its working directory/registration and never
   deletes its branch. Do not force removal; let Git reject dirty worktrees.
 - Render branch state, ahead/behind counts, and changed paths in the Git pane.
+  The main-window Notes view also offers a History mode after Meta for files
+  tracked in the Git index. A lightweight tracking check controls visibility;
+  opening History loads all commits reachable from HEAD, following renames.
+  Its table shows committer date, short hash, complete message and committer
+  name, with the email in the shared tooltip. Hash clicks and context menus
+  use the same comparison and commit actions as the Git panel's commit log.
+  Detached Notes does not offer this mode because its Git panel is unavailable.
+  Async results belong to the requesting view and document and must be discarded
+  when that view changes documents.
   The `Commits` toggle is the first right-aligned Git toolbar item, before
   Worktrees. It replaces the left sidebar file tree
   with topologically ordered history, while Tools continues to show Git status.
