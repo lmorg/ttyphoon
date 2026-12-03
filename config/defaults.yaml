@@ -24,7 +24,7 @@ Tmux:
   Enabled: true
   # Restore ttyphoon's last reported pane context when attaching. This can be
   # stale if another client used the session while ttyphoon was disconnected.
-  RestorePaneContext: false
+  RestorePaneContext: true
 
 # If tmux is not available, then default to the following $SHELLs instead
 Shell:
@@ -152,6 +152,29 @@ Notes:
   StructViewMaxSizeKB: 1024
 
   MaxLogLines: 1000
+
+  # LSP request deadlines in milliseconds, keyed by JSON-RPC method.
+  LspTimeouts:
+    initialize: 8000
+    shutdown: 400
+    textDocument/hover: 1500
+    textDocument/completion: 1500
+    textDocument/definition: 1500
+    textDocument/signatureHelp: 1200
+    textDocument/semanticTokens/full: 3000
+    textDocument/semanticTokens/full/delta: 1500
+    textDocument/documentSymbol: 2000
+    textDocument/inlayHint: 2000
+    textDocument/references: 1500
+    textDocument/formatting: 1500
+    textDocument/rangeFormatting: 1500
+    textDocument/prepareRename: 1500
+    textDocument/rename: 1500
+    textDocument/codeAction: 1500
+    textDocument/codeLens: 1500
+    textDocument/resolveCodeLens: 1500
+    workspace/symbol: 1500
+    workspace/executeCommand: 3000
 
   ExcludeDirectories:
     ".git": true

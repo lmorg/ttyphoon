@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // InlayHintItem is a flattened, frontend-ready inlay hint entry.
@@ -56,7 +55,7 @@ func RequestInlayHints(ctx context.Context, t *Transport, uri, content string, s
 		},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/inlayHint", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/inlayHint", params)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {

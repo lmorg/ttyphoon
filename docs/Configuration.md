@@ -99,10 +99,29 @@ Terminal:
 | `Notes.Languages.<language>.LSP` | object | Language-server settings below. |
 | `Notes.Languages.<language>.Jupyter` | list of objects | Executable-notebook language bindings below. |
 | `Notes.SpellCheck.TyposLsp` | object | Language-agnostic spellchecker using the same LSP settings. |
+| `Notes.LspTimeouts` | map of LSP method to integer | Request timeouts in milliseconds for all Notes language servers. |
 
 Language keys are normalized to lowercase.
 
 #### Language servers (LSP)
+
+`Notes.LspTimeouts` sets per-method request deadlines as positive integer
+milliseconds. Overrides apply to both language and spellchecking servers;
+unspecified methods retain their defaults. For example:
+
+```yaml
+Notes:
+  LspTimeouts:
+    textDocument/semanticTokens/full: 5000
+    textDocument/documentSymbol: 5000
+    textDocument/inlayHint: 5000
+```
+
+The full list and defaults are in [defaults.yaml](../config/defaults.yaml).
+Initialization defaults to 8000 ms, shutdown to 400 ms, hover, completion,
+definition and signature help to 1200 ms, and the other requests to 1500 ms.
+Reloading settings applies new timeouts to subsequent requests. A caller's
+earlier cancellation or deadline still takes precedence.
 
 Both `Notes.Languages.<language>.LSP` and `Notes.SpellCheck.TyposLsp` support:
 

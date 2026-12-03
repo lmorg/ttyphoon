@@ -270,15 +270,13 @@ func (sp *ServerProcess) Stop() {
 	sp.mu.Unlock()
 
 	if initialized && t != nil {
-		ctx, cancelShutdown := context.WithTimeout(context.Background(), 500*time.Millisecond)
-		_, err := t.Call(ctx, "shutdown", map[string]any{}, 400*time.Millisecond)
+		_, err := t.callConfigured(context.Background(), "shutdown", map[string]any{})
 		if err != nil {
 			log.Printf("[error] lsp[%s] shutdown request failed: %v", sp.argv[0], err)
 		}
 		if err := t.Notify("exit", map[string]any{}); err != nil {
 			log.Printf("[error] lsp[%s] exit notify failed: %v", sp.argv[0], err)
 		}
-		cancelShutdown()
 	}
 
 	if cancel != nil {
@@ -365,7 +363,7 @@ func (sp *ServerProcess) EnsureInitialized(ctx context.Context, workspaceRoot st
 		params["initializationOptions"] = expandEnvVarsInOptions(sp.initOptions, environment)
 	}
 
-	resp, err := t.Call(ctx, "initialize", params, 8*time.Second)
+	resp, err := t.callConfigured(ctx, "initialize", params)
 	if err != nil {
 		return fmt.Errorf("lsp: initialize failed: %w", err)
 	}

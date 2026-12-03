@@ -5,12 +5,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lmorg/ttyphoon/app"
 )
 
 // ---------------------------------------------------------------------------
@@ -172,6 +178,46 @@ func TestTransport_callTimesOut(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("expected timeout error, got nil")
+	}
+}
+
+func TestConfiguredLspRequestAndShutdownTimeouts(t *testing.T) {
+	if os.Getenv("TTYPHOON_TEST_LSP_TIMEOUTS") == "" {
+		configDir := t.TempDir()
+		dir := filepath.Join(configDir, app.DirName)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		settings := "Notes:\n  LspTimeouts:\n    textDocument/semanticTokens/full: 25\n    shutdown: 650\n"
+		if err := os.WriteFile(filepath.Join(dir, "test.yaml"), []byte(settings), 0600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestConfiguredLspRequestAndShutdownTimeouts$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "TTYPHOON_TEST_LSP_TIMEOUTS=1", "XDG_CONFIG_DIRS="+configDir)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("configured timeout subprocess: %v\n%s", err, output)
+		}
+		return
+	}
+
+	var output bytes.Buffer
+	transport := NewTransport(&output, strings.NewReader(""))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err := RequestSemanticTokens(ctx, transport, "file:///test.go", "", PositionEncodingUTF16, SemanticTokensLegend{TokenTypes: []string{"type"}})
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) >= 800*time.Millisecond {
+		t.Fatalf("semantic token request did not use configured timeout: %v", err)
+	}
+
+	process := &ServerProcess{transport: transport, initialized: true, argv: []string{"fake-lsp"}}
+	start = time.Now()
+	process.Stop()
+	elapsed := time.Since(start)
+	if elapsed < 600*time.Millisecond || elapsed > 2*time.Second {
+		t.Fatalf("shutdown took %v; expected configured 650ms timeout", elapsed)
 	}
 }
 

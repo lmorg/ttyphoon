@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // RenameResult describes the post-rename content and whether it changed.
@@ -34,7 +33,7 @@ func RequestPrepareRename(ctx context.Context, t *Transport, uri, content string
 		"position":     map[string]int{"line": line, "character": serverChar},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/prepareRename", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/prepareRename", params)
 	if err != nil {
 		return PrepareRenameResult{}, err
 	}
@@ -55,7 +54,7 @@ func RequestRename(ctx context.Context, t *Transport, uri, content string, line,
 		"newName":      newName,
 	}
 
-	resp, err := t.Call(ctx, "textDocument/rename", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/rename", params)
 	if err != nil {
 		return RenameResult{}, err
 	}

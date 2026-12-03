@@ -77,8 +77,13 @@ Surrogate pairs are handled explicitly in `position_encoding.go`.
 
 - Crash detection in the read loop triggers `restartWithBackoff`: 500ms initial,
   ×2 multiplier, capped at 30s, with **no maximum retry count**.
-- `Stop()` performs a graceful `shutdown` request (500ms timeout) followed by an
-  `exit` notification.
+- `Notes.LspTimeouts` configures request deadlines per JSON-RPC method in
+  positive integer milliseconds, for both language and spellcheck servers.
+  Defaults preserve the previous deadlines: 8000ms for initialize, 400ms for
+  shutdown, 1200ms for hover, completion, definition and signature help, and
+  1500ms for the other requests. Reloaded settings apply to subsequent calls;
+  caller cancellation can end one sooner. Unknown or invalid entries are
+  rejected. Shutdown then sends an `exit` notification.
 - Startup and attach failures surface as `NOTIFY_ERROR` notifications, not
   log-only, deduplicated per workspace+language.
 - Completion responses are capped at 200 items and filtered for empty labels.

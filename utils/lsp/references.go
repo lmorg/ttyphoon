@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // ReferenceLocation is a normalized textDocument/references result.
@@ -28,7 +27,7 @@ func RequestReferences(ctx context.Context, t *Transport, uri, content string, l
 		"context":      map[string]bool{"includeDeclaration": true},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/references", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/references", params)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {

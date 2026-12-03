@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"regexp"
 	"strings"
@@ -31,6 +32,7 @@ var reservedWords []byte
 
 var langCache = LanguagesT{}
 var configRevision atomic.Uint64
+var lspTimeouts atomic.Value
 
 func init() {
 	if err := LoadConfig(); err != nil {
@@ -40,6 +42,8 @@ func init() {
 
 func LoadConfig() (err error) {
 	previousS3 := Config.Social.S3
+	previousLspTimeouts := Config.Notes.LspTimeouts
+	Config.Notes.LspTimeouts = nil
 	previousTheme, previousThemeFiles := Config.Terminal.ColorTheme, Config.Terminal.EnvFiles
 	Config.Terminal.ColorTheme, Config.Terminal.EnvFiles = "", nil
 	previousLSPFiles := make(map[string][]string, len(Config.Notes.Languages))
@@ -54,6 +58,7 @@ func LoadConfig() (err error) {
 	Config.Social.S3 = nil
 	defer func() {
 		if err != nil {
+			Config.Notes.LspTimeouts = previousLspTimeouts
 			Config.Social.S3 = previousS3
 			Config.Terminal.ColorTheme, Config.Terminal.EnvFiles = previousTheme, previousThemeFiles
 			for language, files := range previousLSPFiles {
@@ -83,6 +88,11 @@ func LoadConfig() (err error) {
 		return err
 	}
 
+	allowedLspTimeouts := make(map[string]bool, len(Config.Notes.LspTimeouts))
+	for method := range Config.Notes.LspTimeouts {
+		allowedLspTimeouts[method] = true
+	}
+
 	err = readConfigFile(bytes.NewReader(reservedWords))
 	if err != nil {
 		return err
@@ -97,6 +107,22 @@ func LoadConfig() (err error) {
 		err = readConfigFile(f)
 		if err != nil {
 			return err
+		}
+	}
+
+	timeouts := make(map[string]time.Duration, len(Config.Notes.LspTimeouts))
+	for method, ms := range Config.Notes.LspTimeouts {
+		if !allowedLspTimeouts[method] {
+			return fmt.Errorf("Notes.LspTimeouts: unknown LSP method %q", method)
+		}
+		if ms <= 0 || ms > math.MaxInt64/int64(time.Millisecond) {
+			return fmt.Errorf("Notes.LspTimeouts.%s: milliseconds must be positive and within the supported duration range", method)
+		}
+		timeouts[method] = time.Duration(ms) * time.Millisecond
+	}
+	for method := range allowedLspTimeouts {
+		if _, ok := timeouts[method]; !ok {
+			return fmt.Errorf("Notes.LspTimeouts: missing timeout for %q", method)
 		}
 	}
 
@@ -119,8 +145,16 @@ func LoadConfig() (err error) {
 		}
 	}
 
+	lspTimeouts.Store(timeouts)
 	configRevision.Add(1)
 	return nil
+}
+
+// LspRequestTimeout returns the configured timeout for an LSP method.
+func LspRequestTimeout(method string) (time.Duration, bool) {
+	timeouts := lspTimeouts.Load().(map[string]time.Duration)
+	timeout, ok := timeouts[method]
+	return timeout, ok
 }
 
 func Revision() uint64 {
@@ -247,7 +281,8 @@ type configT struct {
 
 		ExcludeDirectories map[string]bool `yaml:"ExcludeDirectories"`
 
-		Languages LanguagesT `yaml:"Languages"`
+		Languages   LanguagesT   `yaml:"Languages"`
+		LspTimeouts LspTimeoutsT `yaml:"LspTimeouts"`
 
 		SpellCheck struct {
 			// TyposLsp configures the language-agnostic `typos-lsp` server used
@@ -272,6 +307,30 @@ type configT struct {
 }
 
 type LanguagesT map[string]*LanguageOptionsT
+
+type LspTimeoutsT map[string]int64
+
+func (timeouts *LspTimeoutsT) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("Notes.LspTimeouts: expected a map of LSP methods to integer milliseconds")
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		if node.Content[i+1].Tag != "!!int" {
+			return fmt.Errorf("Notes.LspTimeouts.%s: expected integer milliseconds", node.Content[i].Value)
+		}
+	}
+	var values map[string]int64
+	if err := node.Decode(&values); err != nil {
+		return fmt.Errorf("Notes.LspTimeouts: %w", err)
+	}
+	if *timeouts == nil {
+		*timeouts = make(LspTimeoutsT, len(values))
+	}
+	for method, ms := range values {
+		(*timeouts)[method] = ms
+	}
+	return nil
+}
 
 type LanguageOptionsT struct {
 	TabSpaceIndent int                         `yaml:"TabSpaceIndent"`

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // CodeLensItem is a frontend-ready summary of an LSP code lens.
@@ -75,7 +74,7 @@ func ApplyCodeLens(ctx context.Context, t *Transport, uri string, index int) (bo
 		}
 	}
 
-	if _, err := t.Call(ctx, "workspace/executeCommand", params, 1500*time.Millisecond); err != nil {
+	if _, err := t.callConfigured(ctx, "workspace/executeCommand", params); err != nil {
 		return false, err
 	}
 
@@ -87,7 +86,7 @@ func requestCodeLensRaw(ctx context.Context, t *Transport, uri string) ([]json.R
 		"textDocument": map[string]any{"uri": uri},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/codeLens", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/codeLens", params)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {
@@ -145,7 +144,7 @@ func parseCodeLensWire(raw json.RawMessage) (codeLensWire, error) {
 }
 
 func resolveCodeLens(ctx context.Context, t *Transport, lens codeLensWire) (codeLensWire, error) {
-	resp, err := t.Call(ctx, "textDocument/resolveCodeLens", lens, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/resolveCodeLens", lens)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {

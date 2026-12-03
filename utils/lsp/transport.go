@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/lmorg/ttyphoon/config"
 )
 
 // ----------------------------------------------------------------------------
@@ -186,6 +188,14 @@ func (t *Transport) ReadLoop(ctx context.Context) error {
 		default:
 		}
 	}
+}
+
+func (t *Transport) callConfigured(ctx context.Context, method string, params any) (*Message, error) {
+	timeout, ok := config.LspRequestTimeout(method)
+	if !ok {
+		return nil, fmt.Errorf("lsp: no configured timeout for %q", method)
+	}
+	return t.Call(ctx, method, params, timeout)
 }
 
 // Call sends a request and waits for the matching response or context

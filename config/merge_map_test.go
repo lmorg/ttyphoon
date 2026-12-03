@@ -11,6 +11,86 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func TestLspTimeoutsDefaultsOverridesAndReload(t *testing.T) {
+	previousConfig, previousCache, previousDirs := Config, langCache, xdg.ConfigDirs
+	previousTimeouts := lspTimeouts.Load()
+	t.Cleanup(func() {
+		Config, langCache, xdg.ConfigDirs = previousConfig, previousCache, previousDirs
+		lspTimeouts.Store(previousTimeouts)
+	})
+	Config, langCache = configT{}, LanguagesT{}
+	xdg.ConfigDirs = []string{t.TempDir()}
+	dir := filepath.Join(xdg.ConfigDirs[0], app.DirName)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "test.yaml")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertTimeout := func(method string, want time.Duration) {
+		t.Helper()
+		if got, ok := LspRequestTimeout(method); !ok || got != want {
+			t.Fatalf("%s timeout = %v (present %v), want %v", method, got, ok, want)
+		}
+	}
+	load := func() error {
+		Config.Notes.Languages, langCache = nil, LanguagesT{}
+		return LoadConfig()
+	}
+
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	assertTimeout("initialize", 8*time.Second)
+	assertTimeout("shutdown", 400*time.Millisecond)
+	assertTimeout("textDocument/hover", 1200*time.Millisecond)
+	assertTimeout("textDocument/semanticTokens/full", 1500*time.Millisecond)
+	assertTimeout("textDocument/documentSymbol", 1500*time.Millisecond)
+	assertTimeout("textDocument/inlayHint", 1500*time.Millisecond)
+
+	write("Notes:\n  LspTimeouts:\n    textDocument/semanticTokens/full: 37\n    shutdown: 900\n")
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	assertTimeout("textDocument/semanticTokens/full", 37*time.Millisecond)
+	assertTimeout("shutdown", 900*time.Millisecond)
+	assertTimeout("textDocument/inlayHint", 1500*time.Millisecond)
+
+	for _, invalid := range []string{
+		"textDocument/hover: 0",
+		"textDocument/hover: -1",
+		"textDocument/hover: 9223372036855",
+		"textDocument/hover: 1s",
+		"textDocument/hover: 1.5",
+		"textDocument/hover: null",
+		"textDocument/hovre: 100",
+	} {
+		write("Notes:\n  LspTimeouts:\n    " + invalid + "\n")
+		if err := load(); err == nil {
+			t.Fatalf("accepted invalid timeout %q", invalid)
+		}
+		assertTimeout("textDocument/semanticTokens/full", 37*time.Millisecond)
+		if Config.Notes.LspTimeouts["shutdown"] != 900 {
+			t.Fatal("failed reload changed the configured timeouts")
+		}
+	}
+
+	write("Notes:\n  LspTimeouts:\n    textDocument/inlayHint: 2500\n")
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	assertTimeout("textDocument/semanticTokens/full", 1500*time.Millisecond)
+	assertTimeout("shutdown", 400*time.Millisecond)
+	assertTimeout("textDocument/inlayHint", 2500*time.Millisecond)
+	if _, ok := LspRequestTimeout("textDocument/hovre"); ok {
+		t.Fatal("unknown method has a timeout")
+	}
+}
+
 func TestAIEnvironmentFilesDecodeFromYAML(t *testing.T) {
 	var settings AiT
 	if err := yaml.Unmarshal([]byte("EnvFiles: [global.vars]\nServices:\n  example:\n    EnvFiles: [service.vars]\n"), &settings); err != nil {
