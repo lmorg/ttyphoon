@@ -140,6 +140,10 @@ for language server and spellchecker settings.
 
 You can write notes in markdown alongside your terminal sessions. View readme's, have your documentation with you instead of switching between windows
 
+Right-click a rendered Mermaid diagram in Notes or AI output to copy it as a
+PNG image or copy its Mermaid source. The same actions are available in
+fullscreen.
+
 ![1791027069](README.md.d/1791027069.png)
 
 #### Executable Notebooks

@@ -2,6 +2,7 @@ package tmux
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/lmorg/ttyphoon/debug"
 	"github.com/lmorg/ttyphoon/types"
@@ -85,6 +86,13 @@ func (tmux *Tmux) initSession(renderer types.Renderer, size *types.XY) error {
 	var err error
 	defer debug.Log(err)
 
+	if tmux.restorePaneContext {
+		err := tmux.snapshotAttachPaneContexts()
+		if err != nil {
+			return err
+		}
+	}
+
 	err = tmux.setSessionTerminalFeatures()
 	if err != nil {
 		return err
@@ -120,6 +128,33 @@ func (tmux *Tmux) initSession(renderer types.Renderer, size *types.XY) error {
 		pane.term.MakeVisible(true)
 	}
 	return nil
+}
+
+func (tmux *Tmux) snapshotAttachPaneContexts() error {
+	defer tmux.signalAttachContextReady()
+	result, err := tmux.SendCommandWithReflection(CMD_LIST_PANES, reflect.TypeOf(paneInfo{}), "-s")
+	if err != nil {
+		return err
+	}
+	panes, ok := result.([]any)
+	if !ok {
+		return fmt.Errorf("expecting an array of panes, instead got %T", result)
+	}
+	tmux.attachPaneContextKeys = make(map[string]bool, len(panes))
+	for _, entry := range panes {
+		info, ok := entry.(*paneInfo)
+		if !ok {
+			return fmt.Errorf("expecting info on a pane, instead got %T", entry)
+		}
+		if key := info.contextCacheKey(); key != "" {
+			tmux.attachPaneContextKeys[key] = true
+		}
+	}
+	return nil
+}
+
+func (tmux *Tmux) signalAttachContextReady() {
+	tmux.attachContextOnce.Do(func() { close(tmux.attachContextReady) })
 }
 
 func (tmux *Tmux) UpdateSession() {

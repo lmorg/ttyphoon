@@ -11,6 +11,7 @@ const (
 	NS_NOTESW_COLUMN_WIDTH = "notesw_table_column_width"
 	NS_NOTESW_TABLE_STATE  = "notesw_table_state"
 	NS_NOTESW_LAYOUT       = "notesw_layout"
+	NS_TMUX_PANE_CONTEXT   = "tmux_pane_context"
 )
 
 func InitCache() {
@@ -24,6 +25,7 @@ func InitCache() {
 	initNamespace(NS_NOTESW_COLUMN_WIDTH)
 	initNamespace(NS_NOTESW_TABLE_STATE)
 	initNamespace(NS_NOTESW_LAYOUT)
+	initNamespace(NS_TMUX_PANE_CONTEXT)
 }
 
 func initNamespace(namespace string) {

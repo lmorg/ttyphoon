@@ -43,6 +43,7 @@ case-sensitive and unknown fields are rejected. Consult
 | Key | Type | Purpose |
 | --- | --- | --- |
 | `Tmux.Enabled` | boolean | Enable tmux integration. |
+| `Tmux.RestorePaneContext` | boolean | Restore cached pane context when attaching to an existing tmux session; default `false`. |
 | `Shell.Default`, `Shell.Fallback` | list of strings | Shell command and arguments when tmux is unavailable. |
 | `Hotkeys.PrefixTTL`, `Hotkeys.RepeatTTL` | integer | Prefix and chained-key timeouts in milliseconds. |
 | `Hotkeys.Functions` | map of string to string | Map a key or `prefix::key` to a function name. |
@@ -67,6 +68,18 @@ case-sensitive and unknown fields are rejected. Consult
 Open-agent command arguments can use `${path}` and `${url}` substitutions.
 `Terminal.EnvFiles` is read again when settings reload; its values are not
 passed to terminal panes.
+
+TTYphoon caches each tmux pane's reported working directory and only the
+`SSH_AGENT_PID` and `SSH_AUTH_SOCK` environment variables. Entries expire
+365 days after the last change. Set `Tmux.RestorePaneContext: true` to restore
+them into ttyphoon's tracked context for panes already present when it attaches.
+It does not change the environment or directory of the running shell; new panes
+use their normal inherited context. Restored values may be stale if another
+terminal used the tmux session while ttyphoon was disconnected. Later shell
+reports replace them. Shells must report their context for updates to be
+observed. The bundled Bash and Zsh integrations report the directory at the
+prompt and the environment before a command; an `export` or `unset` is not
+cached until the next command reports its environment.
 
 ```yaml
 Terminal:

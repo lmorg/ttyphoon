@@ -525,10 +525,12 @@ vi.mock('./popup_menu', () => ({
 vi.mock('./markdown-utils.js', () => ({
     configureMarked: vi.fn(),
     processMarkdownContainer: vi.fn(),
+    setMermaidCopyErrorHandler: vi.fn(),
     enableFullscreenImages: vi.fn(),
     notesAssetURL: vi.fn((path) => `/__asset?path=${encodeURIComponent(path)}`),
     applySyntaxHighlighting: vi.fn(),
     renderMermaidDiagrams: vi.fn(),
+    enableFullscreenMermaidDiagrams: vi.fn(),
     processWailsImages: vi.fn(),
     processLinks: vi.fn(),
     autoHyperlink: vi.fn(),

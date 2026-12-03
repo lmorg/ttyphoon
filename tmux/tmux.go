@@ -146,10 +146,14 @@ type Tmux struct {
 
 	allowExit bool
 
-	appWindow      *types.AppWindowTerms
-	activeWindow   *WindowT
-	renderer       types.Renderer
-	initialEnvVars map[string]string
+	appWindow             *types.AppWindowTerms
+	activeWindow          *WindowT
+	renderer              types.Renderer
+	initialEnvVars        map[string]string
+	restorePaneContext    bool
+	attachContextReady    chan struct{}
+	attachContextOnce     sync.Once
+	attachPaneContextKeys map[string]bool
 
 	pendingPaneStateMu sync.Mutex
 	pendingPaneState   map[string]paneStartupState
@@ -211,6 +215,11 @@ func NewStartSession(renderer types.Renderer, size *types.XY, startCommand strin
 		pendingPaneOutput: make(map[string]pendingPaneOutputT),
 		initialEnvVars:    environmentMap(initialEnvironment),
 		pendingPaneState:  make(map[string]paneStartupState),
+	}
+	tmux.restorePaneContext = startCommand == START_ATTACH_SESSION && config.Config.Tmux.RestorePaneContext
+	if tmux.restorePaneContext {
+		tmux.attachContextReady = make(chan struct{})
+		defer tmux.signalAttachContextReady()
 	}
 
 	var err error

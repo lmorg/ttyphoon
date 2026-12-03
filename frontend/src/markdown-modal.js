@@ -6,6 +6,7 @@ import {
     configureMarked,
     applySyntaxHighlighting,
     renderMermaidDiagrams,
+    enableFullscreenMermaidDiagrams,
     processWailsImages,
     enableFullscreenImages,
 } from './markdown-utils';
@@ -148,6 +149,7 @@ export async function showMarkdownModal(markdownContent, id = '') {
     currentMarkdownContent = markdownContent;
     body.innerHTML = marked.parse(markdownContent);
     await renderMermaidDiagrams(body);
+    enableFullscreenMermaidDiagrams(body);
     await applySyntaxHighlighting(body);
     processWailsImages(body);
     wrapTablesForHorizontalScroll(body);

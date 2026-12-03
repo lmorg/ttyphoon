@@ -627,7 +627,7 @@ hljs.registerLanguage('xl', xl);
 hljs.registerLanguage('xquery', xquery);
 hljs.registerLanguage('zephir', zephir);
 
-import { autoHyperlink, configureMarked, processMarkdownContainer, enableFullscreenImages, processLinks, notesAssetURL } from './markdown-utils.js';
+import { autoHyperlink, configureMarked, processMarkdownContainer, enableFullscreenImages, processLinks, notesAssetURL, setMermaidCopyErrorHandler } from './markdown-utils.js';
 import { showFullscreenImageOverlay } from './fullscreen-image-overlay.js';
 import { getScrollbarStyles, getMarkdownContentStyles, getHighlightJsTheme, getCheckboxStyles, getMarkdownBaseTextSizeStyles, getSwaggerUIStyles, getPopupMenuThemeStyles, DARKEN_BACKGROUND_OVERLAY } from './style-utils.js';
 import { 
@@ -3613,6 +3613,8 @@ function notifyTerminal(message, level = 'info') {
         message,
     }).catch(() => {});
 }
+
+setMermaidCopyErrorHandler(notifyTerminal);
 
 function openStickyProgress(id, message) {
     if (detachedNotesWindow) {

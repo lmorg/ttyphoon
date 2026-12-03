@@ -191,7 +191,8 @@ type configT struct {
 	} `yaml:"Social"`
 
 	Tmux struct {
-		Enabled bool `yaml:"Enabled"`
+		Enabled            bool `yaml:"Enabled"`
+		RestorePaneContext bool `yaml:"RestorePaneContext"`
 	} `yaml:"Tmux"`
 
 	Shell struct {

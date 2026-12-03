@@ -20,7 +20,7 @@ Each record uses: **Status**, **Context**, **Decision**, **Consequences**,
 | [0006](0006-parallel-subagent-output-buffering.md) | Parallel sub-agent output is buffered, not streamed | Sub-agents |
 | [0007](0007-ttyphoon-uri-interaction-links.md) | Interactive `ttyphoon://` links for agent-to-user round trips | UI protocol |
 | [0008](0008-ask-user-tool.md) | `askUser` tool for blocking clarification | AI tools |
-| [0009](0009-terminal-env-vars-from-output-blocks.md) | Terminal environment variables come from the latest output block | Terminal |
+| [0009](0009-terminal-env-vars-from-output-blocks.md) | Terminal environment and cached pane context come from shell reports | Terminal |
 | [0010](0010-wails-shared-state-synchronisation.md) | Wails-facing shared state must be explicitly synchronised | Concurrency |
 | [0011](0011-execution-limits-visibility.md) | Report harness limits; do not invent provider limits | AI settings |
 | [0012](0012-system-prompt-conventions.md) | System prompts state their context and constraints | Prompts |

@@ -9,6 +9,51 @@ import (
 	"github.com/lmorg/ttyphoon/types"
 )
 
+type shellContextTestTile struct {
+	initialWorkingDirectoryTestTile
+	reportedPwd string
+	reportedEnv map[string]string
+	envReports  int
+}
+
+func (tile *shellContextTestTile) ReportWorkingDirectory(pwd string) {
+	tile.reportedPwd = pwd
+}
+
+func (tile *shellContextTestTile) ReportEnvironment(environment map[string]string) {
+	tile.reportedEnv = cloneEnvVars(environment)
+	tile.envReports++
+}
+
+func TestShellContextReportsViaExistingSequences(t *testing.T) {
+	term := newParserTestTerm()
+	tile := &shellContextTestTile{}
+	term.tile = tile
+	term.renderer = &initialWorkingDirectoryTestRenderer{}
+	term._rowSource = &types.RowSource{Host: "host"}
+	pty := term.Pty.(*parserTestPty)
+	feed := func(stream string) {
+		pty.FeedInput([]byte(stream))
+		drainMockPtyInput(t, term, len(stream)*2)
+	}
+
+	feed("\x1b]7;file:///tmp/a%20b\x1b\\")
+	feed("\x1b_begin;output-block;{\"EnvVars\":{\"SSH_AUTH_SOCK\":\"/tmp/new\",\"OTHER\":\"value\"}}\x1b\\")
+
+	want := map[string]string{"SSH_AUTH_SOCK": "/tmp/new", "OTHER": "value"}
+	if tile.Pwd() != "/tmp/a b" || tile.reportedPwd != "/tmp/a b" || !reflect.DeepEqual(tile.reportedEnv, want) {
+		t.Fatalf("reported context = %q %#v", tile.reportedPwd, tile.reportedEnv)
+	}
+	if got := term.GetEnvVars(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("tracked environment = %#v, want %#v", got, want)
+	}
+
+	feed("\x1b_begin;output-block;{\"CmdLine\":\"legacy\"}\x1b\\")
+	if tile.envReports != 1 {
+		t.Fatal("output block without environment should not update the cache")
+	}
+}
+
 func TestMxCommandTransports(t *testing.T) {
 	for _, transport := range []struct {
 		name   string

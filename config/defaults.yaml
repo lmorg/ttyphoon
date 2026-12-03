@@ -22,6 +22,9 @@ Tmux:
   # If `tmux` executable is not in $PATH then this terminal emulator will
   # revert to the $SHELLs defined below
   Enabled: true
+  # Restore ttyphoon's last reported pane context when attaching. This can be
+  # stale if another client used the session while ttyphoon was disconnected.
+  RestorePaneContext: false
 
 # If tmux is not available, then default to the following $SHELLs instead
 Shell:

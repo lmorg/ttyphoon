@@ -14,6 +14,7 @@ import (
 	"github.com/lmorg/ttyphoon/codes"
 	"github.com/lmorg/ttyphoon/debug"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/cache"
 	"github.com/lmorg/ttyphoon/utils/notes"
 	runebuf "github.com/lmorg/ttyphoon/utils/rune_buf"
 	"github.com/lmorg/ttyphoon/utils/workspace"
@@ -88,6 +89,7 @@ type PaneT struct {
 	dead         atomic.Bool
 	actionResult atomic.Int32
 	autoCloseAt  atomic.Int64
+	contextKey   string
 }
 
 func (tmux *Tmux) initSessionPanes(renderer types.Renderer) error {
@@ -142,6 +144,27 @@ func (tmux *Tmux) newPane(info *paneInfo) *PaneT {
 		workingDirectory: info.workingDirectory("", true),
 		environment:      cloneEnvironment(tmux.initialEnvVars),
 	}
+	if tmux.attachContextReady != nil {
+		<-tmux.attachContextReady
+	}
+	key := info.contextCacheKey()
+	if key == "" {
+		log.Printf("[warn] tmux: cannot cache context for pane %s: incomplete tmux identity", info.Id)
+	} else if tmux.attachPaneContextKeys[key] {
+		var pwd string
+		if cache.Read(cache.NS_TMUX_PANE_CONTEXT, key+":pwd", &pwd) && pwd != "" {
+			startup.workingDirectory = pwd
+		}
+		var environment map[string]string
+		if cache.Read(cache.NS_TMUX_PANE_CONTEXT, key+":env", &environment) {
+			for _, name := range cachedPaneEnvVars {
+				delete(startup.environment, name)
+				if value, ok := environment[name]; ok {
+					startup.environment[name] = value
+				}
+			}
+		}
+	}
 	tmux.pendingPaneStateMu.Lock()
 	if pending, ok := tmux.pendingPaneState[info.Id]; ok {
 		if pending.workingDirectory != "" {
@@ -153,10 +176,11 @@ func (tmux *Tmux) newPane(info *paneInfo) *PaneT {
 	tmux.pendingPaneStateMu.Unlock()
 
 	pane := &PaneT{
-		id:   info.Id,
-		tmux: tmux,
-		buf:  runebuf.New(),
-		pwd:  startup.workingDirectory,
+		id:         info.Id,
+		tmux:       tmux,
+		buf:        runebuf.New(),
+		pwd:        startup.workingDirectory,
+		contextKey: key,
 	}
 
 	term := virtualterm.NewTerminal(
@@ -187,22 +211,25 @@ func (pane *PaneT) setStartupState(state paneStartupState) {
 }
 
 type paneInfo struct {
-	Id        string `tmux:"pane_id"`
-	Title     string //`tmux:"pane_title"`
-	Width     int    `tmux:"pane_width"`
-	Height    int    `tmux:"pane_height"`
-	PosLeft   int    `tmux:"pane_left"`
-	PosTop    int    `tmux:"pane_top"`
-	PosRight  int    `tmux:"pane_right"`
-	PosBottom int    `tmux:"pane_bottom"`
-	Active    bool   `tmux:"?pane_active,true,false"`
-	Dead      bool   `tmux:"?pane_dead,true,false"`
-	WindowId  string `tmux:"window_id"`
-	WinActive bool   `tmux:"?window_active,true,false"`
-	AtBottom  bool   `tmux:"?pane_at_bottom,true,false"`
-	Path      string `tmux:"pane_current_path"`
-	PathStart string `tmux:"pane_start_path"`
-	Zoomed    bool   `tmux:"?pane_zoomed_flag,true,false"`
+	Id          string `tmux:"pane_id"`
+	Title       string //`tmux:"pane_title"`
+	Width       int    `tmux:"pane_width"`
+	Height      int    `tmux:"pane_height"`
+	PosLeft     int    `tmux:"pane_left"`
+	PosTop      int    `tmux:"pane_top"`
+	PosRight    int    `tmux:"pane_right"`
+	PosBottom   int    `tmux:"pane_bottom"`
+	Active      bool   `tmux:"?pane_active,true,false"`
+	Dead        bool   `tmux:"?pane_dead,true,false"`
+	WindowId    string `tmux:"window_id"`
+	WinActive   bool   `tmux:"?window_active,true,false"`
+	AtBottom    bool   `tmux:"?pane_at_bottom,true,false"`
+	Path        string `tmux:"pane_current_path"`
+	PathStart   string `tmux:"pane_start_path"`
+	PanePid     string `tmux:"pane_pid"`
+	Socket      string `tmux:"socket_path"`
+	ServerStart string `tmux:"start_time"`
+	Zoomed      bool   `tmux:"?pane_zoomed_flag,true,false"`
 }
 
 func (info *paneInfo) workingDirectory(previous string, isNew bool) string {
