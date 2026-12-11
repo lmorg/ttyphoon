@@ -20,10 +20,13 @@ tab stays open.
 
 For a Git-tracked project file in the main window, **History** appears after
 **Meta**. It lists commits reachable from the current HEAD, following renames,
-with their date, short hash, message and committer. Hover over the committer for
-their email. Click a hash to compare against that commit, or right-click it for
-the same actions as the Git commit log. Detached Notes windows do not offer
-this mode.
+with separate date and time columns, a short hash, message and committer. Hover
+over the committer for their email. Click a hash to compare against that commit,
+or right-click it for the same actions as the Git commit log. Detached Notes
+windows do not offer this mode. Click a column heading to sort, or right-click
+the table and choose **SQL filter...** to filter rows with a SQL WHERE expression.
+The `Email` field is available in filters even though it is not shown as a
+column. Click the filter beneath the table to edit or clear it.
 
 Closing the last document in a detached Notes window closes that window.
 The main window stays open: when it has no document, its editor area displays

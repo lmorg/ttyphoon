@@ -96,9 +96,15 @@ are unavailable, so it can explain the current context's limitations.
   The main-window Notes view also offers a History mode after Meta for files
   tracked in the Git index. A lightweight tracking check controls visibility;
   opening History loads all commits reachable from HEAD, following renames.
-  Its table shows committer date, short hash, complete message and committer
-  name, with the email in the shared tooltip. Hash clicks and context menus
-  use the same comparison and commit actions as the Git panel's commit log.
+  Its table shows committer date and time in separate columns, short hash,
+  complete message and committer name, with the email in the shared tooltip.
+  Hash clicks and context menus use the same comparison and commit actions as
+  the Git panel's commit log.
+  The History table uses the shared Notes table sorting and SQL filter workflow.
+  Its SQL seed includes an Email column that is not displayed; exclude that
+  column from the saved table-state key so existing filters remain available.
+  Its table identity includes the repository and path, and retained query data
+  is invalidated before each history refresh so filters see the latest commits.
   Detached Notes does not offer this mode because its Git panel is unavailable.
   Async results belong to the requesting view and document and must be discarded
   when that view changes documents.

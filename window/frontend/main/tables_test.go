@@ -121,6 +121,44 @@ func TestNotesTableFilter_RestrictsRows(t *testing.T) {
 	}
 }
 
+func TestNotesHistoryTableEmailFilterPreservesSavedState(t *testing.T) {
+	app := newTableTestApp()
+	workspace := t.TempDir()
+	request := NotesTableRequestT{
+		Key:       tablecore.Key{Surface: "history:view-1", Document: "history-document", Index: 0},
+		Workspace: workspace,
+		Seed: &NotesTableSeedT{
+			Headings: []string{"Date", "Time", "Commit", "Message", "User"},
+			Rows:     [][]string{{"2026-12-03", "10:00:00", "abc", "First", "Alice"}, {"2026-12-02", "09:00:00", "def", "Second", "Bob"}},
+		},
+	}
+	old := app.NotesTableFilter(request, `"User" = 'Bob'`)
+	assertResultOrder(t, old, 1)
+
+	request.Seed = &NotesTableSeedT{
+		Headings: []string{"Date", "Time", "Commit", "Message", "User", "Email"},
+		Rows: [][]string{
+			{"2026-12-03", "10:00:00", "abc", "First", "Alice", "alice@example.invalid"},
+			{"2026-12-02", "09:00:00", "def", "Second", "Bob", "bob@example.invalid"},
+		},
+	}
+	restored := app.NotesTableRestore(request)
+	assertResultOrder(t, restored, 1)
+	if restored.Filter != old.Filter {
+		t.Fatalf("restored filter = %q, want %q", restored.Filter, old.Filter)
+	}
+
+	request.Filter = restored.Filter
+	email := app.NotesTableFilter(request, `"Email" = 'alice@example.invalid'`)
+	assertResultOrder(t, email, 0)
+	app.NotesTableDisposeAll()
+	restored = app.NotesTableRestore(request)
+	assertResultOrder(t, restored, 0)
+	if restored.Filter != email.Filter {
+		t.Fatalf("restored filter = %q, want %q", restored.Filter, email.Filter)
+	}
+}
+
 // A bad filter must surface as an error while leaving the caller's state intact.
 func TestNotesTableFilter_InvalidFilterReportsError(t *testing.T) {
 	app := newTableTestApp()

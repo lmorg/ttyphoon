@@ -10467,6 +10467,7 @@ describe('notes rendering', () => {
         expect(tab.previousElementSibling.classList.contains('notes-tab-meta')).toBe(true);
         expect(tab.nextElementSibling.classList.contains('notes-tab-diff')).toBe(true);
         expect(getNotesStyleProperties('.notes-view .notes-history table')['font-size']).toBe('calc(1em - 2pt)');
+        expect(getNotesStyleProperties('.notes-view .notes-history th').color).toBe('var(--yellow)');
         for (const column of ['message', 'committer']) {
             expect(getNotesStyleProperties(`.notes-view .notes-history-${column}`)['font-family'])
                 .toBe('"Lato", var(--font-family), sans-serif');
@@ -10477,9 +10478,9 @@ describe('notes rendering', () => {
         const history = document.querySelector('.notes-history-wrap');
         expect(history.dataset.active).toBe('true');
         expect([...history.querySelectorAll('th')].map((cell) => cell.textContent))
-            .toEqual(['Date, Time', 'Commit', 'Commit message', 'Committer']);
+            .toEqual(['Date', 'Time', 'Commit', 'Message', 'User']);
         expect([...history.querySelectorAll('tbody tr')[0].querySelectorAll('td')].map((cell) => cell.textContent))
-            .toEqual(['2026-12-03 10:11:12', 'abcdef1', 'A commit\n\nMore details', 'Committer']);
+            .toEqual(['2026-12-03', '10:11:12', 'abcdef1', 'A commit\n\nMore details', 'Committer']);
         expect(history.querySelectorAll('tbody tr')).toHaveLength(2);
         expect(document.getElementById('notes-find-input').disabled).toBe(true);
         history.querySelector('.notes-history-committer').dispatchEvent(new MouseEvent('mouseenter', { clientX: 10, clientY: 20 }));
@@ -10530,6 +10531,89 @@ describe('notes rendering', () => {
         expect(document.querySelector('.notes-history').textContent).not.toContain('old file');
     });
 
+    it('filters and sorts History with the shared table workflow across refreshes', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [
+            { hash: 'abc1234', date: '2026-12-03 10:11:12', message: 'First', committer: 'Alice', committerEmail: 'alice@example.invalid' },
+            { hash: 'def5678', date: '2026-12-02 09:00:00', message: 'Second', committer: 'Bob', committerEmail: 'bob@example.invalid' },
+        ] });
+        let savedFilter = '';
+        notesTableRestoreMock.mockImplementation(async (request) => ({
+            ...emptyTableResult(), filter: savedFilter,
+            order: savedFilter ? [1] : request.seed.rows.map((_, index) => index),
+        }));
+        notesTableFilterMock.mockImplementation(async (request, filter) => {
+            savedFilter = filter;
+            return { ...emptyTableResult(), filter, order: filter ? [1] : request.seed.rows.map((_, index) => index) };
+        });
+        notesTableSortMock.mockResolvedValue({ ...emptyTableResult(), sortColumn: 4, order: [1, 0, 2] });
+
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+
+        let table = document.querySelector('.notes-history table');
+        expect([...table.querySelectorAll('th')].map((cell) => cell.textContent))
+            .toEqual(['Date', 'Time', 'Commit', 'Message', 'User']);
+        expect(table.querySelectorAll('tbody tr')[0].querySelectorAll('td')).toHaveLength(5);
+        const documentKey = JSON.stringify(['git-file-history', '/workspace/repo', 'main.go']);
+        expect(notesTableReconcileMock).toHaveBeenCalledWith(expect.stringMatching(/^history:/), documentKey, []);
+        table.querySelector('tbody td').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).toContain('SQL filter...');
+        menu.onSelect(menu.options.indexOf('SQL filter...'));
+        await flushPromises();
+        document.getElementById('notes-modal-input').value = '"Email" = \'bob@example.invalid\'';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        await flushPromises();
+
+        const [request, filter] = notesTableFilterMock.mock.calls.at(-1);
+        expect(request.key).toEqual({ surface: expect.stringMatching(/^history:/), document: documentKey, index: 0 });
+        expect(request.seed.headings).toEqual(['Date', 'Time', 'Commit', 'Message', 'User', 'Email']);
+        expect(request.seed.rows).toEqual([
+            ['2026-12-03', '10:11:12', 'abc1234', 'First', 'Alice', 'alice@example.invalid'],
+            ['2026-12-02', '09:00:00', 'def5678', 'Second', 'Bob', 'bob@example.invalid'],
+        ]);
+        expect(filter).toBe('"Email" = \'bob@example.invalid\'');
+        expect(table.querySelectorAll('tbody tr:not(.notes-table-row-filtered)')).toHaveLength(1);
+        expect(table.querySelector('tbody tr:not(.notes-table-row-filtered)').textContent).toContain('Bob');
+
+        document.querySelector('.notes-tab-meta').click();
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [
+            { hash: 'abc1234', date: '2026-12-03 10:11:12', message: 'First', committer: 'Alice', committerEmail: 'alice@example.invalid' },
+            { hash: 'def5678', date: '2026-12-02 09:00:00', message: 'Second', committer: 'Bob', committerEmail: 'bob@example.invalid' },
+            { hash: 'fed9876', date: '2026-12-01 08:00:00', message: 'Third', committer: 'Carol' },
+        ] });
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+        table = document.querySelector('.notes-history table');
+        expect(notesTableRestoreMock.mock.calls.at(-1)[0].seed.rows).toHaveLength(3);
+        expect(notesTableRestoreMock.mock.calls.at(-1)[0].seed.rows[2][5]).toBe('');
+        expect(table.querySelector('tbody tr:not(.notes-table-row-filtered)').textContent).toContain('Bob');
+        document.querySelector('.notes-history .notes-table-sql-filter-footer').click();
+        await flushPromises();
+        expect(document.getElementById('notes-modal-input').value).toBe('"Email" = \'bob@example.invalid\'');
+        document.getElementById('notes-modal-input').value = '';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        await flushPromises();
+        expect(table.querySelectorAll('tbody tr:not(.notes-table-row-filtered)')).toHaveLength(3);
+        expect(document.querySelector('.notes-history .notes-table-sql-filter-footer')).toBeNull();
+        table.querySelectorAll('th')[3].click();
+        await flushPromises();
+        expect(notesTableSortMock).toHaveBeenCalledWith(expect.objectContaining({ key: request.key }), 4);
+        expect(table.querySelector('tbody tr').textContent).toContain('Bob');
+    });
+
     it('restores History while Git status is loading and refreshes it on re-entry', async () => {
         getCurrentProjectMock.mockResolvedValue('/workspace/repo');
         let finishStatus;
@@ -10558,6 +10642,39 @@ describe('notes rendering', () => {
         document.querySelector('.notes-tab-history').click();
         await flushPromises();
         expect(document.querySelector('.notes-history').textContent).toContain('New commit');
+    });
+
+    it('re-seeds large History queries with the hidden email column after a cache miss', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true,
+            commits: Array.from({ length: 333 }, (_, index) => ({
+                hash: `hash${index}`, committer: 'User', committerEmail: `user${index}@example.invalid`,
+            })),
+        });
+        notesTableSortMock
+            .mockResolvedValueOnce({ ...emptyTableResult(), missing: true })
+            .mockResolvedValueOnce({ ...emptyTableResult(), order: [0], sortColumn: 1 });
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-history th').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(notesTableSortMock).toHaveBeenCalledTimes(2);
+        expect(notesTableSortMock.mock.calls[0][0].seed).toBeNull();
+        const seed = notesTableSortMock.mock.calls[1][0].seed;
+        expect(seed.headings.at(-1)).toBe('Email');
+        expect(seed.rows).toHaveLength(333);
+        expect(seed.rows[332].at(-1)).toBe('user332@example.invalid');
     });
 
     it.each([

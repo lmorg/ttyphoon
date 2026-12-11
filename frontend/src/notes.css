@@ -2135,7 +2135,12 @@ body {
     border-bottom: 1px solid rgba(var(--fg-rgb), 0.15);
 }
 
+.notes-view .notes-history th {
+    color: var(--yellow);
+}
+
 .notes-view .notes-history-date,
+.notes-view .notes-history-time,
 .notes-view .notes-history-committer {
     white-space: nowrap;
 }

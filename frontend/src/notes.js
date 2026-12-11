@@ -5338,15 +5338,20 @@ function notesTableSourceRows(table) {
 }
 
 function notesTableSeed(table) {
-    return {
-        headings: Array.from(table.querySelectorAll('thead th')).map((th) => getTableCellTextContent(th)),
-        rows: notesTableSourceRows(table).map((row) =>
-            Array.from(row.querySelectorAll('td, th')).map((cell) => getTableCellTextContent(cell))),
-    };
+    const history = table.dataset.tableSurface?.startsWith('history:');
+    const headings = Array.from(table.querySelectorAll('thead th')).map((th) => getTableCellTextContent(th));
+    if (history) headings.push('Email');
+    const rows = notesTableSourceRows(table).map((row) => {
+        const cells = Array.from(row.querySelectorAll('td, th')).map((cell) => getTableCellTextContent(cell));
+        if (history) cells.push(row.dataset.committerEmail || '');
+        return cells;
+    });
+    return { headings, rows };
 }
 
 function notesTableIsSmall(table) {
-    const columns = table.querySelectorAll('thead th').length;
+    const columns = table.querySelectorAll('thead th').length
+        + (table.dataset.tableSurface?.startsWith('history:') ? 1 : 0);
     const rows = table.querySelectorAll('tbody tr').length;
     return columns * (rows + 1) <= NOTES_TABLE_EPHEMERAL_CELLS;
 }
@@ -6765,7 +6770,7 @@ function renderGitFileHistory(view, request) {
     }
     const table = document.createElement('table');
     const head = table.createTHead().insertRow();
-    for (const label of ['Date, Time', 'Commit', 'Commit message', 'Committer']) {
+    for (const label of ['Date', 'Time', 'Commit', 'Message', 'User']) {
         const cell = document.createElement('th');
         cell.scope = 'col';
         cell.textContent = label;
@@ -6774,9 +6779,14 @@ function renderGitFileHistory(view, request) {
     const body = table.createTBody();
     for (const commit of commits) {
         const row = body.insertRow();
+        row.dataset.committerEmail = commit.committerEmail || '';
+        const [dateText, timeText] = (commit.date || '').split(' ', 2);
         const date = row.insertCell();
         date.className = 'notes-history-date';
-        date.textContent = commit.date || '';
+        date.textContent = dateText;
+        const time = row.insertCell();
+        time.className = 'notes-history-time';
+        time.textContent = timeText || '';
         const hash = document.createElement('button');
         hash.type = 'button';
         hash.className = 'notes-history-hash';
@@ -6812,6 +6822,13 @@ function renderGitFileHistory(view, request) {
         }
     }
     view.parts.history.replaceChildren(table);
+    const surface = `history:${view.id}`;
+    const documentPath = JSON.stringify(['git-file-history', request.root, request.path]);
+    void (async () => {
+        await NotesTableReconcile(surface, documentPath, []);
+        if (view.gitFileHistory !== request || !notesViews.has(view.id) || !view.parts.history.contains(table)) return;
+        setupNotesTableQueries(view.parts.history, surface, documentPath);
+    })().catch((error) => notifyTerminal(`Failed to initialize Git history queries: ${error?.message || error}`, 'error'));
 }
 
 function setViewMode(mode) {
@@ -16975,6 +16992,17 @@ function bindNotesView(view) {
     initRenderedNotesContextMenu(view.parts.preview, 'viewer');
     initRenderedNotesContextMenu(view.parts.jupyter, 'jupyter');
     initRenderedNotesContextMenu(view.parts.swaggerRunWrap, 'swagger-run');
+    view.parts.history.addEventListener('contextmenu', (e) => {
+        const table = e.target instanceof Element ? e.target.closest('table') : null;
+        if (!table || !view.parts.history.contains(table) || table.dataset.tableQueriesBound !== 'true') return;
+        e.preventDefault();
+        showNotesLocalMenu([
+            ...createTableCopyMenuItems(table),
+            { title: '-' },
+            createClearTableSortMenuItem(table),
+            createTableFilterMenuItem(table),
+        ], e.clientX, e.clientY);
+    });
     view.parts.csvView.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const table = e.target instanceof Element ? e.target.closest('table') : null;
