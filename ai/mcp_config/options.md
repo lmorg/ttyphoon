@@ -160,6 +160,9 @@ The client will attempt registration in the following priority order:
 3. **Dynamic client registration** — used as fallback when no explicit credentials are provided. Requires the provider to support RFC 7591.
 
 If the provider rejects all available methods, the error message will list which methods were attempted and suggest next steps.
+Dynamic registration requests the authorization-code grant and `code` response
+type. It also requests the refresh-token grant when advertised by the
+authorization server; other server-supported grants are not requested.
 
 ## Provider-Specific Examples
 

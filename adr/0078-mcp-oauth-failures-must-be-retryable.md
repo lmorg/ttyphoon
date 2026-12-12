@@ -41,6 +41,11 @@ The frontend hid the resulting reason behind a generic load-failure message.
   browser flow. A 401 rejecting a still-valid freshly authorized token reports
   an error instead of reopening the browser. Preserve SDK step-up handling for
   insufficient-scope responses.
+- Dynamic client registration declares the client's authorization-code grant
+  and code response type, plus the refresh-token grant only when the server
+  advertises it. Reject metadata that explicitly excludes the required grant or
+  response type; missing grant metadata uses the OAuth authorization-code
+  default. Do not copy unrelated server-supported grants or response types.
 - Reserve each server name per agent before setup. Reject concurrent loads and
   conflicting configuration sources. Release reservations on all exits.
 - Prepare and validate every advertised tool before committing the client,

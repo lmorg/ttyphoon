@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -38,7 +39,7 @@ func ConnectAndUseHttp(overrides *mcp_config.OverrideT, workspace, server, serve
 func ConnectAndUseHttpContext(ctx context.Context, overrides *mcp_config.OverrideT, workspace, server, serverURL string, oauth *mcp_config.OAuthT, hooks OAuthUIHooks, onOAuthRequired func(), useClient func(*Client) error) error {
 	log.Printf("[debug] MCP OAuth: start ConnectAndUseHttp server=%q mcp_url=%q oauth_configured=%t", server, sanitizeURLForLog(serverURL), oauth != nil)
 	if oauth != nil {
-		log.Printf("[debug] MCP OAuth: provided config redirect_uri=%q metadata_url=%q scopes=%d client_id_set=%t client_secret_set=%t",
+		log.Printf("[debug] MCP OAuth: provided config redirect_uri=%q metadata_url=%q client_id_set=%t client_secret_set=%t",
 			oauth.RedirectURI,
 			sanitizeURLForLog(oauth.AuthServerMetadataURL),
 			oauth.ClientID != "",
@@ -78,7 +79,7 @@ func ConnectAndUseHttpContext(ctx context.Context, overrides *mcp_config.Overrid
 	}
 
 	oauthCfg := BuildOAuthConfig(workspace, server, serverURL, oauth)
-	log.Printf("[debug] MCP OAuth: interactive config redirect_uri=%q metadata_url=%q scopes=%d client_id_set=%t client_secret_set=%t",
+	log.Printf("[debug] MCP OAuth: interactive config redirect_uri=%q metadata_url=%q client_id_set=%t client_secret_set=%t",
 		oauthCfg.RedirectURI,
 		sanitizeURLForLog(oauthCfg.AuthServerMetadataURL),
 		oauthCfg.ClientID != "",
@@ -258,17 +259,23 @@ func buildGoSDKAuthHandler(oauthCfg OAuthConfig, overrides *mcp_config.OverrideT
 		return nil, fmt.Errorf("automatic OAuth callback is unavailable: %w", err)
 	}
 
-	cfg := &authsdk.AuthorizationCodeHandlerConfig{
-		RedirectURL:              oauthCfg.RedirectURI,
-		AuthorizationCodeFetcher: fetcher,
-		Client:                   newOAuthLoggingClient(),
-	}
-
 	clientIDMetadataURL := strings.TrimSpace(oauthCfg.ClientURI)
 	if clientIDMetadataURL == "" && strings.HasPrefix(strings.TrimSpace(oauthCfg.ClientID), "https://") {
 		// Some providers represent the client ID metadata document URL via client_id.
 		clientIDMetadataURL = strings.TrimSpace(oauthCfg.ClientID)
 	}
+
+	var dynamicRegistrationMetadata *oauthex.ClientRegistrationMetadata
+	if oauthCfg.ClientID == "" || clientIDMetadataURL == oauthCfg.ClientID {
+		dynamicRegistrationMetadata = buildDynamicClientRegistrationMetadata(oauthCfg)
+	}
+
+	cfg := &authsdk.AuthorizationCodeHandlerConfig{
+		RedirectURL:              oauthCfg.RedirectURI,
+		AuthorizationCodeFetcher: fetcher,
+		Client:                   newOAuthLoggingClient(dynamicRegistrationMetadata),
+	}
+
 	if clientIDMetadataURL != "" {
 		log.Printf("[debug] MCP OAuth: enabling Client ID Metadata Document registration url=%q", sanitizeURLForLog(clientIDMetadataURL))
 		cfg.ClientIDMetadataDocumentConfig = &authsdk.ClientIDMetadataDocumentConfig{URL: clientIDMetadataURL}
@@ -289,7 +296,7 @@ func buildGoSDKAuthHandler(oauthCfg OAuthConfig, overrides *mcp_config.OverrideT
 	if cfg.PreregisteredClient == nil {
 		log.Printf("[debug] MCP OAuth: using dynamic client registration")
 		cfg.DynamicClientRegistrationConfig = &authsdk.DynamicClientRegistrationConfig{
-			Metadata: buildDynamicClientRegistrationMetadata(oauthCfg),
+			Metadata: dynamicRegistrationMetadata,
 		}
 	} else if cfg.DynamicClientRegistrationConfig == nil {
 		log.Printf("[error] MCP OAuth: dynamic client registration disabled due to explicit client credentials")
@@ -347,9 +354,11 @@ func ensureAuthorizationRequestScopes(rawURL string, scopes []string) string {
 }
 
 func buildDynamicClientRegistrationMetadata(oauthCfg OAuthConfig) *oauthex.ClientRegistrationMetadata {
-	return  &oauthex.ClientRegistrationMetadata{
-		RedirectURIs: []string{oauthCfg.RedirectURI},
-		ClientName:   app.Name(),
+	return &oauthex.ClientRegistrationMetadata{
+		RedirectURIs:  []string{oauthCfg.RedirectURI},
+		ClientName:    app.Name(),
+		GrantTypes:    []string{"authorization_code"},
+		ResponseTypes: []string{"code"},
 	}
 }
 
@@ -425,6 +434,10 @@ func (g *gosdkOAuthHandler) Authorize(ctx context.Context, req *http.Request, re
 				return fmt.Errorf("MCP server rejected freshly authorized credentials; check the server's OAuth resource and permissions")
 			}
 		}
+	}
+	if g.dynamicRegistrationMetadata != nil {
+		g.dynamicRegistrationMetadata.GrantTypes = []string{"authorization_code"}
+		g.dynamicRegistrationMetadata.ResponseTypes = []string{"code"}
 	}
 	if resp != nil && req != nil {
 		g.maybeInjectProtectedResourceMetadata(req, resp)
@@ -933,8 +946,11 @@ func logOAuthAuthorizeRequest(rawURL string) {
 // metadata, dynamic client registration, and token exchange/refresh). Wrapping
 // it lets us observe the token_endpoint, the registered client_id, and the
 // granted scopes that the SDK otherwise handles internally.
-func newOAuthLoggingClient() *http.Client {
-	return &http.Client{Transport: &oauthLoggingRoundTripper{base: http.DefaultTransport}}
+func newOAuthLoggingClient(dynamicRegistrationMetadata *oauthex.ClientRegistrationMetadata) *http.Client {
+	return &http.Client{Transport: &oauthLoggingRoundTripper{
+		base:                        http.DefaultTransport,
+		dynamicRegistrationMetadata: dynamicRegistrationMetadata,
+	}}
 }
 
 // ssrfSafeOAuthClient is used for OAuth metadata fetches whose target URL comes
@@ -989,7 +1005,8 @@ func isPublicIP(ip net.IP) bool {
 }
 
 type oauthLoggingRoundTripper struct {
-	base http.RoundTripper
+	base                        http.RoundTripper
+	dynamicRegistrationMetadata *oauthex.ClientRegistrationMetadata
 }
 
 func (rt *oauthLoggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -1006,7 +1023,57 @@ func (rt *oauthLoggingRoundTripper) RoundTrip(req *http.Request) (*http.Response
 
 	log.Printf("[debug] MCP OAuth: http response status=%d url=%q duration=%s", resp.StatusCode, sanitized, time.Since(start).Round(time.Millisecond))
 	logSafeOAuthResponseFields(resp)
+	if rt.dynamicRegistrationMetadata != nil && req.Method == http.MethodGet && resp.StatusCode == http.StatusOK && isAuthServerMetadataPath(req.URL.Path) {
+		if err := applyAuthServerRegistrationCapabilities(resp, rt.dynamicRegistrationMetadata); err != nil {
+			resp.Body.Close()
+			return nil, err
+		}
+	}
 	return resp, nil
+}
+
+func isAuthServerMetadataPath(path string) bool {
+	for _, name := range []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
+		if strings.HasSuffix(path, name) || strings.Contains(path, name+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// The SDK does not expose discovered authorization-server metadata before DCR,
+// so update its registration metadata while returning the discovery response.
+func applyAuthServerRegistrationCapabilities(resp *http.Response, registration *oauthex.ClientRegistrationMetadata) error {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	resp.Body.Close()
+	if err != nil {
+		return fmt.Errorf("read authorization server metadata: %w", err)
+	}
+	if len(body) > 1<<20 {
+		return fmt.Errorf("authorization server metadata exceeds 1 MiB")
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+
+	var metadata struct {
+		GrantTypesSupported    []string `json:"grant_types_supported"`
+		ResponseTypesSupported []string `json:"response_types_supported"`
+	}
+	if err := json.Unmarshal(body, &metadata); err != nil {
+		return fmt.Errorf("decode authorization server capabilities: %w", err)
+	}
+	if metadata.GrantTypesSupported != nil && !slices.Contains(metadata.GrantTypesSupported, "authorization_code") {
+		return fmt.Errorf("authorization server does not advertise the required authorization_code grant")
+	}
+	if metadata.ResponseTypesSupported != nil && !slices.Contains(metadata.ResponseTypesSupported, "code") {
+		return fmt.Errorf("authorization server does not advertise the required code response type")
+	}
+
+	registration.GrantTypes = []string{"authorization_code"}
+	registration.ResponseTypes = []string{"code"}
+	if slices.Contains(metadata.GrantTypesSupported, "refresh_token") {
+		registration.GrantTypes = append(registration.GrantTypes, "refresh_token")
+	}
+	return nil
 }
 
 // logOAuthRequestMetadata logs only public, allowlisted fields from JSON OAuth
