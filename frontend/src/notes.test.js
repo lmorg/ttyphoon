@@ -144,6 +144,7 @@ const clearAISessionHistoryMock = vi.fn(() => Promise.resolve({ activeSessionId:
 const getCurrentProjectMock = vi.fn(() => Promise.resolve(''));
 const getCurrentProjectForWindowMock = vi.fn(() => Promise.resolve(''));
 const getCurrentGroupNameMock = vi.fn(() => Promise.resolve(''));
+const getNotesHostMock = vi.fn(() => Promise.resolve('test-host'));
 const getGitStatusMock = vi.fn(() => Promise.resolve({ root: '', branch: '', ahead: 0, behind: 0, clean: true, files: [] }));
 const setGitStatusWatchMock = vi.fn(() => Promise.resolve());
 const getGitBrowserLinkMock = vi.fn(() => Promise.resolve({ provider: 'github', url: 'https://github.com/org/repo/tree/main' }));
@@ -343,6 +344,7 @@ vi.mock('./wails-bindings.js', () => ({
         globalNotes: '/notes/',
         userNotes: '/notes/workspace/',
     })),
+    GetNotesHost: getNotesHostMock,
     FilterStrings: filterStringsMock,
     SaveFile: saveFileMock,
     SaveFileForWindow: saveFileForWindowMock,
@@ -750,6 +752,7 @@ describe('notes rendering', () => {
         askAIMock.mockClear();
         getCurrentProjectMock.mockReset();
         getCurrentGroupNameMock.mockReset();
+        getNotesHostMock.mockReset().mockResolvedValue('test-host');
         getGitStatusMock.mockReset();
         setGitStatusWatchMock.mockReset().mockResolvedValue();
         getGitBrowserLinkMock.mockReset();
@@ -1355,10 +1358,45 @@ describe('notes rendering', () => {
         expect(document.querySelector('.notes-preview')?.textContent).toContain('Hello Notes');
         expect(document.querySelector('[data-file="$NOTES/todo.md"]')?.dataset.active).toBe('true');
         expect(document.getElementById('notes-title-group').children[0].id).toBe('notes-title');
-        expect(document.getElementById('notes-title-group').children[1].id).toBe('notes-current-file');
-        expect(document.getElementById('notes-current-file').textContent).toBe('todo.md');
-        expect(document.getElementById('notes-current-file').hidden).toBe(false);
+        expect(document.getElementById('notes-title-group').children[1].id).toBe('notes-host');
+        expect(document.getElementById('notes-host').textContent).toBe('test-host');
+        expect(document.getElementById('notes-host').hidden).toBe(false);
         expect(getNotesRenderedStyles()).toMatch(/#notes-title\s*\{[^}]*font-family:\s*"Jura", var\(--font-family\), sans-serif;[^}]*color:\s*var\(--yellow\);[^}]*font-weight:\s*bold;/s);
+    });
+
+    it('updates and clears the active pane host without reloading files', async () => {
+        await importNotesModule();
+        const host = document.getElementById('notes-host');
+        const scans = getNotesFilesSnapshotMock.mock.calls.length;
+        getEventHandler('notesHostChanged')('remote.example');
+        expect(host.textContent).toBe('remote.example');
+        expect(host.hidden).toBe(false);
+        getEventHandler('notesHostChanged')('');
+        expect(host.hidden).toBe(true);
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(scans);
+    });
+
+    it('does not replace a newer host event with a stale initial host', async () => {
+        let resolveInitialHost;
+        getNotesHostMock.mockReturnValue(new Promise((resolve) => { resolveInitialHost = resolve; }));
+        await importNotesModule();
+        getEventHandler('notesHostChanged')('new.example');
+        resolveInitialHost('old.example');
+        await flushPromises();
+        expect(document.getElementById('notes-host').textContent).toBe('new.example');
+    });
+
+    it('keeps a detached Notes window bound to its captured host', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'detached-host',
+            path: '',
+            host: 'captured.example',
+            context: Object.freeze({ projectRoot: '', globalNotes: '/notes/', userNotes: '/notes/captured/', groupName: 'captured' }),
+        });
+        await importNotesModule();
+        getEventHandler('notesHostChanged')('different.example');
+        expect(document.getElementById('notes-host').textContent).toBe('captured.example');
+        expect(getNotesHostMock).not.toHaveBeenCalled();
     });
 
     it('loads SVG source in Edit and retains its image preview tab', async () => {
@@ -1543,7 +1581,7 @@ describe('notes rendering', () => {
         }
     });
 
-    it('opens the same recent-files menu from the active filename', async () => {
+    it('opens the same recent-files menu from the host heading', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/current.md']);
         getFileMock.mockResolvedValue({ contents: '# Current', text: '', error: '' });
         notesRecentFilesMock.mockResolvedValueOnce(['$NOTES/previous.md', '$NOTES/current.md']);
@@ -1554,7 +1592,7 @@ describe('notes rendering', () => {
         await flushPromises();
         showLocalMenuMock.mockReset();
 
-        document.getElementById('notes-current-file').dispatchEvent(new MouseEvent('click', {
+        document.getElementById('notes-host').dispatchEvent(new MouseEvent('click', {
             bubbles: true,
             cancelable: true,
             detail: 1,
@@ -7496,7 +7534,7 @@ describe('notes rendering', () => {
         document.getElementById('notes-modal-create').click();
         await flushPromises();
         expect(createAISessionMock).toHaveBeenCalledWith('Planning notes');
-        expect(document.getElementById('notes-current-file').textContent).not.toContain('Planning notes');
+        expect(document.getElementById('notes-host').textContent).not.toContain('Planning notes');
     });
 
     it('places commit history after comparison and commit controls in the actions toolbar', async () => {
@@ -10405,7 +10443,7 @@ describe('notes rendering', () => {
 
         expect(getFileMock).toHaveBeenCalledWith('$PROJECT/src/main.go');
         expect(notesHistoryAddPositionMock).toHaveBeenCalledWith('$PROJECT/src/main.go', 1);
-        expect(document.getElementById('notes-current-file').textContent).toBe('main.go');
+        expect((document.getElementById('notes-pane') || document.getElementById('app')).dataset.currentFileName).toBe('main.go');
         expect(document.querySelector('.notes-git-diff-wrap').dataset.active).toBe('true');
         const diffEditor = createMonacoDiffAdapterMock.mock.results.at(-1)?.value;
         expect(diffEditor.diff).toEqual(expect.objectContaining({ path: 'src/main.go' }));
@@ -10427,7 +10465,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        expect(document.getElementById('notes-current-file').textContent).toBe('main.go');
+        expect((document.getElementById('notes-pane') || document.getElementById('app')).dataset.currentFileName).toBe('main.go');
         expect(document.querySelector('.notes-tab-diff').style.display).toBe('');
         expect(document.querySelector('.notes-tab-diff').getAttribute('aria-selected')).toBe('false');
 

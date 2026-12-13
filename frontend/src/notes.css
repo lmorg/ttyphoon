@@ -298,7 +298,7 @@ body {
     font-size: 12px;
 }
 
-#notes-current-file {
+#notes-host {
     grid-column: 1 / -1;
 }
 
@@ -321,7 +321,7 @@ body {
     cursor: pointer;
 }
 
-#notes-current-file {
+#notes-host {
     appearance: none;
     align-self: stretch;
     border: 0;

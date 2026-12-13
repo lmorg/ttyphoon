@@ -19,13 +19,27 @@ type notesWindowRegistry struct {
 	mu       sync.RWMutex
 	contexts map[notesWindowID]notes.FileContext
 	owners   map[notesDocumentID]notesWindowID
+	hosts    map[notesWindowID]string
 }
 
 func newNotesWindowRegistry() *notesWindowRegistry {
 	return &notesWindowRegistry{
 		contexts: make(map[notesWindowID]notes.FileContext),
 		owners:   make(map[notesDocumentID]notesWindowID),
+		hosts:    make(map[notesWindowID]string),
 	}
+}
+
+func (r *notesWindowRegistry) setHost(id notesWindowID, host string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hosts[id] = host
+}
+
+func (r *notesWindowRegistry) host(id notesWindowID) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.hosts[id]
 }
 
 func (r *notesWindowRegistry) register(id notesWindowID, roots notes.FileContext) error {
@@ -151,6 +165,7 @@ func (r *notesWindowRegistry) releaseWindow(id notesWindowID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.contexts, id)
+	delete(r.hosts, id)
 	for documentID, owner := range r.owners {
 		if owner == id {
 			delete(r.owners, documentID)

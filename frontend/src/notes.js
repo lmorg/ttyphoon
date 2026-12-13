@@ -9,7 +9,7 @@ import {
     SwitchGitWorktree, RemoveGitWorktree, ShowGitWorktreeInfo, ShowGitRefInfo,
     NotesTableSort, NotesTableClearSort, NotesTableFilter, NotesTableReconcile, NotesTableRestore, NotesTableSetGraph, NotesTableRenderGraph, NotesTableDisposeAll,
     GetNotesStructViewMaxSizeKB,
-    GetNotesContext, GetNotesFilesSnapshot, GetFileForWindow, GetFileMetaMarkdownForWindow,
+    GetNotesContext, GetNotesHost, GetNotesFilesSnapshot, GetFileForWindow, GetFileMetaMarkdownForWindow,
     GetCurrentProjectForWindow, ResolveFilePathForWindow,
     OpenNotesDocumentWindow, OpenNotesDocumentWindowForWindow,
     SaveFile, SaveFileForWindow, SaveBinaryFile, SaveBinaryFileForWindow,
@@ -741,7 +741,7 @@ firstNotesView.parts.toolbarSlot.replaceWith(notesToolbar);
 const elements = {
     appRoot: app,
     title: document.getElementById('notes-title'),
-    currentFileTitle: document.getElementById('notes-current-file'),
+    host: document.getElementById('notes-host'),
     list: document.getElementById('notes-list'),
     gitCommitList: document.getElementById('notes-commits-list'),
     gitFilterRow: document.getElementById('notes-tools-git-filter-row'),
@@ -6661,8 +6661,6 @@ function focusActiveEditorForViewMode() {
 function emitCurrentFileName() {
     const fileName = state.currentFile ? getPathFileName(state.currentFile) : '';
     app.dataset.currentFileName = fileName;
-    elements.currentFileTitle.textContent = fileName;
-    elements.currentFileTitle.hidden = !fileName;
     window.dispatchEvent(new CustomEvent('notes-current-file', {
         detail: { fileName }
     }));
@@ -14382,6 +14380,26 @@ EventsOn("notesCreateAndOpen", params => {
     createAndOpenFile(params.filename, params.contents);
 });
 
+function setNotesHost(host) {
+    elements.host.textContent = typeof host === 'string' ? host : '';
+    elements.host.hidden = !elements.host.textContent;
+}
+
+let notesHostRevision = 0;
+EventsOn('notesHostChanged', (host) => {
+    if (detachedNotesWindow) return;
+    notesHostRevision++;
+    setNotesHost(host);
+});
+if (detachedNotesWindow) {
+    setNotesHost(detachedNotesWindow.host);
+} else {
+    const revision = notesHostRevision;
+    void GetNotesHost().then((host) => {
+        if (revision === notesHostRevision) setNotesHost(host);
+    }).catch((err) => console.error('Failed to get Notes host:', err));
+}
+
 EventsOn("notesContextChanged", (context) => {
     if (detachedNotesWindow) return;
     if (!context || typeof context !== 'object') return;
@@ -17159,10 +17177,10 @@ async function openRecentFilesMenu(x, y) {
     }
 }
 
-elements.currentFileTitle.addEventListener('click', (event) => {
+elements.host.addEventListener('click', (event) => {
     event.preventDefault();
     if (event.detail === 0) {
-        const rect = elements.currentFileTitle.getBoundingClientRect();
+        const rect = elements.host.getBoundingClientRect();
         void openRecentFilesMenu(rect.left, rect.bottom);
         return;
     }

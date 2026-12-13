@@ -33,6 +33,10 @@ The main window stays open: when it has no document, its editor area displays
 **No file open** and hides the View/Edit/Run and other mode tabs. The New
 and history controls remain available.
 
+The sidebar shows the active terminal pane's OSC 7 host beneath the workspace
+name, when reported. Detached Notes windows retain the host captured when they
+were opened. Click the host or the status bar to open recent files.
+
 The document tab context menu also offers **Close tab**, **Split right**, and
 **Split down**. Middle-click closes a tab. The command palette offers the tab
 navigation, close, reopen and split commands, including Split down.

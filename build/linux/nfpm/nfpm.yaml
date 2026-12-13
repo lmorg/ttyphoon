@@ -6,7 +6,7 @@
 name: "ttyphoon"
 arch: ${GOARCH}
 platform: "linux"
-version: "1.6.0040"
+version: "1.6.0041"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>

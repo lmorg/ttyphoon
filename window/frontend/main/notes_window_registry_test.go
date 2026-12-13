@@ -31,6 +31,10 @@ func TestNotesWindowRegistryKeepsContextAndSingleDocumentOwner(t *testing.T) {
 	if err := registry.register("detached", second); err != nil {
 		t.Fatal(err)
 	}
+	registry.setHost("detached", "remote.example")
+	if got := registry.host("detached"); got != "remote.example" {
+		t.Fatalf("detached host = %q", got)
+	}
 
 	if got, ok := registry.context("main"); !ok || got != first {
 		t.Fatalf("main context = %+v, %t; want %+v", got, ok, first)
@@ -65,6 +69,9 @@ func TestNotesWindowRegistryKeepsContextAndSingleDocumentOwner(t *testing.T) {
 		t.Fatalf("owner after transfer = %q, %t; want detached", owner, ok)
 	}
 	registry.releaseWindow("detached")
+	if got := registry.host("detached"); got != "" {
+		t.Fatalf("released window retained host %q", got)
+	}
 	if _, ok := registry.owner(firstID); ok {
 		t.Fatal("released window still owns document")
 	}

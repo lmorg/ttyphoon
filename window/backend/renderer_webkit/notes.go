@@ -13,16 +13,45 @@ func (wr *webkitRender) RefreshNotes() {
 	wr.NotesFileContext()
 }
 
+func (wr *webkitRender) notesActiveTile() types.Tile {
+	tile := wr.ActiveTile()
+	if wr.tmux != nil {
+		if pane, err := wr.tmux.ActivePane(); err == nil && pane != nil {
+			tile = pane
+		}
+	}
+	return tile
+}
+
+func notesTileHost(tile types.Tile) string {
+	if tile == nil || tile.GetTerm() == nil {
+		return ""
+	}
+	if term, ok := tile.GetTerm().(interface{ CurrentHost() string }); ok {
+		return term.CurrentHost()
+	}
+	return ""
+}
+
+func (wr *webkitRender) NotesHost() string {
+	if wr == nil {
+		return ""
+	}
+	return notesTileHost(wr.notesActiveTile())
+}
+
 func (wr *webkitRender) NotesFileContext() notes.FileContext {
 	if wr == nil {
 		return notes.FileContext{}
 	}
 	wr.notesContextMu.Lock()
 	defer wr.notesContextMu.Unlock()
-	var tile types.Tile = wr.ActiveTile()
-	if wr.tmux != nil {
-		if pane, err := wr.tmux.ActivePane(); err == nil && pane != nil {
-			tile = pane
+	tile := wr.notesActiveTile()
+	host := notesTileHost(tile)
+	if host != wr.notesHost {
+		wr.notesHost = host
+		if wr.wapp != nil {
+			runtime.EventsEmit(wr.wapp, "notesHostChanged", host)
 		}
 	}
 	if tile == nil {

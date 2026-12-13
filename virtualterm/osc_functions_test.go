@@ -72,6 +72,34 @@ func TestParseOSC7URI(t *testing.T) {
 	}
 }
 
+func TestOSC7TracksCurrentHostIndependentlyOfPath(t *testing.T) {
+	tile := &initialWorkingDirectoryTestTile{pwd: "/same"}
+	renderer := &initialWorkingDirectoryTestRenderer{}
+	term := &Term{
+		tile:     tile,
+		renderer: renderer,
+		_normBuf: types.Screen{&types.Row{}},
+		size:     &types.XY{X: 1, Y: 1},
+	}
+	term.screen = &term._normBuf
+	if term.CurrentHost() != "" {
+		t.Fatal("terminal reported a host before OSC 7")
+	}
+	term.osc7UpdatePath([]string{"file://first.example/same"})
+	term.osc7UpdatePath([]string{"file://second.example/same"})
+	if got := term.CurrentHost(); got != "second.example" || tile.Pwd() != "/same" || renderer.refreshes != 2 {
+		t.Fatalf("host = %q, pwd = %q, refreshes = %d", got, tile.Pwd(), renderer.refreshes)
+	}
+	term.osc7UpdatePath([]string{"https://invalid/same"})
+	if got := term.CurrentHost(); got != "second.example" {
+		t.Fatalf("invalid OSC 7 changed host to %q", got)
+	}
+	term.osc7UpdatePath([]string{"file:///same"})
+	if got := term.CurrentHost(); got != "" {
+		t.Fatalf("empty OSC 7 host = %q", got)
+	}
+}
+
 func TestOSC133UpdatesTerminalState(t *testing.T) {
 	term := &Term{}
 	if got := term.State(); got != types.TermStateUnknown {

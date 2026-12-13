@@ -85,6 +85,8 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 	if err := a.notesWindows.register(id, roots); err != nil {
 		return "", err
 	}
+	host := a.notesWindowHost(source)
+	a.notesWindows.setHost(id, host)
 
 	a.notesMoveMu.Lock()
 	if a.notesMoves == nil {
@@ -118,6 +120,7 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 		ID:        string(id),
 		Path:      path,
 		Context:   roots,
+		Host:      host,
 		MoveToken: string(token),
 		Project:   project,
 		ViewState: viewState,

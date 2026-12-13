@@ -87,6 +87,7 @@ type Term struct {
 	_mouseTracking     codes.MouseTrackingMode
 	_mouseEncoding     codes.MouseEncodingMode
 	_rowSource         *types.RowSource
+	osc7Host           atomic.Pointer[string]
 	_blockMeta         *types.BlockMeta
 	_blockMetaId       atomic.Int64
 	_spellingExc       map[string]bool
@@ -446,6 +447,14 @@ func (term *Term) Host(pos *types.XY) string {
 	}
 
 	return "localhost"
+}
+
+// CurrentHost returns the host most recently reported by OSC 7 for this terminal.
+func (term *Term) CurrentHost() string {
+	if host := term.osc7Host.Load(); host != nil {
+		return *host
+	}
+	return ""
 }
 
 func (term *Term) Pwd(pos *types.XY) string {

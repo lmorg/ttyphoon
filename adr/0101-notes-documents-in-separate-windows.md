@@ -20,6 +20,12 @@ window would allow a document to remain visible while the main window switches
 workspaces. Its project and file must continue to refer to the original
 workspace rather than the newly selected one.
 
+The sidebar subtitle displays the active pane's most recent OSC 7 host. A
+detached Notes window captures the source host at opening or move time, just
+as it captures the source workspace; later main-window host changes do not
+retarget it. The subtitle is hidden until a host has been reported, and its
+recent-files menu remains available.
+
 The previous `experiment/notes-new-window` attempt is described in ADR 0100:
 each Wails window had a separate JavaScript realm and a separate `WApp`. This
 avoided frontend singleton state but duplicated backend services, including

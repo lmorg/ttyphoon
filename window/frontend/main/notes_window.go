@@ -21,6 +21,7 @@ type notesWindowBootstrap struct {
 	ID        string            `json:"id"`
 	Path      string            `json:"path"`
 	Context   notes.FileContext `json:"context"`
+	Host      string            `json:"host"`
 	MoveToken string            `json:"moveToken,omitempty"`
 	Project   string            `json:"project,omitempty"`
 	ViewState json.RawMessage   `json:"viewState,omitempty"`
@@ -37,7 +38,7 @@ func (a *WApp) OpenNotesDocumentWindow(path string, roots notes.FileContext) (st
 	if !ok || mainContext != roots {
 		return "", errors.New("Notes context changed before the new window could open")
 	}
-	return a.openNotesDocumentWindow(path, roots)
+	return a.openNotesDocumentWindow(path, roots, a.GetNotesHost())
 }
 
 // OpenNotesDocumentWindowForWindow opens a document using the immutable
@@ -53,10 +54,17 @@ func (a *WApp) OpenNotesDocumentWindowForWindow(path, sourceWindowID string) (st
 	if !ok {
 		return "", errors.New("source Notes window is not registered")
 	}
-	return a.openNotesDocumentWindow(path, roots)
+	return a.openNotesDocumentWindow(path, roots, a.notesWindowHost(notesWindowID(sourceWindowID)))
 }
 
-func (a *WApp) openNotesDocumentWindow(path string, roots notes.FileContext) (string, error) {
+func (a *WApp) notesWindowHost(id notesWindowID) string {
+	if id == "main" {
+		return a.GetNotesHost()
+	}
+	return a.notesWindows.host(id)
+}
+
+func (a *WApp) openNotesDocumentWindow(path string, roots notes.FileContext, host string) (string, error) {
 	resolvedPath := a.filePathForContext(path, roots, "")
 	info, err := os.Stat(resolvedPath)
 	if err != nil {
@@ -84,6 +92,7 @@ func (a *WApp) openNotesDocumentWindow(path string, roots notes.FileContext) (st
 	if err := a.notesWindows.register(id, roots); err != nil {
 		return "", err
 	}
+	a.notesWindows.setHost(id, host)
 	a.refreshNotesFileIndexContexts()
 	if owner, claimed, err := a.notesWindows.claim(id, documentID); err != nil || !claimed {
 		a.notesWindows.releaseWindow(id)
@@ -97,7 +106,7 @@ func (a *WApp) openNotesDocumentWindow(path string, roots notes.FileContext) (st
 		return string(owner), nil
 	}
 
-	bootstrap, err := json.Marshal(notesWindowBootstrap{ID: string(id), Path: path, Context: roots})
+	bootstrap, err := json.Marshal(notesWindowBootstrap{ID: string(id), Path: path, Context: roots, Host: host})
 	if err != nil {
 		a.notesWindows.releaseWindow(id)
 		a.refreshNotesFileIndexContexts()

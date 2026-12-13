@@ -101,6 +101,14 @@ func (a *WApp) GetNotesContext() notes.FileContext {
 	return a.currentNotesContext()
 }
 
+func (a *WApp) GetNotesHost() string {
+	renderer, ok := renderwebkit.CurrentRenderer()
+	if !ok {
+		return ""
+	}
+	return renderer.NotesHost()
+}
+
 func (a *WApp) SyncNotesContext(roots notes.FileContext) {
 	a.notesListMu.Lock()
 	defer a.notesListMu.Unlock()

@@ -114,6 +114,7 @@ func parseOSC7URI(params []string) (host, pwd string, ok bool) {
 }
 
 func _osc7UpdatePath(term *Term, host, pwd string) {
+	term.osc7Host.Store(&host)
 	term.tile.SetPwd(pwd)
 	if reporter, ok := term.tile.(interface{ ReportWorkingDirectory(string) }); ok {
 		reporter.ReportWorkingDirectory(pwd)
