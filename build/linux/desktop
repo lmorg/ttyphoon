@@ -10,4 +10,4 @@ Icon=ttyphoon
 Categories=Utility;
 StartupWMClass=ttyphoon
 
- 
+MimeType=x-scheme-handler/ttyphoon; 

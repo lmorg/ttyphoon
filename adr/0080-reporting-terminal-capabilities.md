@@ -133,6 +133,10 @@ Do not confuse passthrough with these other mechanisms:
 Define the responder for each query before enabling a new capability. Existing
 primary device-attributes code in `virtualterm/ansi_csi.go` suppresses ttyphoon's
 reply when tmux is enabled, illustrating why adding a second responder is unsafe.
+The same applies to cursor-position reports (`CSI 6 n`): tmux responds directly
+to the pane, so ttyphoon must not send a second response as keyboard input.
+OSC 4, 10 and 11 colour queries are likewise left to tmux when enabled; tmux
+may defer palette queries if the colour is not known to its control client.
 
 For new protocols, establish all of the following:
 

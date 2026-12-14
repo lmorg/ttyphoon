@@ -45,6 +45,8 @@ func NewWindow(wailsApp *application.App, wapp *WApp) *application.WebviewWindow
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
 	wapp.uiRuntime = &wailsDesktopRuntime{app: wailsApp, window: window}
+	wapp.wailsApp = wailsApp
+	wapp.mainWindow = window
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		event.Cancel()
 		wapp.setVisible(false)

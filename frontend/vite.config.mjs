@@ -4,6 +4,10 @@ export default defineConfig({
     build: {
         chunkSizeWarningLimit: 2600,
         rollupOptions: {
+            input: {
+                main: 'index.html',
+                notes: 'notes-window.html',
+            },
             output: {
                 manualChunks(id) {
                     if (!id.includes('node_modules')) {

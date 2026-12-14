@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // RequestHover sends textDocument/hover and returns a flattened text payload.
@@ -17,7 +16,7 @@ func RequestHover(ctx context.Context, t *Transport, uri, content string, line, 
 		"position":     map[string]int{"line": line, "character": serverChar},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/hover", params, 1200*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/hover", params)
 	if err != nil {
 		return "", err
 	}

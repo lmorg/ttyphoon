@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
 )
 
@@ -50,6 +51,9 @@ func (term *Term) osc4ColorNumber(params []string, terminator string) {
 
 		// Example output:
 		// ESC ] 4 ; 2 ; rgb:00ff/00ff/00ff BEL
+		if config.Config.Tmux.Enabled {
+			continue
+		}
 		b := fmt.Appendf(_CODE_OSC, "4;%d;rgb:%x/%x/%x%s", key, c.Red, c.Green, c.Blue, terminator)
 		term.Reply(b)
 	}
@@ -79,6 +83,9 @@ func (term *Term) osc1xColorFgBG(key int, params []string, terminator string) {
 
 	// Example output:
 	// ESC ] 11 ; rgb:0000/0000/0000 BEL
+	if config.Config.Tmux.Enabled {
+		return
+	}
 	b := fmt.Appendf(_CODE_OSC, "%d;rgb:%x/%x/%x%s", key, c.Red, c.Green, c.Blue, terminator)
 	term.Reply(b)
 }
@@ -107,7 +114,11 @@ func parseOSC7URI(params []string) (host, pwd string, ok bool) {
 }
 
 func _osc7UpdatePath(term *Term, host, pwd string) {
+	term.osc7Host.Store(&host)
 	term.tile.SetPwd(pwd)
+	if reporter, ok := term.tile.(interface{ ReportWorkingDirectory(string) }); ok {
+		reporter.ReportWorkingDirectory(pwd)
+	}
 
 	rowSrc := types.RowSource{
 		Host: host,
@@ -116,7 +127,9 @@ func _osc7UpdatePath(term *Term, host, pwd string) {
 	term._rowSource = &rowSrc
 	(*term.screen)[term.curPos().Y].Source = term._rowSource
 
-	term.renderer.RefreshNotes()
+	// Notes capture reads the terminal environment, so refresh after the parser
+	// releases the terminal mutex.
+	term.pendingNotesRefresh = true
 }
 
 func (term *Term) osc9PostNotification(params []string) {

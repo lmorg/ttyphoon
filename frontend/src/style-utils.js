@@ -4,6 +4,20 @@
 
 export const DARKEN_BACKGROUND_OVERLAY = 'rgba(0, 0, 0, 0.2)';
 
+export function getPopupMenuThemeStyles({ colors, fontFamily }) {
+    return `
+        :root {
+            --terminal-menu-fg: rgb(${colors.fg.Red}, ${colors.fg.Green}, ${colors.fg.Blue});
+            --terminal-menu-bg: rgb(${colors.bg.Red}, ${colors.bg.Green}, ${colors.bg.Blue});
+            --terminal-menu-border: rgba(${colors.selection.Red}, ${colors.selection.Green}, ${colors.selection.Blue}, 0.3);
+            --terminal-menu-separator: rgba(${colors.fg.Red}, ${colors.fg.Green}, ${colors.fg.Blue}, 0.1);
+            --terminal-menu-hover: rgba(${colors.selection.Red}, ${colors.selection.Green}, ${colors.selection.Blue}, 0.4);
+            --terminal-menu-font: ${fontFamily};
+            --terminal-menu-font-size: 12px;
+        }
+    `;
+}
+
 /**
  * Generate scrollbar styles
  * @param {Object} colors - Color palette from GetWindowStyle
@@ -644,15 +658,20 @@ export function getSwaggerUIStyles(colors, fontSize) {
             font-size: 1em;
         }
 
-        .swagger-request-tab:hover,
-        .swagger-response-tab:hover {
-            color: var(--fg);
-        }
-
         .swagger-request-tab[aria-selected="true"],
         .swagger-response-tab[aria-selected="true"] {
             color: var(--fg);
             border-bottom-color: var(--accent);
+        }
+
+        .swagger-request-tab:hover,
+        .swagger-response-tab:hover {
+            color: var(--accent);
+        }
+
+        .swagger-request-tab:not([aria-selected="true"]):hover,
+        .swagger-response-tab:not([aria-selected="true"]):hover {
+            border-bottom-color: currentColor;
         }
 
         /* Tab Panels */

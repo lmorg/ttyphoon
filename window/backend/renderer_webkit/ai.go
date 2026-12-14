@@ -9,11 +9,17 @@ import (
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
 	"github.com/lmorg/ttyphoon/ai/skills"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
 func (wr *webkitRender) AskAi() {
 	//log.Println("[trace] *webkitRender.AskAi()")
 	agt := agent.Get(wr.termWin.Active.Id())
+	sessionVariable, err := ai.SessionInputVariable(agt)
+	if err != nil {
+		wr.DisplayNotification(types.NOTIFY_ERROR, err.Error())
+		return
+	}
 	agt.Meta = &aitypes.Meta{}
 
 	wr.DisplayInputBoxW(&types.InputBoxWT{
@@ -25,12 +31,17 @@ func (wr *webkitRender) AskAi() {
 			Variables: []types.InputBoxWTVariables{
 				agt.ListModelsInputVariable(),
 				ai.EffortInputVariable(),
+				sessionVariable,
 				ai.SaveMarkdownToggle(false),
 			},
 		},
 		OkFunc: func(v *types.InputBoxCallbackResultT) {
 			agt.Meta.Variables = v.Variables
 			agt.SetModelFromInputVariable(v.Variables)
+			if err := ai.ApplySessionInputVariable(agt, sessionVariable, v.Variables); err != nil {
+				wr.DisplayNotification(types.NOTIFY_ERROR, err.Error())
+				return
+			}
 			ai.AskAIWithImages(agt, v.String(), v.Images)
 		},
 	})
@@ -41,7 +52,11 @@ func askAiSkills(wr *webkitRender) {
 }
 
 func askAiSkillsAt(wr *webkitRender, x, y int, anchored bool) {
-	skills := skills.ReadSkills().UserInvocable()
+	projectRoot := ""
+	if tile := wr.ActiveTile(); tile != nil {
+		projectRoot = notes.DirProjectRoot(tile.Pwd())
+	}
+	skills := skills.ReadSkills(projectRoot).UserInvocable()
 
 	if len(skills) == 0 {
 		wr.DisplayNotification(types.NOTIFY_WARN, "You don't have any Agent Skills available to use")
@@ -79,6 +94,11 @@ func AskAiSkillsAt(x, y int) {
 
 func askAiSkill(wr *webkitRender, skill *skills.SkillT) {
 	agt := agent.Get(wr.termWin.Active.Id())
+	sessionVariable, err := ai.SessionInputVariable(agt)
+	if err != nil {
+		wr.DisplayNotification(types.NOTIFY_ERROR, err.Error())
+		return
+	}
 	agt.Meta = &aitypes.Meta{}
 
 	parameters := &types.InputBoxWT{
@@ -90,12 +110,17 @@ func askAiSkill(wr *webkitRender, skill *skills.SkillT) {
 			Variables: append(append([]types.InputBoxWTVariables(nil), skill.Variables...),
 				ai.EffortInputVariable(),
 				agt.ListModelsInputVariable(),
+				sessionVariable,
 				ai.SaveMarkdownToggle(false),
 			),
 		},
 		OkFunc: func(v *types.InputBoxCallbackResultT) {
 			agt.Meta.Variables = v.Variables
 			agt.SetModelFromInputVariable(v.Variables)
+			if err := ai.ApplySessionInputVariable(agt, sessionVariable, v.Variables); err != nil {
+				wr.DisplayNotification(types.NOTIFY_ERROR, err.Error())
+				return
+			}
 			ai.AskAIWithImages(agt, fmt.Sprintf("/%s %s", skill.Name, v.String()), v.Images)
 		},
 	}

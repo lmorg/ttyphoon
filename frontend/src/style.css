@@ -172,6 +172,10 @@ body {
     display: none;
 }
 
+body:has(> #fullscreen-image-overlay) .tty-menu {
+    z-index: 1000000;
+}
+
 .tty-menu.show {
     display: block;
     animation: tty-menu-appear 0.15s ease-out forwards;

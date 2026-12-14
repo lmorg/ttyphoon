@@ -5,17 +5,18 @@ package printing
 /*
 #cgo CFLAGS: -fblocks
 #cgo LDFLAGS: -framework Cocoa -framework WebKit
-int ttyphoon_print_window(void);
+int ttyphoon_print_window(void *nativeWindow);
 */
 import "C"
 
 import (
 	"context"
 	"fmt"
+	"unsafe"
 )
 
-func printWindow(_ context.Context) error {
-	switch result := int(C.ttyphoon_print_window()); result {
+func printWindow(_ context.Context, nativeWindow unsafe.Pointer) error {
+	switch result := int(C.ttyphoon_print_window(nativeWindow)); result {
 	case 0:
 		return nil
 	case 1:

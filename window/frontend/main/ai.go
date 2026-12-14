@@ -491,7 +491,13 @@ func (a *WApp) AskAI(callerType, filename, contents string) {
 		if agt == nil {
 			return
 		}
-		ai.ExplainDoc(agt, filename, contents, a.collectAIImageAttachments(contents))
+		images, err := a.collectAIImageAttachments(contents, agt)
+		if err != nil {
+			log.Printf("[error] AI images: %v", err)
+			renderer.DisplayNotification(types.NOTIFY_ERROR, err.Error())
+			return
+		}
+		ai.ExplainDoc(agt, filename, contents, images)
 	case "notesPromptToolbar":
 		renderer.AskAi()
 	case "notesPromptUri":

@@ -318,7 +318,9 @@ func WriteToSessionLog(ctx SessionLogContext, state int, payload string) {
 		}
 		aiSessionLogStore.Unlock()
 		if runID > 0 && sessionID > 0 {
-			_ = CreateStreamPrompt(workspace, sessionID, 0, runID, summarizeRequestHeading(ctx.Query), formatSessionLogTimestamp(now))
+			if err := CreateStreamPrompt(workspace, sessionID, 0, runID, summarizeRequestHeading(ctx.Query), formatSessionLogTimestamp(now)); err != nil {
+				log.Printf("[error] ai: cannot create stream prompt for workspace %q run %d: %v", workspace, runID, err)
+			}
 		}
 
 		if ctx.emitLifecycle() {
@@ -343,7 +345,7 @@ func WriteToSessionLog(ctx SessionLogContext, state int, payload string) {
 		aiSessionLogStore.Unlock()
 		if sessionID > 0 && runID > 0 && ctx.PromptID > 0 {
 			if err := FinalizeStreamPrompt(workspace, sessionID, runID, ctx.PromptID, formatSessionLogTimestamp(now), status); err != nil {
-				log.Printf("cannot finalize AI stream prompt %d for workspace %q: %v", ctx.PromptID, workspace, err)
+				log.Printf("[error] ai: cannot finalize stream prompt %d for workspace %q: %v", ctx.PromptID, workspace, err)
 			}
 		}
 

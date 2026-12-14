@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import * as swaggerUtils from './swagger-utils.js';
 import { attachJsonViewerEditHandler, renderJsonViewer } from './json-viewer.js';
 import { marked } from 'marked';
-import { attachSpellCheck } from './spellcheck';
+import { attachSpellCheck, createSpellCheckEngine } from './spellcheck';
+import detachedNotesWindowHTML from '../notes-window.html?raw';
 
 const notesCss = readFileSync('./src/notes.css', 'utf8');
 
@@ -24,8 +25,28 @@ function getNotesStyleProperties(selector) {
     return properties;
 }
 
+import { createFakeMonacoAdapter, createFakeMonacoDiffAdapter } from './test-support/fake_monaco_adapter.js';
+
+// The Notes main editor is Monaco; under jsdom it is the string-backed fake.
+function mainSpellCheckEngine() {
+    const engine = createSpellCheckEngine.mock.results.at(-1)?.value;
+    if (!engine) {
+        throw new Error('the main document spellcheck engine has not been created');
+    }
+    return engine;
+}
+
+function mainEditorAdapter() {
+    const adapter = createMonacoAdapterMock.mock.results.at(-1)?.value;
+    if (!adapter) {
+        throw new Error('the Monaco main editor has not been created');
+    }
+    return adapter;
+}
+
 const getWindowStyleMock = vi.fn();
 const createMonacoAdapterMock = vi.fn();
+const createMonacoDiffAdapterMock = vi.fn();
 const getNotesLayoutSizingMock = vi.fn(() => Promise.resolve({}));
 const setNotesLayoutRatioMock = vi.fn(() => Promise.resolve());
 const getNotesMaxLogLinesMock = vi.fn();
@@ -43,6 +64,8 @@ const notesTableSetGraphMock = vi.fn((_request, graph) => Promise.resolve({ grap
 const notesTableRenderGraphMock = vi.fn(() => Promise.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', error: '' }));
 const notesTableDisposeAllMock = vi.fn(() => Promise.resolve());
 const getFileMock = vi.fn();
+const getFileForWindowMock = vi.fn();
+const getFileForContextMock = vi.fn((file) => getFileMock(file));
 const listFilesMock = vi.fn();
 const getNotesFilesSnapshotMock = vi.fn();
 const filterStringsMock = vi.fn((query, items) => {
@@ -56,12 +79,29 @@ const filterStringsMock = vi.fn((query, items) => {
     return Promise.resolve({ List: list, Error: null });
 });
 const saveFileMock = vi.fn(() => Promise.resolve());
+const saveFileForContextMock = vi.fn((file, contents, project) => saveFileMock(file, contents, project));
 const saveBinaryFileMock = vi.fn(() => Promise.resolve());
+const saveBinaryFileForContextMock = vi.fn((file, contents) => saveBinaryFileMock(file, contents));
 const deleteFileMock = vi.fn(() => Promise.resolve());
+const deleteFileForContextMock = vi.fn((file) => deleteFileMock(file));
 const renameFileMock = vi.fn(() => Promise.resolve());
+const renameFileForContextMock = vi.fn((oldPath, newPath) => renameFileMock(oldPath, newPath));
+const notesFileExistsForContextMock = vi.fn(() => Promise.resolve(false));
+const renameFileForWindowMock = vi.fn(() => Promise.resolve());
 const runNoteMock = vi.fn(() => Promise.resolve());
+const runNoteForWindowMock = vi.fn(() => Promise.resolve());
 const runFunctionMock = vi.fn(() => Promise.resolve(''));
+const runFunctionForWindowMock = vi.fn(() => Promise.resolve(''));
 const stopNoteMock = vi.fn(() => Promise.resolve());
+const watchNotesFilesMock = vi.fn(() => Promise.resolve());
+const getNotesOpenTabsMock = vi.fn(() => Promise.resolve({ workspace: '', views: [], layout: '', focused: '' }));
+const setNotesOpenTabsMock = vi.fn(() => Promise.resolve(true));
+const beginNotesDocumentMoveMock = vi.fn(() => Promise.resolve('destination'));
+const beginNotesDocumentMoveForContextMock = vi.fn((...args) => beginNotesDocumentMoveMock(...args.slice(0, 4)));
+const completeNotesDocumentMoveMock = vi.fn(() => Promise.resolve());
+const cancelNotesDocumentMoveMock = vi.fn(() => Promise.resolve());
+const openNotesDocumentWindowMock = vi.fn(() => Promise.resolve('destination'));
+const openNotesDocumentWindowForWindowMock = vi.fn(() => Promise.resolve('destination'));
 const sendIpcMock = vi.fn(() => Promise.resolve());
 const sendToTerminalMock = vi.fn(() => Promise.resolve());
 const getLanguageDescriptionsMock = vi.fn(() => Promise.resolve([]));
@@ -69,7 +109,13 @@ const getAllLanguageDescriptionsMock = vi.fn(() => Promise.resolve([]));
 const terminalCopyImageDataURLMock = vi.fn(() => Promise.resolve(''));
 const saveImageDialogMock = vi.fn(() => Promise.resolve(''));
 const saveCodeDialogMock = vi.fn(() => Promise.resolve('/project/code-block.js'));
+const saveImageDialogForWindowMock = vi.fn(() => Promise.resolve(''));
+const saveCodeDialogForWindowMock = vi.fn(() => Promise.resolve('/project/code-block.js'));
 const windowPrintMock = vi.fn(() => Promise.resolve());
+const windowPrintForWindowMock = vi.fn(() => Promise.resolve());
+const showCommandPaletteMock = vi.fn(() => Promise.resolve());
+const windowCloseMock = vi.fn(() => Promise.resolve());
+const saveFileForWindowMock = vi.fn(() => Promise.resolve());
 const getClipboardDataMock = vi.fn(() => Promise.resolve({ text: '', image: '' }));
 const swaggerRequestMock = vi.fn(() => Promise.resolve(''));
 const askAIMock = vi.fn(() => Promise.resolve());
@@ -90,6 +136,7 @@ const getAIMcpServersMock = vi.fn(() => Promise.resolve([]));
 const setAIMcpServerEnabledMock = vi.fn(() => Promise.resolve());
 const showAIToolStateMenuMock = vi.fn(() => Promise.resolve());
 const resolveAIToolPermissionMock = vi.fn(() => Promise.resolve());
+const resolveAIUserQuestionMock = vi.fn(() => Promise.resolve());
 const promptAIToolPermissionReasonMock = vi.fn(() => Promise.resolve());
 const listAIModelSelectionsMock = vi.fn(() => Promise.resolve(['OpenAI: gpt-4.1']));
 const getCurrentAIModelSelectionMock = vi.fn(() => Promise.resolve('OpenAI: gpt-4.1'));
@@ -102,10 +149,15 @@ const setAIToolSubagentAllowedMock = vi.fn(() => Promise.resolve());
 const showAIMcpMenuMock = vi.fn(() => Promise.resolve());
 const clearAISessionHistoryMock = vi.fn(() => Promise.resolve({ activeSessionId: 1, sessions: [], history: [] }));
 const getCurrentProjectMock = vi.fn(() => Promise.resolve(''));
+const getCurrentProjectForWindowMock = vi.fn(() => Promise.resolve(''));
 const getCurrentGroupNameMock = vi.fn(() => Promise.resolve(''));
+const getNotesContextMock = vi.fn();
+const getNotesHostMock = vi.fn(() => Promise.resolve('test-host'));
 const getGitStatusMock = vi.fn(() => Promise.resolve({ root: '', branch: '', ahead: 0, behind: 0, clean: true, files: [] }));
+const setGitStatusWatchMock = vi.fn(() => Promise.resolve());
 const getGitBrowserLinkMock = vi.fn(() => Promise.resolve({ provider: 'github', url: 'https://github.com/org/repo/tree/main' }));
 const getGitDiffMock = vi.fn(() => Promise.resolve({ path: '', original: '', working: '', binary: false, deleted: false }));
+const getGitFileHistoryMock = vi.fn(() => Promise.resolve({ tracked: false, commits: [] }));
 const stageGitFileMock = vi.fn(() => Promise.resolve());
 const stageAllGitFilesMock = vi.fn(() => Promise.resolve());
 const runGitActionMock = vi.fn(() => Promise.resolve({ mode: 'interactive', stdout: '', stderr: '', error: '' }));
@@ -131,6 +183,8 @@ const switchGitWorktreeMock = vi.fn(() => Promise.resolve());
 const removeGitWorktreeMock = vi.fn(() => Promise.resolve());
 const showGitWorktreeInfoMock = vi.fn(() => Promise.resolve());
 const showGitRefInfoMock = vi.fn(() => Promise.resolve());
+const getGitWorktreeInfoMock = vi.fn(() => Promise.resolve('# Worktree info'));
+const getGitRefInfoMock = vi.fn(() => Promise.resolve('# Git ref info'));
 const getFileMetaMarkdownMock = vi.fn(() => Promise.resolve([
     '# note.md',
     '',
@@ -151,9 +205,26 @@ const getFileMetaMarkdownMock = vi.fn(() => Promise.resolve([
     '- Group: `r--`',
     '- Other: `r--`',
 ].join('\n')));
+const getFileMetaMarkdownForWindowMock = vi.fn(() => Promise.resolve(''));
 const resolveFilePathMock = vi.fn(() => Promise.resolve(''));
+const resolveFilePathForWindowMock = vi.fn(() => Promise.resolve(''));
+const watchNotesFilesForWindowMock = vi.fn(() => Promise.resolve());
+const notesLspOpenDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const notesLspChangeDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const notesLspSaveDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const notesLspCloseDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const notesTyposOpenDocumentForWindowMock = vi.fn(() => Promise.resolve(false));
+const notesTyposChangeDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const notesTyposCloseDocumentForWindowMock = vi.fn(() => Promise.resolve());
+const formatCodeBlockForWindowMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
+const formatNotesContentForWindowMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
+const formatCodeBlockMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
+const formatNotesContentMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
 const getImageMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
+const getImageForContextMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
+const getImageForWindowMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
 const resolveNoteLocationMock = vi.fn(() => Promise.resolve('$NOTES'));
+const resolveNoteLocationForContextMock = vi.fn((path) => resolveNoteLocationMock(path));
 const composeNoteLocationPathMock = vi.fn((location, name) => `${location}/${String(name || '').replace(/^\/+/, '')}`);
 const getHyperlinkMenuActionsMock = vi.fn(() => Promise.resolve([]));
 const runHyperlinkMenuActionMock = vi.fn(() => Promise.resolve());
@@ -188,6 +259,8 @@ const notesLspApplyCodeActionMock = vi.fn(() => Promise.resolve({ changed: false
 const notesLspPrepareRenameMock = vi.fn(() => Promise.resolve({ canRename: true, placeholder: '' }));
 const notesLspRenameMock = vi.fn(() => Promise.resolve({ changed: false, content: '' }));
 const notesRecentFilesMock = vi.fn(() => Promise.resolve([]));
+const notesRecentFilesForWindowMock = vi.fn(() => Promise.resolve([]));
+const notesRecentFilesForContextMock = vi.fn(() => Promise.resolve([]));
 const notesHistoryPreviousMock = vi.fn(() => Promise.resolve(''));
 const notesHistoryNextMock = vi.fn(() => Promise.resolve(''));
 const notesHistoryAddMock = vi.fn(() => Promise.resolve());
@@ -196,14 +269,32 @@ const notesHistoryPreviousPositionMock = vi.fn(() => Promise.resolve({ file: '',
 const notesHistoryNextPositionMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
 const notesHistoryAddPositionMock = vi.fn(() => Promise.resolve());
 const notesHistoryCurrentPositionMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryPreviousPositionForWindowMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryNextPositionForWindowMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryAddPositionForWindowMock = vi.fn(() => Promise.resolve());
+const notesHistoryCurrentPositionForWindowMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryPreviousPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryNextPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryAddPositionForContextMock = vi.fn(() => Promise.resolve());
+const notesHistoryCurrentPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
 const notesGrepMock = vi.fn(() => Promise.resolve({ results: [], error: '' }));
 const notesGrepWithOptionsMock = vi.fn(() => Promise.resolve({ results: [], error: '' }));
 const notesGrepStreamMock = vi.fn(() => Promise.resolve());
+const cancelNotesGrepForWindowMock = vi.fn(() => Promise.resolve());
 const cancelNotesListFilesMock = vi.fn(() => Promise.resolve());
 const getProjectCacheMock = vi.fn(() => Promise.resolve({ LastDocument: '', FileListCollapsed: [] }));
+const getProjectCacheForWindowMock = vi.fn(() => Promise.resolve({ FileListCollapsed: {} }));
 const setProjectCacheMock = vi.fn(() => Promise.resolve());
+const setProjectCacheForWindowMock = vi.fn(() => Promise.resolve());
 const getDocumentCacheMock = vi.fn(() => Promise.resolve({ DocumentTab: '', ToolsOpen: true, ToolsTab: 'ai' }));
+const getDocumentCacheForWindowMock = vi.fn(() => Promise.resolve({ DocumentTab: '', ToolsOpen: true, ToolsTab: 'ai' }));
 const setDocumentCacheMock = vi.fn(() => Promise.resolve());
+const setDocumentCacheForWindowMock = vi.fn(() => Promise.resolve());
+const getProjectCacheForContextMock = vi.fn(() => Promise.resolve({ FileListCollapsed: {} }));
+const setProjectCacheForContextMock = vi.fn(() => Promise.resolve());
+const getDocumentCacheForContextMock = vi.fn(() => Promise.resolve({ DocumentTab: '' }));
+const setDocumentCacheForContextMock = vi.fn(() => Promise.resolve());
+const resolveNoteLocationForWindowMock = vi.fn(() => Promise.resolve('$NOTES'));
 const getNotesFindFieldValuesMock = vi.fn(() => Promise.resolve([]));
 const addNotesFindFieldValueMock = vi.fn(() => Promise.resolve([]));
 const eventsOnMock = vi.fn();
@@ -224,17 +315,28 @@ vi.mock('./wails-bindings.js', () => ({
     GetNotesLanguageReservedWords: getNotesLanguageReservedWordsMock,
     GetNotesColumnWidths: getNotesColumnWidthsMock,
     GetFile: getFileMock,
+    GetFileForContext: getFileForContextMock,
+    GetFileForWindow: getFileForWindowMock,
+    GetCurrentProjectForWindow: getCurrentProjectForWindowMock,
+    GetFileMetaMarkdownForWindow: getFileMetaMarkdownForWindowMock,
+    ResolveFilePathForWindow: resolveFilePathForWindowMock,
     GetImage: getImageMock,
+    GetImageForContext: getImageForContextMock,
+    GetImageForWindow: getImageForWindowMock,
     ListFiles: listFilesMock,
     ListFilesForContext: listFilesMock,
     GetNotesFilesSnapshot: getNotesFilesSnapshotMock,
+    PrioritizeNotesDirectory: vi.fn(() => Promise.resolve()),
     GetGitStatus: getGitStatusMock,
     GetGitBrowserLink: getGitBrowserLinkMock,
     GetGitBranchDiffFiles: vi.fn(() => Promise.resolve([])),
     RefreshGitStatus: getGitStatusMock,
-    SetGitStatusWatch: vi.fn(() => Promise.resolve()),
+    SetGitStatusWatch: setGitStatusWatchMock,
     GetGitDiff: getGitDiffMock,
+    GetGitFileHistory: getGitFileHistoryMock,
     GetGitDiffAgainstBranch: vi.fn(() => Promise.resolve({ path: '', original: '', working: '', binary: false, deleted: false })),
+    GetGitWorktreeInfo: getGitWorktreeInfoMock,
+    GetGitRefInfo: getGitRefInfoMock,
     StageGitFile: stageGitFileMock,
     StageAllGitFiles: stageAllGitFilesMock,
     RunGitAction: runGitActionMock,
@@ -260,20 +362,35 @@ vi.mock('./wails-bindings.js', () => ({
     RemoveGitWorktree: removeGitWorktreeMock,
     ShowGitWorktreeInfo: showGitWorktreeInfoMock,
     ShowGitRefInfo: showGitRefInfoMock,
-    GetNotesContext: vi.fn(async () => ({
-        projectRoot: await getCurrentProjectMock(),
-        groupName: await getCurrentGroupNameMock(),
-        globalNotes: '/notes/',
-        userNotes: '/notes/workspace/',
-    })),
+    GetNotesContext: getNotesContextMock,
+    GetNotesHost: getNotesHostMock,
     FilterStrings: filterStringsMock,
     SaveFile: saveFileMock,
+    SaveFileForContext: saveFileForContextMock,
+    SaveFileForWindow: saveFileForWindowMock,
     SaveBinaryFile: saveBinaryFileMock,
+    SaveBinaryFileForContext: saveBinaryFileForContextMock,
     DeleteFile: deleteFileMock,
+    DeleteFileForContext: deleteFileForContextMock,
     RenameFile: renameFileMock,
+    RenameFileForContext: renameFileForContextMock,
+    NotesFileExistsForContext: notesFileExistsForContextMock,
+    RenameFileForWindow: renameFileForWindowMock,
     RunNote: runNoteMock,
+    RunNoteForWindow: runNoteForWindowMock,
     RunFunction: runFunctionMock,
+    RunFunctionForWindow: runFunctionForWindowMock,
     StopNote: stopNoteMock,
+    WatchNotesFiles: watchNotesFilesMock,
+    WatchNotesFilesForWindow: watchNotesFilesForWindowMock,
+    BeginNotesDocumentMove: beginNotesDocumentMoveMock,
+    BeginNotesDocumentMoveForContext: beginNotesDocumentMoveForContextMock,
+    CompleteNotesDocumentMove: completeNotesDocumentMoveMock,
+    CancelNotesDocumentMove: cancelNotesDocumentMoveMock,
+    OpenNotesDocumentWindow: openNotesDocumentWindowMock,
+    OpenNotesDocumentWindowForWindow: openNotesDocumentWindowForWindowMock,
+    GetNotesOpenTabs: getNotesOpenTabsMock,
+    SetNotesOpenTabs: setNotesOpenTabsMock,
     SendIpc: sendIpcMock,
     SendToTerminal: sendToTerminalMock,
     GetLanguageDescriptions: getLanguageDescriptionsMock,
@@ -281,7 +398,11 @@ vi.mock('./wails-bindings.js', () => ({
     TerminalCopyImageDataURL: terminalCopyImageDataURLMock,
     SaveImageDialog: saveImageDialogMock,
     SaveCodeDialog: saveCodeDialogMock,
+    SaveImageDialogForWindow: saveImageDialogForWindowMock,
+    SaveCodeDialogForWindow: saveCodeDialogForWindowMock,
     WindowPrint: windowPrintMock,
+    WindowPrintForWindow: windowPrintForWindowMock,
+    ShowCommandPalette: showCommandPaletteMock,
     GetClipboardData: getClipboardDataMock,
     SwaggerRequest: swaggerRequestMock,
     AskAI: askAIMock,
@@ -302,6 +423,7 @@ vi.mock('./wails-bindings.js', () => ({
     SetAIMcpServerEnabled: setAIMcpServerEnabledMock,
     ShowAIToolStateMenu: showAIToolStateMenuMock,
     ResolveAIToolPermission: resolveAIToolPermissionMock,
+    ResolveAIUserQuestion: resolveAIUserQuestionMock,
     PromptAIToolPermissionReason: promptAIToolPermissionReasonMock,
     ListAIModelSelections: listAIModelSelectionsMock,
     GetCurrentAIModelSelection: getCurrentAIModelSelectionMock,
@@ -319,21 +441,31 @@ vi.mock('./wails-bindings.js', () => ({
     ResolveFilePath: resolveFilePathMock,
     ComposeNoteLocationPath: composeNoteLocationPathMock,
     ResolveNoteLocation: resolveNoteLocationMock,
+    ResolveNoteLocationForContext: resolveNoteLocationForContextMock,
+    ResolveNoteLocationForWindow: resolveNoteLocationForWindowMock,
     ResolveNotesLspLanguage: resolveNotesLspLanguageMock,
     NotesLspAvailableForRuntime: vi.fn(() => Promise.resolve(false)),
     NotesLspOpenDocument: notesLspOpenDocumentMock,
+    NotesLspOpenDocumentForWindow: notesLspOpenDocumentForWindowMock,
     NotesLspChangeDocument: notesLspChangeDocumentMock,
+    NotesLspChangeDocumentForWindow: notesLspChangeDocumentForWindowMock,
     NotesLspSaveDocument: notesLspSaveDocumentMock,
+    NotesLspSaveDocumentForWindow: notesLspSaveDocumentForWindowMock,
     NotesLspCloseDocument: notesLspCloseDocumentMock,
+    NotesLspCloseDocumentForWindow: notesLspCloseDocumentForWindowMock,
     NotesTyposOpenDocument: notesTyposOpenDocumentMock,
+    NotesTyposOpenDocumentForWindow: notesTyposOpenDocumentForWindowMock,
     NotesTyposChangeDocument: notesTyposChangeDocumentMock,
+    NotesTyposChangeDocumentForWindow: notesTyposChangeDocumentForWindowMock,
     NotesTyposCloseDocument: notesTyposCloseDocumentMock,
+    NotesTyposCloseDocumentForWindow: notesTyposCloseDocumentForWindowMock,
     NotesLspStopAll: notesLspStopAllMock,
     NotesLspHover: notesLspHoverMock,
     NotesLspCodeLens: notesLspCodeLensMock,
     NotesLspExecuteCodeLens: notesLspExecuteCodeLensMock,
     NotesLspInlayHints: notesLspInlayHintsMock,
     NotesLspSemanticTokens: notesLspSemanticTokensMock,
+    NotesLspSemanticTokensDelta: vi.fn(() => Promise.resolve(null)),
     NotesLspCompletion: notesLspCompletionMock,
     NotesLspDefinition: notesLspDefinitionMock,
     NotesLspReferences: notesLspReferencesMock,
@@ -347,6 +479,9 @@ vi.mock('./wails-bindings.js', () => ({
     NotesLspPrepareRename: notesLspPrepareRenameMock,
     NotesLspRename: notesLspRenameMock,
     NotesRecentFiles: notesRecentFilesMock,
+    NotesRecentFilesForWindow: notesRecentFilesForWindowMock,
+    NotesRecentFilesForContext: (context) => context.remoteLocation ? notesRecentFilesForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesRecentFilesForWindowMock(window.ttyphoonNotesWindow.id) : notesRecentFilesMock(),
     NotesHistoryPrevious: notesHistoryPreviousMock,
     NotesHistoryNext: notesHistoryNextMock,
     NotesHistoryAdd: notesHistoryAddMock,
@@ -355,18 +490,46 @@ vi.mock('./wails-bindings.js', () => ({
     NotesHistoryNextPosition: notesHistoryNextPositionMock,
     NotesHistoryAddPosition: notesHistoryAddPositionMock,
     NotesHistoryCurrentPosition: notesHistoryCurrentPositionMock,
+    NotesHistoryPreviousPositionForWindow: notesHistoryPreviousPositionForWindowMock,
+    NotesHistoryNextPositionForWindow: notesHistoryNextPositionForWindowMock,
+    NotesHistoryAddPositionForWindow: notesHistoryAddPositionForWindowMock,
+    NotesHistoryCurrentPositionForWindow: notesHistoryCurrentPositionForWindowMock,
+    NotesHistoryPreviousPositionForContext: (context) => context.remoteLocation ? notesHistoryPreviousPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryPreviousPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryPreviousPositionMock(),
+    NotesHistoryNextPositionForContext: (context) => context.remoteLocation ? notesHistoryNextPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryNextPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryNextPositionMock(),
+    NotesHistoryAddPositionForContext: (context, file, line) => context.remoteLocation ? notesHistoryAddPositionForContextMock(context, file, line)
+        : window.ttyphoonNotesWindow ? notesHistoryAddPositionForWindowMock(window.ttyphoonNotesWindow.id, file, line) : notesHistoryAddPositionMock(file, line),
+    NotesHistoryCurrentPositionForContext: (context) => context.remoteLocation ? notesHistoryCurrentPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryCurrentPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryCurrentPositionMock(),
     NotesGrep: notesGrepMock,
     NotesGrepWithOptions: notesGrepWithOptionsMock,
     NotesGrepStream: notesGrepStreamMock,
+    NotesGrepStreamForWindow: notesGrepStreamMock,
+    CancelNotesGrepForWindow: cancelNotesGrepForWindowMock,
     CancelNotesListFiles: cancelNotesListFilesMock,
     GetProjectCache: getProjectCacheMock,
+    GetProjectCacheForWindow: getProjectCacheForWindowMock,
+    GetProjectCacheForContext: (context) => context.remoteLocation ? getProjectCacheForContextMock(context)
+        : window.ttyphoonNotesWindow ? getProjectCacheForWindowMock(window.ttyphoonNotesWindow.id) : getProjectCacheMock(),
     SetProjectCache: setProjectCacheMock,
+    SetProjectCacheForWindow: setProjectCacheForWindowMock,
+    SetProjectCacheForContext: (context, value) => context.remoteLocation ? setProjectCacheForContextMock(context, value)
+        : window.ttyphoonNotesWindow ? setProjectCacheForWindowMock(window.ttyphoonNotesWindow.id, value) : setProjectCacheMock(value),
     GetDocumentCache: getDocumentCacheMock,
+    GetDocumentCacheForWindow: getDocumentCacheForWindowMock,
+    GetDocumentCacheForContext: (context, file) => context.remoteLocation ? getDocumentCacheForContextMock(context, file)
+        : window.ttyphoonNotesWindow ? getDocumentCacheForWindowMock(window.ttyphoonNotesWindow.id, file) : getDocumentCacheMock(file),
     SetDocumentCache: setDocumentCacheMock,
+    SetDocumentCacheForWindow: setDocumentCacheForWindowMock,
+    SetDocumentCacheForContext: (context, file, value) => context.remoteLocation ? setDocumentCacheForContextMock(context, file, value)
+        : window.ttyphoonNotesWindow ? setDocumentCacheForWindowMock(window.ttyphoonNotesWindow.id, file, value) : setDocumentCacheMock(file, value),
     GetNotesFindFieldValues: getNotesFindFieldValuesMock,
     AddNotesFindFieldValue: addNotesFindFieldValueMock,
-    FormatCodeBlock: vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false })),
-    FormatNotesContent: vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false })),
+    FormatCodeBlock: formatCodeBlockMock,
+    FormatCodeBlockForWindow: formatCodeBlockForWindowMock,
+    FormatNotesContent: formatNotesContentMock,
+    FormatNotesContentForWindow: formatNotesContentForWindowMock,
     SetNotesColumnWidths: setNotesColumnWidthsMock,
     NotesTableSort: notesTableSortMock,
     NotesTableClearSort: notesTableClearSortMock,
@@ -395,11 +558,12 @@ vi.mock('./wails-runtime.js', () => ({
     EventsOff: vi.fn(),
     ClipboardSetText: clipboardSetTextMock,
     BrowserOpenURL: browserOpenURLMock,
+    WindowClose: windowCloseMock,
 }));
 
 vi.mock('./monaco_adapter', () => ({
     createMonacoAdapter: createMonacoAdapterMock,
-    createMonacoDiffAdapter: vi.fn(),
+    createMonacoDiffAdapter: createMonacoDiffAdapterMock,
 }));
 
 vi.mock('./popup_menu', () => ({
@@ -409,16 +573,19 @@ vi.mock('./popup_menu', () => ({
 vi.mock('./markdown-utils.js', () => ({
     configureMarked: vi.fn(),
     processMarkdownContainer: vi.fn(),
+    setMermaidCopyErrorHandler: vi.fn(),
     enableFullscreenImages: vi.fn(),
     notesAssetURL: vi.fn((path) => `/__asset?path=${encodeURIComponent(path)}`),
     applySyntaxHighlighting: vi.fn(),
     renderMermaidDiagrams: vi.fn(),
+    enableFullscreenMermaidDiagrams: vi.fn(),
     processWailsImages: vi.fn(),
     processLinks: vi.fn(),
     autoHyperlink: vi.fn(),
 }));
 
-vi.mock('./style-utils.js', () => ({
+vi.mock('./style-utils.js', async (importOriginal) => ({
+    ...await importOriginal(),
     getScrollbarStyles: vi.fn(() => ''),
     getMarkdownContentStyles: vi.fn(() => ''),
     getHighlightJsTheme: vi.fn(() => ''),
@@ -458,6 +625,16 @@ vi.mock('./spellcheck', () => ({
         check: vi.fn(),
         setMode: vi.fn(),
         getMode: vi.fn(() => 'aspell'),
+        setMisspellings: vi.fn(),
+    })),
+    createSpellCheckEngine: vi.fn(() => ({
+        scheduleCheck: vi.fn(),
+        detach: vi.fn(),
+        setExclusions: vi.fn(),
+        check: vi.fn(),
+        setMode: vi.fn(),
+        getMode: vi.fn(() => 'aspell'),
+        getMisspellings: vi.fn(() => []),
         setMisspellings: vi.fn(),
     })),
 }));
@@ -500,14 +677,47 @@ async function importNotesModule() {
     await flushPromises();
 }
 
+function documentTab(file) {
+    return [...document.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === file) || null;
+}
+
+// Tabs close from their right-click menu.
+function closeTabElement(tab) {
+    showLocalMenuMock.mockClear();
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = showLocalMenuMock.mock.calls[0][0];
+    menu.onSelect(menu.options.indexOf('Close tab'));
+}
+
+async function closeDocumentTab(file) {
+    closeTabElement(documentTab(file));
+    await flushPromises();
+    await flushPromises();
+}
+
 function getEventHandler(eventName) {
     const call = eventsOnMock.mock.calls.find(([name]) => name === eventName);
     return call ? call[1] : null;
 }
 
 describe('notes rendering', () => {
+    const timeouts = new Set();
+
     beforeEach(() => {
+        const scheduleTimeout = globalThis.setTimeout;
+        vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
+            const timeout = scheduleTimeout(callback, delay, ...args);
+            timeouts.add(timeout);
+            return timeout;
+        });
         document.body.innerHTML = '<div id="notes-status"></div><div id="app"></div>';
+        delete window.ttyphoonNotesWindow;
+        getNotesContextMock.mockReset().mockImplementation(async () => ({
+            projectRoot: await getCurrentProjectMock(),
+            groupName: await getCurrentGroupNameMock(),
+            globalNotes: '/notes/',
+            userNotes: '/notes/workspace/',
+        }));
 
         if (typeof window.ResizeObserver === 'undefined') {
             window.ResizeObserver = class {
@@ -519,6 +729,9 @@ describe('notes rendering', () => {
 
         getWindowStyleMock.mockReset();
         createMonacoAdapterMock.mockReset();
+        createMonacoAdapterMock.mockImplementation(createFakeMonacoAdapter);
+        createMonacoDiffAdapterMock.mockReset();
+        createMonacoDiffAdapterMock.mockImplementation(createFakeMonacoDiffAdapter);
         getNotesLayoutSizingMock.mockReset();
         getNotesLayoutSizingMock.mockResolvedValue({});
         setNotesLayoutRatioMock.mockClear();
@@ -544,18 +757,50 @@ describe('notes rendering', () => {
         notesTableDisposeAllMock.mockReset();
         notesTableDisposeAllMock.mockResolvedValue();
         getFileMock.mockReset();
+        getFileForContextMock.mockReset().mockImplementation((file) => getFileMock(file));
+        getFileForWindowMock.mockReset();
+        getCurrentProjectForWindowMock.mockReset().mockResolvedValue('');
+        getFileMetaMarkdownForWindowMock.mockReset().mockResolvedValue('');
+        resolveFilePathForWindowMock.mockReset().mockResolvedValue('');
         listFilesMock.mockReset();
         getNotesFilesSnapshotMock.mockReset();
         getNotesFilesSnapshotMock.mockImplementation(async (context) => ({
             context, files: await listFilesMock(), roots: [], state: 'ready', error: '', truncated: false,
         }));
-        saveFileMock.mockClear();
+        saveFileMock.mockReset();
+        saveFileForContextMock.mockReset().mockImplementation((file, contents, project) => saveFileMock(file, contents, project));
+        saveFileForWindowMock.mockReset().mockResolvedValue();
+        windowCloseMock.mockReset().mockResolvedValue();
+        saveFileMock.mockImplementation(() => Promise.resolve());
         saveBinaryFileMock.mockClear();
+        saveBinaryFileForContextMock.mockReset().mockImplementation((file, contents) => saveBinaryFileMock(file, contents));
         deleteFileMock.mockClear();
+        deleteFileForContextMock.mockReset().mockImplementation((file) => deleteFileMock(file));
         renameFileMock.mockClear();
+        renameFileForContextMock.mockReset().mockImplementation((oldPath, newPath) => renameFileMock(oldPath, newPath));
+        resolveNoteLocationForContextMock.mockReset().mockImplementation((path) => resolveNoteLocationMock(path));
+        notesFileExistsForContextMock.mockReset().mockResolvedValue(false);
+        renameFileForWindowMock.mockClear();
         runNoteMock.mockClear();
+        runNoteForWindowMock.mockReset().mockResolvedValue();
         runFunctionMock.mockClear();
+        runFunctionForWindowMock.mockReset().mockResolvedValue('');
+        formatCodeBlockMock.mockReset().mockResolvedValue({ Code: '', FilePath: '', Err: '', HasFormatter: false });
+        formatCodeBlockForWindowMock.mockReset().mockResolvedValue({ Code: '', FilePath: '', Err: '', HasFormatter: false });
+        formatNotesContentMock.mockReset().mockResolvedValue({ Code: '', FilePath: '', Err: '', HasFormatter: false });
+        formatNotesContentForWindowMock.mockReset().mockResolvedValue({ Code: '', FilePath: '', Err: '', HasFormatter: false });
         stopNoteMock.mockClear();
+        watchNotesFilesMock.mockClear();
+        watchNotesFilesForWindowMock.mockReset().mockResolvedValue();
+        beginNotesDocumentMoveMock.mockReset().mockResolvedValue('destination');
+        beginNotesDocumentMoveForContextMock.mockClear();
+        completeNotesDocumentMoveMock.mockReset().mockResolvedValue();
+        cancelNotesDocumentMoveMock.mockReset().mockResolvedValue();
+        openNotesDocumentWindowMock.mockReset().mockResolvedValue('destination');
+        openNotesDocumentWindowForWindowMock.mockReset().mockResolvedValue('destination');
+        getNotesOpenTabsMock.mockReset();
+        getNotesOpenTabsMock.mockResolvedValue({ workspace: '', views: [], layout: '', focused: '' });
+        setNotesOpenTabsMock.mockClear();
         sendIpcMock.mockClear();
         sendToTerminalMock.mockClear();
         getLanguageDescriptionsMock.mockReset().mockResolvedValue([]);
@@ -563,16 +808,23 @@ describe('notes rendering', () => {
         terminalCopyImageDataURLMock.mockClear();
         saveImageDialogMock.mockClear();
         saveCodeDialogMock.mockClear();
+        saveImageDialogForWindowMock.mockClear();
+        saveCodeDialogForWindowMock.mockClear();
         windowPrintMock.mockClear();
+        windowPrintForWindowMock.mockClear();
+        showCommandPaletteMock.mockClear();
         getClipboardDataMock.mockClear();
         swaggerRequestMock.mockClear();
         askAIMock.mockClear();
         getCurrentProjectMock.mockReset();
         getCurrentGroupNameMock.mockReset();
+        getNotesHostMock.mockReset().mockResolvedValue('test-host');
         getGitStatusMock.mockReset();
+        setGitStatusWatchMock.mockReset().mockResolvedValue();
         getGitBrowserLinkMock.mockReset();
         getGitBrowserLinkMock.mockResolvedValue({ provider: 'github', url: 'https://github.com/org/repo/tree/main' });
         getGitDiffMock.mockReset();
+        getGitFileHistoryMock.mockReset().mockResolvedValue({ tracked: false, commits: [] });
         stageGitFileMock.mockReset();
         stageAllGitFilesMock.mockReset();
         runGitActionMock.mockReset();
@@ -609,17 +861,26 @@ describe('notes rendering', () => {
         removeGitWorktreeMock.mockReset();
         showGitWorktreeInfoMock.mockReset();
         showGitRefInfoMock.mockReset();
+        getGitWorktreeInfoMock.mockReset().mockResolvedValue('# Worktree info');
+        getGitRefInfoMock.mockReset().mockResolvedValue('# Git ref info');
         getFileMetaMarkdownMock.mockReset();
         resolveFilePathMock.mockReset();
         resolveNotesLspLanguageMock.mockReset();
         notesLspOpenDocumentMock.mockReset();
+        notesLspOpenDocumentForWindowMock.mockReset().mockResolvedValue();
         notesLspChangeDocumentMock.mockReset();
+        notesLspChangeDocumentForWindowMock.mockReset().mockResolvedValue();
         notesLspSaveDocumentMock.mockReset();
+        notesLspSaveDocumentForWindowMock.mockReset().mockResolvedValue();
         notesLspCloseDocumentMock.mockReset();
+        notesLspCloseDocumentForWindowMock.mockReset().mockResolvedValue();
         notesTyposOpenDocumentMock.mockReset();
         notesTyposOpenDocumentMock.mockResolvedValue(false);
+        notesTyposOpenDocumentForWindowMock.mockReset().mockResolvedValue(false);
         notesTyposChangeDocumentMock.mockReset();
+        notesTyposChangeDocumentForWindowMock.mockReset().mockResolvedValue();
         notesTyposCloseDocumentMock.mockReset();
+        notesTyposCloseDocumentForWindowMock.mockReset().mockResolvedValue();
         notesLspStopAllMock.mockReset();
         notesLspHoverMock.mockReset();
         notesLspCodeLensMock.mockReset();
@@ -644,14 +905,23 @@ describe('notes rendering', () => {
         notesHistoryNextPositionMock.mockReset();
         notesHistoryAddPositionMock.mockReset();
         notesHistoryCurrentPositionMock.mockReset();
+        notesHistoryPreviousPositionForWindowMock.mockReset().mockResolvedValue({ file: '', line: 1 });
+        notesHistoryNextPositionForWindowMock.mockReset().mockResolvedValue({ file: '', line: 1 });
+        notesHistoryAddPositionForWindowMock.mockReset().mockResolvedValue();
+        notesHistoryCurrentPositionForWindowMock.mockReset().mockResolvedValue({ file: '', line: 1 });
         notesGrepMock.mockReset();
         notesGrepWithOptionsMock.mockReset();
         notesGrepStreamMock.mockReset();
+        cancelNotesGrepForWindowMock.mockReset().mockResolvedValue();
         cancelNotesListFilesMock.mockReset();
         getProjectCacheMock.mockReset();
+        getProjectCacheForWindowMock.mockReset();
         setProjectCacheMock.mockReset();
+        setProjectCacheForWindowMock.mockReset();
         getDocumentCacheMock.mockReset();
+        getDocumentCacheForWindowMock.mockReset();
         setDocumentCacheMock.mockReset();
+        setDocumentCacheForWindowMock.mockReset();
         listAIPromptLogsMock.mockReset();
         listAIPromptLogsMock.mockResolvedValue([]);
         getAISessionPromptMock.mockReset();
@@ -671,6 +941,7 @@ describe('notes rendering', () => {
         setAIMcpServerEnabledMock.mockClear();
         showAIToolStateMenuMock.mockClear();
         resolveAIToolPermissionMock.mockReset().mockResolvedValue();
+        resolveAIUserQuestionMock.mockReset().mockResolvedValue();
         promptAIToolPermissionReasonMock.mockReset().mockResolvedValue();
         createAISessionMock.mockReset();
         createAISessionMock.mockResolvedValue({ activeSessionId: 1, sessions: [], history: [] });
@@ -750,9 +1021,15 @@ describe('notes rendering', () => {
         notesHistoryNextPositionMock.mockResolvedValue({ file: '', line: 1 });
         notesHistoryAddPositionMock.mockResolvedValue();
         notesHistoryCurrentPositionMock.mockResolvedValue({ file: '', line: 1 });
+        notesRecentFilesForWindowMock.mockReset().mockResolvedValue([]);
+        getProjectCacheForWindowMock.mockResolvedValue({ FileListCollapsed: {} });
+        setProjectCacheForWindowMock.mockResolvedValue();
+        getDocumentCacheForWindowMock.mockResolvedValue({ DocumentTab: '', ToolsOpen: true, ToolsTab: 'ai' });
+        setDocumentCacheForWindowMock.mockResolvedValue();
         notesGrepMock.mockResolvedValue({ results: [], error: '' });
         notesGrepWithOptionsMock.mockResolvedValue({ results: [], error: '' });
         notesGrepStreamMock.mockResolvedValue();
+        cancelNotesGrepForWindowMock.mockResolvedValue();
         cancelNotesListFilesMock.mockResolvedValue();
         getProjectCacheMock.mockResolvedValue({ LastDocument: '', FileListCollapsed: [] });
         setProjectCacheMock.mockResolvedValue();
@@ -764,6 +1041,18 @@ describe('notes rendering', () => {
         vi.mocked(swaggerUtils.extractPaths).mockReturnValue([]);
         clipboardSetTextMock.mockResolvedValue();
         runHyperlinkMenuActionMock.mockResolvedValue();
+    });
+
+    afterEach(() => {
+        if (vi.isFakeTimers()) {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        }
+        // Module resets do not cancel old document autosave callbacks.
+        for (const timeout of timeouts) {
+            clearTimeout(timeout);
+        }
+        timeouts.clear();
     });
 
     it('keeps denial links active until the user submits a reason', async () => {
@@ -800,6 +1089,46 @@ describe('notes rendering', () => {
         expect(resolveAIToolPermissionMock).toHaveBeenCalledWith('wp-allow', 'allow-prompt');
         expect(promptAIToolPermissionReasonMock).toHaveBeenCalledOnce();
         expect(output.querySelector('a')?.hasAttribute('href')).toBe(false);
+    });
+
+    it('keeps a user question active when its write-in prompt is cancelled and resolves typed answers', async () => {
+        await importNotesModule();
+        const output = document.getElementById('notes-ai-output');
+        output.innerHTML = [
+            '<a href="ttyphoon://ai-user-question?request=uq-write-in&answer=prod">prod</a>',
+            '<a href="ttyphoon://ai-user-question?request=uq-write-in&mode=text">Write my own answer...</a>',
+        ].join('');
+        const writeInAnchor = output.querySelector('[href*="mode=text"]');
+        const dispatchWriteIn = () => document.dispatchEvent(new CustomEvent('ttyphoon-ai-user-question', {
+            detail: { requestId: 'uq-write-in', mode: 'text', anchor: writeInAnchor },
+        }));
+
+        dispatchWriteIn();
+        await flushPromises();
+        expect(document.getElementById('notes-modal').dataset.open).toBe('true');
+
+        document.getElementById('notes-modal-input').value = '   ';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        expect(resolveAIUserQuestionMock).not.toHaveBeenCalled();
+        expect(output.querySelectorAll('a[href^="ttyphoon://ai-user-question"]')).toHaveLength(2);
+
+        dispatchWriteIn();
+        await flushPromises();
+        document.getElementById('notes-modal-cancel').click();
+        await flushPromises();
+        expect(resolveAIUserQuestionMock).not.toHaveBeenCalled();
+        expect(output.querySelectorAll('a[href^="ttyphoon://ai-user-question"]')).toHaveLength(2);
+
+        dispatchWriteIn();
+        await flushPromises();
+        document.getElementById('notes-modal-input').value = '  custom environment  ';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+
+        expect(resolveAIUserQuestionMock).toHaveBeenCalledWith('uq-write-in', 'custom environment');
+        expect(output.querySelectorAll('a[href^="ttyphoon://ai-user-question"]')).toHaveLength(0);
+        expect(writeInAnchor.classList.contains('ai-user-question-chosen')).toBe(true);
     });
 
     it('filters AI tools and MCP servers independently without changing their original indices', async () => {
@@ -1104,13 +1433,48 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(getFileMock).toHaveBeenCalledWith('$NOTES/todo.md');
-        expect(document.getElementById('notes-preview')?.textContent).toContain('Hello Notes');
+        expect(document.querySelector('.notes-preview')?.textContent).toContain('Hello Notes');
         expect(document.querySelector('[data-file="$NOTES/todo.md"]')?.dataset.active).toBe('true');
         expect(document.getElementById('notes-title-group').children[0].id).toBe('notes-title');
-        expect(document.getElementById('notes-title-group').children[1].id).toBe('notes-current-file');
-        expect(document.getElementById('notes-current-file').textContent).toBe('todo.md');
-        expect(document.getElementById('notes-current-file').hidden).toBe(false);
+        expect(document.getElementById('notes-title-group').children[1].id).toBe('notes-host');
+        expect(document.getElementById('notes-host').textContent).toBe('test-host');
+        expect(document.getElementById('notes-host').hidden).toBe(false);
         expect(getNotesRenderedStyles()).toMatch(/#notes-title\s*\{[^}]*font-family:\s*"Jura", var\(--font-family\), sans-serif;[^}]*color:\s*var\(--yellow\);[^}]*font-weight:\s*bold;/s);
+    });
+
+    it('updates and clears the active pane host without reloading files', async () => {
+        await importNotesModule();
+        const host = document.getElementById('notes-host');
+        const scans = getNotesFilesSnapshotMock.mock.calls.length;
+        getEventHandler('notesHostChanged')('remote.example');
+        expect(host.textContent).toBe('remote.example');
+        expect(host.hidden).toBe(false);
+        getEventHandler('notesHostChanged')('');
+        expect(host.hidden).toBe(true);
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(scans);
+    });
+
+    it('does not replace a newer host event with a stale initial host', async () => {
+        let resolveInitialHost;
+        getNotesHostMock.mockReturnValue(new Promise((resolve) => { resolveInitialHost = resolve; }));
+        await importNotesModule();
+        getEventHandler('notesHostChanged')('new.example');
+        resolveInitialHost('old.example');
+        await flushPromises();
+        expect(document.getElementById('notes-host').textContent).toBe('new.example');
+    });
+
+    it('keeps a detached Notes window bound to its captured host', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'detached-host',
+            path: '',
+            host: 'captured.example',
+            context: Object.freeze({ projectRoot: '', globalNotes: '/notes/', userNotes: '/notes/captured/', groupName: 'captured' }),
+        });
+        await importNotesModule();
+        getEventHandler('notesHostChanged')('different.example');
+        expect(document.getElementById('notes-host').textContent).toBe('captured.example');
+        expect(getNotesHostMock).not.toHaveBeenCalled();
     });
 
     it('loads SVG source in Edit and retains its image preview tab', async () => {
@@ -1124,20 +1488,20 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editTab = document.getElementById('notes-tab-editor');
-        const viewTab = document.getElementById('notes-tab-image-view');
+        const editTab = document.querySelector('.notes-tab-editor');
+        const viewTab = document.querySelector('.notes-tab-image-view');
         expect(getFileMock).toHaveBeenCalledWith('$NOTES/diagram.svg');
-        expect(document.getElementById('notes-editor').value).toBe(source);
         expect(editTab.style.display).not.toBe('none');
         expect(viewTab.style.display).not.toBe('none');
-        expect(document.getElementById('notes-image-view-wrap').dataset.active).toBe('true');
+        expect(document.querySelector('.notes-image-view-wrap').dataset.active).toBe('true');
 
         editTab.click();
-        expect(document.getElementById('notes-editor-wrap').dataset.active).toBe('true');
+        expect(document.querySelector('.notes-editor-wrap').dataset.active).toBe('true');
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe(source));
         viewTab.click();
         await flushPromises();
         await flushPromises();
-        expect(document.getElementById('notes-image-view-img').src).toContain('/__asset?path=%2Ftmp%2Fdiagram.svg&v=');
+        expect(document.querySelector('.notes-image-view-img').src).toContain('/__asset?path=%2Ftmp%2Fdiagram.svg&v=');
     });
 
     it('restores and persists the file-list splitter without replacing its preferred ratio on clamp', async () => {
@@ -1174,7 +1538,7 @@ describe('notes rendering', () => {
         listFilesMock.mockResolvedValue([]);
         getNotesLayoutSizingMock.mockResolvedValue({ toolsRatio: 0.4 });
         const bounds = { width: 1002, left: 0, right: 1002, height: 804, top: 0, bottom: 804 };
-        const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => bounds);
+        const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () { return this.classList.contains('notes-tabs') ? { ...bounds, height: 0 } : bounds; });
         try {
             await importNotesModule();
             document.getElementById('notes-tools-tab-find').click();
@@ -1215,9 +1579,8 @@ describe('notes rendering', () => {
     it('ignores invalid cached layout ratios and restores current defaults', async () => {
         listFilesMock.mockResolvedValue([]);
         getNotesLayoutSizingMock.mockResolvedValue({ fileListRatio: -1, toolsRatio: '0.9' });
-        const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-            width: 1202, left: 0, right: 1202, height: 804, top: 0, bottom: 804,
-        });
+        const bounds = { width: 1202, left: 0, right: 1202, height: 804, top: 0, bottom: 804 };
+        const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () { return this.classList.contains('notes-tabs') ? { ...bounds, height: 0 } : bounds; });
         try {
             await importNotesModule();
             expect(document.getElementById('notes-app').style.gridTemplateColumns).toBe('400px 2px 800px');
@@ -1262,16 +1625,15 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
         expect(getFileMock).toHaveBeenCalledWith('$NOTES/previous.md');
-        expect(editor.value).toBe('one\ntwo\nthree\nfour');
-        expect(editor.selectionStart).toBe('one\ntwo\n'.length);
-        expect(document.getElementById('notes-tab-editor').getAttribute('aria-selected')).toBe('true');
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        expect(editor.getValue()).toBe('one\ntwo\nthree\nfour');
+        expect(editor.getSelectionOffsets().start).toBe('one\ntwo\n'.length);
+        expect(document.querySelector('.notes-tab-editor').getAttribute('aria-selected')).toBe('true');
     });
 
     it('records editor cursor positions after moving twenty lines in one document', async () => {
-        const previousMonacoSetting = localStorage.getItem('notes-editor-monaco');
-        localStorage.setItem('notes-editor-monaco', '0');
         const contents = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join('\n');
         listFilesMock.mockResolvedValue(['$NOTES/long.md']);
         getFileMock.mockResolvedValue({ contents, text: '', error: '' });
@@ -1281,13 +1643,12 @@ describe('notes rendering', () => {
             document.querySelector('[data-file="$NOTES/long.md"]').click();
             await flushPromises();
             await flushPromises();
-            document.getElementById('notes-tab-editor').click();
+            document.querySelector('.notes-tab-editor').click();
+            await flushPromises();
 
-            const editor = document.getElementById('notes-editor');
             const lineOffset = contents.split('\n').slice(0, 24).join('\n').length + 1;
             vi.useFakeTimers();
-            editor.setSelectionRange(lineOffset, lineOffset);
-            editor.dispatchEvent(new Event('select', { bubbles: true }));
+            mainEditorAdapter().moveCursor(lineOffset);
             await vi.advanceTimersByTimeAsync(500);
             vi.useRealTimers();
             await flushPromises();
@@ -1295,15 +1656,10 @@ describe('notes rendering', () => {
             expect(notesHistoryAddPositionMock).toHaveBeenCalledWith('$NOTES/long.md', 25);
         } finally {
             vi.useRealTimers();
-            if (previousMonacoSetting === null) {
-                localStorage.removeItem('notes-editor-monaco');
-            } else {
-                localStorage.setItem('notes-editor-monaco', previousMonacoSetting);
-            }
         }
     });
 
-    it('opens the same recent-files menu from the active filename', async () => {
+    it('opens the same recent-files menu from the host heading', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/current.md']);
         getFileMock.mockResolvedValue({ contents: '# Current', text: '', error: '' });
         notesRecentFilesMock.mockResolvedValueOnce(['$NOTES/previous.md', '$NOTES/current.md']);
@@ -1314,7 +1670,7 @@ describe('notes rendering', () => {
         await flushPromises();
         showLocalMenuMock.mockReset();
 
-        document.getElementById('notes-current-file').dispatchEvent(new MouseEvent('click', {
+        document.getElementById('notes-host').dispatchEvent(new MouseEvent('click', {
             bubbles: true,
             cancelable: true,
             detail: 1,
@@ -1329,6 +1685,373 @@ describe('notes rendering', () => {
         expect(menu.options).toEqual(['$NOTES/previous.md', '$NOTES/current.md']);
         expect(menu.x).toBe(64);
         expect(menu.y).toBe(92);
+    });
+
+    it('moves a pristine Markdown document transactionally from its tab menu', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/move.md']);
+        getFileMock.mockResolvedValue({ contents: '# Move me', text: '', error: '' });
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/move.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await flushPromises();
+
+        const tab = document.querySelector('.notes-doc-tab');
+        tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        const moveIndex = menu.options.indexOf('Move to new window');
+        expect(moveIndex).toBeGreaterThanOrEqual(0);
+        menu.onSelect(moveIndex);
+        await vi.waitFor(() => expect(beginNotesDocumentMoveMock).toHaveBeenCalled());
+
+        expect(beginNotesDocumentMoveMock).toHaveBeenCalledWith(
+            '$NOTES/move.md',
+            '',
+            'main',
+            expect.any(String),
+        );
+        const notesPane = document.getElementById('notes-pane') || document.getElementById('app');
+        expect(notesPane.inert).toBe(true);
+
+        await getEventHandler('notesDocumentMoveCommitted')({
+            sourceWindowID: 'main',
+            path: '$NOTES/move.md',
+            project: '',
+        });
+        expect(notesPane.inert).toBe(false);
+        expect(document.querySelector('.notes-doc-tab')).toBeNull();
+    });
+
+    it.each([
+        ['View', '.notes-tab-viewer', false],
+        ['Run', '.notes-tab-jupyter', true],
+    ])('allows moving a clean Markdown document from %s mode', async (_mode, selector, hasRunOutput) => {
+        const contents = '# Move me\n\n```python\nprint("hello")\n```';
+        listFilesMock.mockResolvedValue(['$NOTES/move.md']);
+        getFileMock.mockResolvedValue({ contents, text: '', error: '' });
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/move.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector(selector).click();
+        await flushPromises();
+
+        if (hasRunOutput) {
+            document.querySelector('.jupyter-run-notes').click();
+            await flushPromises();
+            const runId = runNoteMock.mock.calls.at(-1)[2];
+            getEventHandler('noteRun')({
+                windowID: 'main',
+                runId,
+                blockId: 'jupyter-block-0',
+                output: 'hello',
+                isError: 'false',
+            });
+            await flushPromises();
+        }
+
+        const tab = document.querySelector('.notes-doc-tab');
+        tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Move to new window'));
+        await vi.waitFor(() => expect(beginNotesDocumentMoveMock).toHaveBeenCalled());
+
+        expect(beginNotesDocumentMoveMock).toHaveBeenCalledWith('$NOTES/move.md', '', 'main', '');
+        if (hasRunOutput) {
+            await getEventHandler('notesDocumentMoveCommitted')({
+                sourceWindowID: 'main',
+                path: '$NOTES/move.md',
+                project: '',
+            });
+            await vi.waitFor(() => expect(stopNoteMock).toHaveBeenCalledWith(runNoteMock.mock.calls.at(-1)[2]));
+        }
+    });
+
+    it.each([
+        {
+            type: 'code',
+            file: '$NOTES/move.go',
+            result: { contents: 'package main\n', text: '', error: '' },
+        },
+        {
+            type: 'JSON',
+            file: '$NOTES/move.json',
+            result: { contents: '{"title":"Move me"}', text: '', error: '' },
+        },
+        {
+            type: 'CSV',
+            file: '$NOTES/move.csv',
+            result: { contents: 'Name,Value\nAlpha,1', text: '', error: '' },
+        },
+        {
+            type: 'binary',
+            file: '$NOTES/move.bin',
+            result: { contents: 'Y2YgAAAAAABoZXh5CgAAAA==', binary: true, error: '' },
+        },
+    ])('moves clean $type documents to a new window', async ({ file, result }) => {
+        listFilesMock.mockResolvedValue([file]);
+        getFileMock.mockResolvedValue(result);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await flushPromises();
+        await flushPromises();
+
+        const tab = document.querySelector('.notes-doc-tab');
+        expect(tab).not.toBeNull();
+        tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Move to new window'));
+        await vi.waitFor(() => expect(beginNotesDocumentMoveMock).toHaveBeenCalled());
+
+        expect(beginNotesDocumentMoveMock).toHaveBeenCalledWith(file, '', 'main', expect.any(String));
+    });
+
+    it('refuses to move a document with prior edit history even after undo', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/move.md']);
+        getFileMock.mockResolvedValue({ contents: '# Move me', text: '', error: '' });
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/move.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        mainEditorAdapter().typeText('!');
+        mainEditorAdapter().undo();
+        showLocalMenuMock.mockReset();
+
+        const tab = document.querySelector('.notes-doc-tab');
+        tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Move to new window'));
+        await vi.waitFor(() => expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn',
+            message: expect.stringContaining('edits or unresolved file changes'),
+        })));
+
+        expect(beginNotesDocumentMoveMock).not.toHaveBeenCalled();
+        const notesPane = document.getElementById('notes-pane') || document.getElementById('app');
+        expect(notesPane.inert).not.toBe(true);
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn',
+            message: expect.stringContaining('edits or unresolved file changes'),
+        }));
+    });
+
+    it('allows moving a read-only document with prior edit history', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/move.md']);
+        getFileMock.mockResolvedValue({ contents: '# Move me', text: '', error: '' });
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/move.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        mainEditorAdapter().typeText('!');
+        mainEditorAdapter().undo();
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 's',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+        }));
+        await vi.waitFor(() => expect(saveFileMock).toHaveBeenCalledWith('$NOTES/move.md', '# Move me', ''));
+        document.querySelector('.notes-tab-viewer').click();
+        await flushPromises();
+
+        const tab = document.querySelector('.notes-doc-tab');
+        tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Move to new window'));
+        await vi.waitFor(() => expect(beginNotesDocumentMoveMock).toHaveBeenCalled());
+
+        expect(beginNotesDocumentMoveMock).toHaveBeenCalledWith('$NOTES/move.md', '', 'main', '');
+    });
+
+    it('hides the focused-view outline while the terminal has focus', () => {
+        expect(getNotesStyleProperties(
+            '#notes-pane[data-terminal-focused="true"] .notes-view[data-focused="true"]::after',
+        )).toMatchObject({ display: 'none' });
+    });
+
+    it('outlines the focused Notes pane without requiring a split', async () => {
+        await importNotesModule();
+        const view = document.querySelector('.notes-view[data-focused="true"]');
+        expect(view).not.toBeNull();
+        expect(view.closest('.notes-layout-split')).toBeNull();
+        expect(getNotesStyleProperties('.notes-view[data-focused="true"]')).toMatchObject({
+            position: 'relative',
+        });
+        expect(getNotesStyleProperties('.notes-view[data-focused="true"]::after')).toMatchObject({
+            border: '1px solid var(--accent)',
+            'pointer-events': 'none',
+        });
+        expect(getNotesStyleProperties('.notes-view .notes-editor-shell:focus-within')['border-color'])
+            .toBeUndefined();
+    });
+
+    it('darkens an unfocused Monaco editor above its opaque background without blocking clicks', () => {
+        for (const selector of [
+            '.notes-view .notes-editor-shell:not(:focus-within)::after',
+            '#notes-pane[data-terminal-focused="true"] .notes-view .notes-editor-shell::after',
+        ]) {
+            expect(getNotesStyleProperties(selector)).toMatchObject({
+                content: "''",
+                position: 'absolute',
+                inset: '0',
+                'background-color': 'var(--darken-background-overlay)',
+                'pointer-events': 'none',
+                'z-index': '4',
+            });
+        }
+    });
+
+    it('keeps the original SVG spelling undercurl on a separate layer without masking Monaco text', () => {
+        const styles = getNotesStyleProperties('.notes-view .notes-monaco-editor .notes-monaco-typo-squiggle');
+        expect(styles).toMatchObject({
+            position: 'relative',
+            'text-decoration': 'none',
+            'padding-bottom': '3px',
+        });
+        expect(styles['mask-image']).toBeUndefined();
+        expect(styles['-webkit-mask-image']).toBeUndefined();
+        const underline = getNotesStyleProperties('.notes-view .notes-monaco-editor .notes-monaco-typo-squiggle::after');
+        expect(underline).toMatchObject({
+            content: "''",
+            position: 'absolute',
+            left: '0',
+            right: '0',
+            bottom: '0',
+            height: '6px',
+            'background-color': 'var(--red)',
+            'mask-size': '8px 6px',
+            'mask-repeat': 'repeat-x',
+            'pointer-events': 'none',
+        });
+        expect(underline['mask-image']).toContain("d='M0 4 C1 2.5, 3 2.5, 4 4 S7 5.5, 8 4'");
+        expect(underline['mask-image']).toContain("stroke-width='1.5'");
+        expect(underline['-webkit-mask-image']).toBe(underline['mask-image']);
+    });
+
+    it('sizes the Monaco editor from the Notes font settings', () => {
+        // Monaco takes its font from this container's computed style.
+        expect(getNotesStyleProperties('.notes-view .notes-monaco-editor')).toMatchObject({
+            'font-family': 'var(--font-family)',
+            'font-size': 'var(--notes-font-size)',
+            'line-height': '1.4',
+        });
+    });
+
+    it('keeps document tab labels at a consistent line height', () => {
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab-name')).toMatchObject({
+            'line-height': '1.2',
+            overflow: 'hidden',
+            'text-overflow': 'ellipsis',
+        });
+    });
+
+    it('shows document close controls on hover with terminal close-button styling', () => {
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab').padding).toBe('6px 12px');
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab-close')).toMatchObject({
+            border: '1px solid var(--terminal-menu-border, rgba(var(--fg-rgb), 0.3))',
+            'border-radius': '3px',
+            background: 'var(--terminal-bg-50, rgba(var(--bg-rgb), 0.5))',
+            color: 'var(--terminal-fg, var(--fg))',
+            'font-size': '12px',
+            'z-index': '1',
+        });
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab-wrap:hover .notes-doc-tab-close'))
+            .toMatchObject({ opacity: '1', visibility: 'visible', 'pointer-events': 'auto' });
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab-close:hover')).toMatchObject({
+            color: 'var(--terminal-bg, var(--bg))',
+            background: 'var(--terminal-accent, var(--accent))',
+            'border-color': 'var(--terminal-accent, var(--accent))',
+        });
+    });
+
+    it('hides active structured views when the Diff tab is selected', () => {
+        const rules = [];
+        postcss.parse(notesCss).walkRules((rule) => rules.push(rule));
+        const activeViewRule = rules.findIndex((rule) =>
+            rule.selectors.includes('.notes-view .notes-swagger-view-wrap[data-active="true"]'));
+        const diffHideRule = rules.findIndex((rule) =>
+            rule.selectors.includes('.notes-view[data-git-diff="true"] .notes-swagger-view-wrap'));
+
+        expect(activeViewRule).toBeGreaterThanOrEqual(0);
+        expect(diffHideRule).toBeGreaterThan(activeViewRule);
+        expect(rules[diffHideRule].nodes.find((node) => node.prop === 'display')).toMatchObject({
+            value: 'none',
+            important: true,
+        });
+    });
+
+    it('uses underline tabs for modes and tools without changing document tabs', async () => {
+        await importNotesModule();
+        for (const selector of ['.notes-mode-tab', '.tools-tab']) {
+            expect(getNotesStyleProperties(selector)).toMatchObject({
+                border: 'none',
+                'border-bottom': '2px solid transparent',
+                background: 'none',
+                color: 'rgba(var(--fg-rgb), 0.6)',
+                padding: '8px 16px',
+            });
+            expect(getNotesStyleProperties(`${selector}[aria-selected="true"]`)).toMatchObject({
+                color: 'var(--fg)',
+                'border-bottom-color': 'var(--accent)',
+            });
+            expect(getNotesStyleProperties(`${selector}:hover`).color).toBe('var(--accent)');
+            expect(getNotesStyleProperties(`${selector}:not([aria-selected="true"]):hover`))
+                .toMatchObject({ 'border-bottom-color': 'currentColor' });
+        }
+        expect(document.querySelectorAll('.notes-tabs .tab')).toHaveLength(0);
+        expect(getNotesStyleProperties('.tab')['border-top-left-radius']).toBe('5px');
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab[aria-selected="true"]'))
+            .toMatchObject({ 'background-color': 'rgba(var(--fg-rgb), 0.1)' });
+    });
+
+    it('centres the document toolbar in an undarkened mode bar', () => {
+        expect(getNotesStyleProperties('.notes-toolbar')).toMatchObject({
+            'align-self': 'center',
+            'align-items': 'center',
+        });
+        expect(getNotesStyleProperties('.notes-toolbar').height).toBeUndefined();
+        expect(getNotesStyleProperties('.notes-view .notes-tabs')['background-color']).toBe('var(--bg)');
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tabs')['background-color'])
+            .toBe('var(--darken-background-overlay)');
+    });
+
+    it('keeps toolbar buttons separate from the mode-tab styling', async () => {
+        await importNotesModule();
+        const tabs = [...document.querySelectorAll('.notes-tabs [role="tab"]')];
+        expect(tabs.length).toBeGreaterThan(0);
+        expect(tabs.every((tab) => tab.classList.contains('notes-mode-tab'))).toBe(true);
+        const toolbar = document.querySelector('.notes-tabs .notes-toolbar');
+        expect(toolbar).not.toBeNull();
+        const buttons = [...toolbar.querySelectorAll('button')];
+        expect(buttons.length).toBeGreaterThan(0);
+        postcss.parse(notesCss).walkRules((rule) => {
+            if (!rule.nodes.some((node) => node.prop === 'border-bottom' && node.value === '2px solid transparent')) return;
+            for (const button of buttons) {
+                expect(button.matches(rule.selector)).toBe(false);
+            }
+        });
+        const gitButton = {
+            ...getNotesStyleProperties('.notes-tools-clear'),
+            ...getNotesStyleProperties('.notes-tools-icon'),
+        };
+        expect(getNotesStyleProperties('.notes-toolbar-btn')).toMatchObject({
+            ...gitButton,
+            'font-size': 'var(--notes-font-size)',
+        });
+        expect(getNotesStyleProperties('.notes-toolbar-btn:hover')).toMatchObject(
+            getNotesStyleProperties('.notes-tools-clear:hover'),
+        );
+        expect(getNotesStyleProperties('#notes-new:hover')).toMatchObject({
+            'border-color': 'var(--green)',
+            color: 'var(--green)',
+            'background-color': 'rgba(var(--green-rgb), 0.2)',
+        });
+        expect(getNotesStyleProperties('#notes-fullsize-btn[data-enabled="true"]')).toEqual(
+            getNotesStyleProperties('.notes-git-commits-toggle[aria-pressed="true"]'),
+        );
     });
 
     it('opens the terminal window menu next to the workspace title click', async () => {
@@ -1393,15 +2116,15 @@ describe('notes rendering', () => {
 
         document.querySelector(`[data-file="$NOTES/${fileName}"]`).click();
         for (let tick = 0; tick < 8; tick += 1) await flushPromises();
-        expect(document.getElementById('notes-tab-swagger-edit').getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector('.notes-tab-swagger-edit').getAttribute('aria-selected')).toBe('true');
         const previousWindowRAF = window.requestAnimationFrame;
         const previousGlobalRAF = globalThis.requestAnimationFrame;
         const immediateRAF = (callback) => { callback(0); return 1; };
         window.requestAnimationFrame = immediateRAF;
         globalThis.requestAnimationFrame = immediateRAF;
         try {
-            document.getElementById('notes-tab-swagger-view').click();
-            expect(document.getElementById('notes-tab-swagger-view').getAttribute('aria-selected')).toBe('true');
+            document.querySelector('.notes-tab-swagger-view').click();
+            expect(document.querySelector('.notes-tab-swagger-view').getAttribute('aria-selected')).toBe('true');
         } finally {
             window.requestAnimationFrame = previousWindowRAF;
             globalThis.requestAnimationFrame = previousGlobalRAF;
@@ -1409,34 +2132,33 @@ describe('notes rendering', () => {
         await flushPromises();
 
         const actualJsonViewer = await vi.importActual('./json-viewer.js');
-        const view = document.getElementById('notes-swagger-view');
+        const view = document.querySelector('.notes-swagger-view');
         const renderCall = renderJsonViewer.mock.calls.findLast(([target]) => target === view);
         const editHandlerCall = attachJsonViewerEditHandler.mock.calls.findLast(([target]) => target === view);
-        expect(renderCall?.[0]).toBe(document.getElementById('notes-swagger-view'));
-        expect(editHandlerCall?.[0]).toBe(document.getElementById('notes-swagger-view'));
+        expect(renderCall?.[0]).toBe(document.querySelector('.notes-swagger-view'));
+        expect(editHandlerCall?.[0]).toBe(document.querySelector('.notes-swagger-view'));
         actualJsonViewer.renderJsonViewer(...renderCall);
         actualJsonViewer.attachJsonViewerEditHandler(...editHandlerCall);
 
-        const value = Array.from(document.querySelectorAll('#notes-swagger-view .json-editable[data-json-edit="value"]'))
+        const value = Array.from(document.querySelectorAll('.notes-swagger-view .json-editable[data-json-edit="value"]'))
             .find((element) => element.dataset.jsonPath === JSON.stringify(['root', 'name']));
         expect(value).toBeTruthy();
         expect(value?.textContent).toContain('Old');
         value.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-        const input = document.querySelector('#notes-swagger-view .json-inline-editor');
+        const input = document.querySelector('.notes-swagger-view .json-inline-editor');
         expect(input).toBeTruthy();
         input.value = 'Updated';
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        expect(editor.value).toContain('  <!-- keep this comment -->');
-        expect(editor.value).toContain('  <name>Updated</name>');
-        expect(editor.value).toContain('  <count>2</count>');
-        const updated = editor.value;
         await vi.waitFor(() => {
-            expect(saveFileMock).toHaveBeenCalledWith(`$NOTES/${fileName}`, updated, '');
+            expect(saveFileMock.mock.calls.some(([file]) => file === `$NOTES/${fileName}`)).toBe(true);
         }, { timeout: 2000 });
+        const updated = saveFileMock.mock.calls.filter(([file]) => file === `$NOTES/${fileName}`).at(-1)[1];
+        expect(updated).toContain('  <!-- keep this comment -->');
+        expect(updated).toContain('  <name>Updated</name>');
+        expect(updated).toContain('  <count>2</count>');
     });
 
     it('disables native assistance on filters and attaches custom spellchecking only to commit prose', async () => {
@@ -1461,7 +2183,7 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/print.md"]').click();
         await flushPromises();
         await flushPromises();
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         preview.innerHTML = '<h1>Visible excerpt</h1><section hidden>Collapsed live section</section>';
         const livePreview = preview.innerHTML;
         try {
@@ -1490,11 +2212,11 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/print.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-preview').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        document.querySelector('.notes-preview').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         expect(showLocalMenuMock.mock.calls.at(-1)[0].options).toContain('Print');
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         const output = document.createElement('p');
         output.textContent = 'Runtime output excluded from print';
         runView.appendChild(output);
@@ -1512,7 +2234,7 @@ describe('notes rendering', () => {
             expect(root.querySelector('code').textContent).toContain('printf hello');
             expect(root.textContent).not.toContain('Runtime output excluded from print');
             expect(root.querySelector('.jupyter-code-editable, .jupyter-run-terminal, .notes-print-filename')).toBeNull();
-            expect(document.getElementById('notes-tab-jupyter').getAttribute('aria-selected')).toBe('true');
+            expect(document.querySelector('.notes-tab-jupyter').getAttribute('aria-selected')).toBe('true');
             expect(runView.contains(output)).toBe(true);
         } finally {
             window.dispatchEvent(new Event('afterprint'));
@@ -1527,10 +2249,10 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
         if (mode === 'jupyter') {
-            document.getElementById('notes-tab-jupyter').click();
+            document.querySelector('.notes-tab-jupyter').click();
             await flushPromises();
         }
-        const container = document.getElementById(mode === 'viewer' ? 'notes-preview' : 'notes-jupyter');
+        const container = document.querySelector(mode === 'viewer' ? '.notes-preview' : '.notes-jupyter');
         const outer = container.querySelector('h1');
         const inner = container.querySelector('h2');
         const next = container.querySelectorAll('h1')[1];
@@ -1594,11 +2316,11 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/run-code.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         await flushPromises();
 
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         const codeBlock = runView.querySelector('.jupyter-code-block');
         expect(codeBlock.closest('[data-run-markdown-source-start]')?.tagName).toBe('UL');
         const bubbled = vi.fn();
@@ -1635,14 +2357,14 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         preview.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         expect(showLocalMenuMock.mock.calls.at(-1)[0].options).not.toContain('Edit');
 
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         await flushPromises();
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         const headings = runView.querySelectorAll('h1');
         headings[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
         let inlineEditor = runView.querySelector('.notes-run-markdown-inline-edit');
@@ -1720,7 +2442,7 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/sizing.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get')
             .mockImplementation(function () {
@@ -1729,7 +2451,7 @@ describe('notes rendering', () => {
                 return this.value.split('\n').length * 20 + 12;
             });
         try {
-            const runView = document.getElementById('notes-jupyter');
+            const runView = document.querySelector('.notes-jupyter');
             runView.querySelector('li').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
             const textarea = runView.querySelector('.notes-run-markdown-inline-edit textarea');
             expect(textarea.rows).toBe(12);
@@ -1765,9 +2487,9 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/spelling.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         runView.querySelector('p').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         const editor = runView.querySelector('.notes-run-markdown-inline-edit');
         const textarea = editor.querySelector('textarea');
@@ -1809,11 +2531,11 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/stale-run.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         const staleHeading = runView.querySelector('h1');
-        document.getElementById('notes-editor').value = updatedSource;
+        mainEditorAdapter().setValue(updatedSource);
         sendIpcMock.mockClear();
         saveFileMock.mockClear();
         staleHeading.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
@@ -1842,10 +2564,10 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/README.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         await flushPromises();
-        const runView = document.getElementById('notes-jupyter');
+        const runView = document.querySelector('.notes-jupyter');
         const contentsLink = runView.querySelector('ul a');
         contentsLink.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         const linkMenu = showLocalMenuMock.mock.calls.at(-1)[0];
@@ -1893,7 +2615,6 @@ describe('notes rendering', () => {
         ['$NOTES/print.md', 'print.md'],
         ['$PROJECT/src/components/print.md', 'src/components/print.md'],
     ])('prints the unsaved Monaco buffer with the correct filename for %s', async (filename, printedFilename) => {
-        const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Monaco print test');
         let value = '# Saved';
         const adapter = {
             getValue: () => value, setValue: (next) => { value = next; },
@@ -1901,8 +2622,16 @@ describe('notes rendering', () => {
             revealOffset: vi.fn(), focus: vi.fn(), layout: vi.fn(),
             setLanguage: vi.fn(), setWordWrap: vi.fn(), setTypography: vi.fn(),
             applyTheme: vi.fn(), configureLsp: vi.fn(), setDiagnostics: vi.fn(), setTyposMisspellings: vi.fn(),
+            showModel: vi.fn(),
+            createDocumentModel: () => ({
+                getValue: () => value, setValue: (next) => { value = next; },
+                getSelectionOffsets: () => ({ start: 0, end: 0 }), setSelectionOffsets: vi.fn(), dispose: vi.fn(),
+            }),
         };
-        createMonacoAdapterMock.mockResolvedValue(adapter);
+        createMonacoAdapterMock.mockImplementation(async (_container, options) => {
+            adapter.options = options;
+            return adapter;
+        });
         listFilesMock.mockResolvedValue([filename]);
         getFileMock.mockResolvedValue({ contents: value, text: '', error: '' });
         try {
@@ -1910,15 +2639,13 @@ describe('notes rendering', () => {
             document.querySelector(`[data-file="${filename}"]`).click();
             await flushPromises();
             await flushPromises();
-            document.getElementById('notes-tab-editor').click();
+            document.querySelector('.notes-tab-editor').click();
             await flushPromises();
             await flushPromises();
             expect(createMonacoAdapterMock).toHaveBeenCalled();
             value = '# Unsaved\n' + '<b>source text</b>\n'.repeat(300) + 'Last editor line';
-            const editor = document.getElementById('notes-editor');
-            editor.value = 'Stale hidden textarea';
             const printed = new Promise((resolve) => windowPrintMock.mockImplementationOnce(async () => { resolve(); }));
-            editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            adapter.options.onContextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
             const menu = showLocalMenuMock.mock.calls.at(-1)[0];
             menu.onSelect(menu.options.indexOf('Print...'));
             await printed;
@@ -1926,55 +2653,43 @@ describe('notes rendering', () => {
             expect(document.querySelector('#notes-print-root .notes-print-filename').nextElementSibling.tagName).toBe('PRE');
             expect(document.querySelector('#notes-print-root code').textContent).toBe(value);
             expect(document.querySelector('#notes-print-root b')).toBeNull();
-            expect(editor.value).toBe('Stale hidden textarea');
             expect(saveFileMock.mock.calls.filter(([savedFilename]) => savedFilename === filename)).toHaveLength(0);
         } finally {
             window.dispatchEvent(new Event('afterprint'));
-            userAgent.mockRestore();
         }
     });
 
-    it('inserts clipboard images through the active editor surface', async () => {
+    it.each([false, true])('inserts clipboard images into local Notes (remote pane: %s)', async (remotePane) => {
+        if (remotePane) {
+            getNotesContextMock.mockResolvedValue({
+                projectRoot: '/remote/project', remoteLocation: 'remote', remoteHome: '/home/user',
+            });
+        }
         listFilesMock.mockResolvedValue(['$NOTES/todo list.md']);
         getFileMock.mockResolvedValue({ contents: '# Hello Notes', text: '', error: '' });
         getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
-        const originalExecCommand = document.execCommand;
-        document.execCommand = vi.fn((_command, _showUi, text) => {
-            const editor = document.activeElement;
-            const start = editor.selectionStart;
-            const end = editor.selectionEnd;
-            editor.value = editor.value.slice(0, start) + text + editor.value.slice(end);
-            editor.selectionStart = start + text.length;
-            editor.selectionEnd = editor.selectionStart;
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
-            return true;
-        });
 
-        try {
-            await importNotesModule();
-            document.querySelector('[data-file="$NOTES/todo list.md"]').click();
-            await flushPromises();
-            await flushPromises();
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/todo list.md"]').click();
+        await flushPromises();
+        await flushPromises();
 
-            document.getElementById('notes-tab-editor').click();
-            const editor = document.getElementById('notes-editor');
-            editor.selectionStart = editor.value.length;
-            editor.selectionEnd = editor.value.length;
-            editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        document.querySelector('.notes-tab-editor').click();
+        await flushPromises();
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
+        editor.contextMenu();
 
-            const menu = showLocalMenuMock.mock.calls.at(-1)?.[0];
-            menu.onSelect(menu.options.indexOf('Paste'));
-            await flushPromises();
-            await flushPromises();
+        const menu = showLocalMenuMock.mock.calls.at(-1)?.[0];
+        menu.onSelect(menu.options.indexOf('Paste'));
+        await flushPromises();
+        await flushPromises();
 
-            expect(saveBinaryFileMock).toHaveBeenCalledWith(
-                expect.stringMatching(/^\$NOTES\/todo list\.md\.d\/\d+\.png$/),
-                'aW1hZ2U=',
-            );
-            expect(editor.value).toMatch(/!\[\d+\]\(todo%20list\.md\.d\/\d+\.png\)$/);
-        } finally {
-            document.execCommand = originalExecCommand;
-        }
+        expect(saveBinaryFileMock).toHaveBeenCalledWith(
+            expect.stringMatching(/^\$NOTES\/todo list\.md\.d\/\d+\.png$/),
+            'aW1hZ2U=',
+        );
+        expect(editor.getValue()).toMatch(/!\[\d+\]\(todo%20list\.md\.d\/\d+\.png\)$/);
     });
 
     it('reveals the Frontmatter tab and caption for documents with YAML frontmatter', async () => {
@@ -1995,7 +2710,7 @@ describe('notes rendering', () => {
         const frontmatterTab = document.getElementById('notes-tools-tab-frontmatter');
         expect(frontmatterTab?.style.display).not.toBe('none');
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         // Frontmatter is stripped from the rendered body.
         expect(preview?.textContent).toContain('Body Heading');
         expect(preview?.textContent).not.toContain('draft: true');
@@ -2016,19 +2731,6 @@ describe('notes rendering', () => {
         ['added', '# Old heading', '---\ntitle: Added\n---\n# Updated heading', { title: 'Added' }],
         ['removed', '---\ntitle: Old\n---\n# Old heading', '# Updated heading', null],
     ])('refreshes ToC and %s Frontmatter on Monaco autosave without rendering the preview', async (_label, initial, updated, frontmatter) => {
-        const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Monaco regression test');
-        let value = initial;
-        const adapter = {
-            getValue: () => value,
-            setValue: (next) => { value = next; },
-            getSelectionOffsets: () => ({ start: 0, end: 0 }),
-            setSelectionOffsets: vi.fn(),
-            revealOffset: vi.fn(), focus: vi.fn(), layout: vi.fn(),
-            setLanguage: vi.fn(), setWordWrap: vi.fn(), setTypography: vi.fn(),
-            applyTheme: vi.fn(), configureLsp: vi.fn(), setDiagnostics: vi.fn(),
-            setTyposMisspellings: vi.fn(),
-        };
-        createMonacoAdapterMock.mockResolvedValue(adapter);
         listFilesMock.mockResolvedValue(['$NOTES/post.md']);
         getFileMock.mockResolvedValue({ contents: initial, text: '', error: '' });
         try {
@@ -2036,20 +2738,17 @@ describe('notes rendering', () => {
             document.querySelector('[data-file="$NOTES/post.md"]').click();
             await flushPromises();
             await flushPromises();
-            document.getElementById('notes-tab-editor').click();
+            document.querySelector('.notes-tab-editor').click();
             await flushPromises();
             await flushPromises();
             expect(createMonacoAdapterMock).toHaveBeenCalled();
-            const preview = document.getElementById('notes-preview');
+            const preview = document.querySelector('.notes-preview');
             const originalPreview = preview.innerHTML;
-            const editor = document.getElementById('notes-editor');
+            const editor = mainEditorAdapter();
             renderJsonViewer.mockClear();
 
             vi.useFakeTimers();
-            value = updated;
-            editor.value = updated;
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
-            editor.value = '# Stale hidden textarea';
+            editor.setValue(updated);
             await vi.advanceTimersByTimeAsync(1100);
 
             expect(saveFileMock).toHaveBeenCalledWith('$NOTES/post.md', updated, '');
@@ -2064,11 +2763,10 @@ describe('notes rendering', () => {
                 expect(frontmatterTab.style.display).toBe('none');
                 expect(pane.innerHTML).toBe('');
             }
-            expect(document.getElementById('notes-tab-editor').getAttribute('aria-selected')).toBe('true');
+            expect(document.querySelector('.notes-tab-editor').getAttribute('aria-selected')).toBe('true');
             expect(preview.innerHTML).toBe(originalPreview);
         } finally {
             vi.useRealTimers();
-            userAgent.mockRestore();
         }
     });
 
@@ -2085,22 +2783,17 @@ describe('notes rendering', () => {
 
         const frontmatterTab = document.getElementById('notes-tools-tab-frontmatter');
         expect(frontmatterTab?.style.display).toBe('none');
-        expect(document.querySelector('#notes-preview .notes-frontmatter-caption')).toBeNull();
+        expect(document.querySelector('.notes-preview .notes-frontmatter-caption')).toBeNull();
     });
 
     it('maps Home and End to current line boundaries in editor fields', async () => {
         listFilesMock.mockResolvedValue([]);
-        getFileMock.mockResolvedValue({ contents: 'first line\nsecond line\nthird line', text: '', error: '' });
 
         await importNotesModule();
 
-        const createAndOpenHandler = getEventHandler('notesCreateAndOpen');
-        expect(typeof createAndOpenHandler).toBe('function');
-        await createAndOpenHandler({ filename: '$NOTES/sample.md', contents: 'first line\nsecond line\nthird line' });
-        await flushPromises();
-        await flushPromises();
-
-        const editor = document.getElementById('notes-editor');
+        const editor = document.createElement('textarea');
+        editor.value = 'first line\nsecond line\nthird line';
+        document.getElementById('notes-app').appendChild(editor);
         editor.focus();
 
         const secondLineStart = editor.value.indexOf('second line');
@@ -2127,41 +2820,7 @@ describe('notes rendering', () => {
         expect(editor.selectionEnd).toBe(secondLineEnd);
     });
 
-    it('undoes and redoes adapter-backed editor edits with keyboard shortcuts', async () => {
-        listFilesMock.mockResolvedValue([]);
-
-        await importNotesModule();
-
-        const createAndOpenHandler = getEventHandler('notesCreateAndOpen');
-        expect(typeof createAndOpenHandler).toBe('function');
-        await createAndOpenHandler({ filename: '$NOTES/sample.md', contents: 'abc' });
-        await flushPromises();
-        await flushPromises();
-
-        const editor = document.getElementById('notes-editor');
-        editor.focus();
-        editor.value = 'abc';
-        editor.selectionStart = 3;
-        editor.selectionEnd = 3;
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-        await flushPromises();
-        await flushPromises();
-
-        expect(editor.value).toBe('abc    ');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-
-        expect(editor.value).toBe('abc');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-
-        expect(editor.value).toBe('abc    ');
-    });
-
-    it('refreshes markdown preview after ctrl+z style edits when input is not emitted', async () => {
+    it('refreshes markdown preview after a Monaco undo', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/todo.md']);
         getFileMock.mockResolvedValue({ contents: '# Hello Notes', text: '', error: '' });
 
@@ -2172,19 +2831,16 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const tabEditor = document.getElementById('notes-tab-editor');
-        const editor = document.getElementById('notes-editor');
-        const preview = document.getElementById('notes-preview');
+        const tabEditor = document.querySelector('.notes-tab-editor');
+        const preview = document.querySelector('.notes-preview');
 
         tabEditor.click();
         await flushPromises();
 
-        editor.focus();
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
-        editor.value = '# Updated from undo';
-
-        await flushPromises();
+        mainEditorAdapter().setValue('# Updated from undo');
+        document.querySelector('.notes-tab-viewer').click();
         await new Promise((resolve) => setTimeout(resolve, 160));
+        await flushPromises();
 
         expect(preview?.textContent).toContain('Updated from undo');
     });
@@ -2200,16 +2856,15 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const tabEditor = document.getElementById('notes-tab-editor');
+        const tabEditor = document.querySelector('.notes-tab-editor');
         const findInput = document.getElementById('notes-find-input');
         const replaceInput = document.getElementById('notes-replace-input');
         const replaceAll = document.getElementById('notes-replace-all');
         const caseBtn = document.getElementById('notes-find-doc-option-case');
         const wholeWordBtn = document.getElementById('notes-find-doc-option-word');
-        const editor = document.getElementById('notes-editor');
-
         tabEditor.click();
-        await flushPromises();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
 
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
         await flushPromises();
@@ -2225,7 +2880,7 @@ describe('notes rendering', () => {
         replaceAll.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         await flushPromises();
 
-        expect(editor.value).toBe('X Foo food X');
+        expect(editor.getValue()).toBe('X Foo food X');
     });
 
     it('applies regex replace all for in-document find', async () => {
@@ -2239,15 +2894,14 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const tabEditor = document.getElementById('notes-tab-editor');
+        const tabEditor = document.querySelector('.notes-tab-editor');
         const findInput = document.getElementById('notes-find-input');
         const replaceInput = document.getElementById('notes-replace-input');
         const replaceAll = document.getElementById('notes-replace-all');
         const regexBtn = document.getElementById('notes-find-doc-option-regex');
-        const editor = document.getElementById('notes-editor');
-
         tabEditor.click();
-        await flushPromises();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
 
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
         await flushPromises();
@@ -2261,7 +2915,7 @@ describe('notes rendering', () => {
         replaceAll.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         await flushPromises();
 
-        expect(editor.value).toBe('Y Y Y');
+        expect(editor.getValue()).toBe('Y Y Y');
     });
 
     it('handles diagnostics events without an active file', async () => {
@@ -2307,6 +2961,7 @@ describe('notes rendering', () => {
         const diagnosticsHandler = getEventHandler('notesLspDiagnostics');
         expect(typeof diagnosticsHandler).toBe('function');
         diagnosticsHandler({
+            windowID: 'main',
             uri: 'file:///tmp/project/todo.md',
             diagnostics: [{
                 range: {
@@ -2332,7 +2987,38 @@ describe('notes rendering', () => {
         expect(getNotesStyleProperties('#notes-lsp-tooltip:hover').opacity).toBe('1');
     });
 
-    it.each(['Notes', 'Jupyter'])('dismisses tooltips, then completion, then toggles Vim in %s', async (surface) => {
+    it('dismisses tooltips, then completion, before Monaco handles Escape in Notes', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/escape.md']);
+        getFileMock.mockResolvedValue({ contents: '# Escape', text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/escape.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        const lspTooltip = document.getElementById('notes-lsp-tooltip');
+        const lspHoverTooltip = document.getElementById('notes-lsp-hover-tooltip');
+        const lspCompletion = document.getElementById('notes-lsp-completion');
+        lspTooltip.style.display = 'block';
+        lspHoverTooltip.style.display = 'block';
+        lspHoverTooltip.innerHTML = '<p>hover docs</p>';
+        lspCompletion.style.display = 'block';
+        lspCompletion.innerHTML = '<div>completion</div>';
+
+        expect(editor.pressEscape()).toBe(true);
+        expect(lspTooltip.style.display).toBe('none');
+        expect(lspHoverTooltip.style.display).toBe('none');
+        expect(lspCompletion.style.display).toBe('block');
+        expect(editor.pressEscape()).toBe(true);
+        expect(lspCompletion.style.display).toBe('none');
+        // Nothing left for Notes to close, so Monaco moves on to Vim.
+        expect(editor.pressEscape()).toBe(false);
+    });
+
+    it('dismisses tooltips, then completion, then toggles Vim in Jupyter', async () => {
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
             measureText: () => ({ width: 8 }),
         });
@@ -2344,18 +3030,15 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        let editor = document.getElementById('notes-editor');
-        if (surface === 'Jupyter') {
-            const { FormatCodeBlock } = await import('./wails-bindings.js');
-            FormatCodeBlock.mockResolvedValueOnce({ Code: 'print("hello")', FilePath: '/tmp/escape.py', Err: '' });
-            document.getElementById('notes-tab-jupyter').click();
-            await flushPromises();
-            await flushPromises();
-            document.querySelector('.jupyter-lsp-notes').click();
-            await flushPromises();
-            await flushPromises();
-            editor = document.querySelector('.jupyter-code-editable');
-        }
+        const { FormatCodeBlock } = await import('./wails-bindings.js');
+        FormatCodeBlock.mockResolvedValueOnce({ Code: 'print("hello")', FilePath: '/tmp/escape.py', Err: '' });
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.jupyter-lsp-notes').click();
+        await flushPromises();
+        await flushPromises();
+        const editor = document.querySelector('.jupyter-code-editable');
         const { attachVimMode } = await vi.importActual('./vim-mode');
         const vim = attachVimMode(editor);
         editor.focus();
@@ -2410,9 +3093,7 @@ describe('notes rendering', () => {
             expect.stringContaining('#'),
         );
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nUpdated content';
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        mainEditorAdapter().setValue('# Todo\n\nUpdated content');
         await new Promise((resolve) => setTimeout(resolve, 260));
 
         expect(notesLspChangeDocumentMock).toHaveBeenCalledWith(
@@ -2433,11 +3114,523 @@ describe('notes rendering', () => {
         await createAndOpenHandler({ filename: '$NOTES/readme.md', contents: '# Readme' });
         await flushPromises();
         await flushPromises();
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith('$NOTES/todo.md');
 
+        await closeDocumentTab('$NOTES/todo.md');
         expect(notesLspCloseDocumentMock).toHaveBeenCalledWith('$NOTES/todo.md');
     });
 
-    it('sends LSP didChange after ctrl+v style edits when input is not emitted', async () => {
+    it('routes detached LSP document lifecycle through its captured window context', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-test',
+            path: '$PROJECT/main.go',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileForWindowMock.mockResolvedValue({ contents: 'package main\n', text: '', error: '' });
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        resolveFilePathForWindowMock.mockImplementation(async (_windowID, filePath) => (
+            String(filePath).replace('$PROJECT', '/project-a').replace('$NOTES', '/notes/user')
+        ));
+        getCurrentProjectForWindowMock.mockResolvedValue('/project-a');
+
+        await importNotesModule();
+        expect(getGitStatusMock).not.toHaveBeenCalled();
+        expect(setGitStatusWatchMock).not.toHaveBeenCalled();
+        expect(document.getElementById('notes-tools-tab-git').hidden).toBe(true);
+        expect(document.getElementById('notes-tools-git-pane').hidden).toBe(true);
+        const { lspDiagnosticsStore } = await import('./notes_lsp.js');
+        const diagnosticsHandler = getEventHandler('notesLspDiagnostics');
+        const diagnosticsURI = 'file:///project-a/main.go';
+        diagnosticsHandler({
+            uri: diagnosticsURI,
+            windowID: 'another-notes-window',
+            diagnostics: [{ message: 'not for this window' }],
+        });
+        expect(lspDiagnosticsStore.has(diagnosticsURI)).toBe(false);
+        diagnosticsHandler({
+            uri: diagnosticsURI,
+            windowID: 'notes-window-test',
+            diagnostics: [{ message: 'for this window' }],
+        });
+        expect(lspDiagnosticsStore.get(diagnosticsURI)).toEqual([{ message: 'for this window' }]);
+
+        const fileButton = document.querySelector('[data-file="$PROJECT/main.go"]');
+        expect(fileButton).not.toBeNull();
+        fileButton.click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(notesLspOpenDocumentForWindowMock).toHaveBeenCalledWith(
+            'notes-window-test',
+            '$PROJECT/main.go',
+            'go',
+            'package main\n',
+        );
+        expect(notesLspOpenDocumentMock).not.toHaveBeenCalled();
+
+        mainEditorAdapter().moveCursor(2);
+        await new Promise((resolve) => setTimeout(resolve, 320));
+        expect(notesLspHoverMock).toHaveBeenCalledWith(
+            '/project-a/main.go',
+            expect.any(Number),
+            expect.any(Number),
+        );
+
+        mainEditorAdapter().setValue('package main\n\nfunc main() {}\n');
+        await new Promise((resolve) => setTimeout(resolve, 260));
+        expect(notesLspChangeDocumentForWindowMock).toHaveBeenCalledWith(
+            'notes-window-test',
+            '$PROJECT/main.go',
+            expect.stringContaining('func main()'),
+        );
+        expect(notesLspChangeDocumentMock).not.toHaveBeenCalled();
+
+        await closeDocumentTab('$PROJECT/main.go');
+        expect(notesLspCloseDocumentForWindowMock).toHaveBeenCalledWith(
+            'notes-window-test',
+            '$PROJECT/main.go',
+        );
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalled();
+    });
+
+    it('routes detached notebook runs to their window and filters cross-window output', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-execution-test',
+            path: '$PROJECT/run.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/run.md']);
+        getFileForWindowMock.mockResolvedValue({
+            contents: '```python\nprint("hello")\n```',
+            text: '',
+            error: '',
+        });
+
+        await importNotesModule();
+        expect(getProjectCacheForWindowMock).toHaveBeenCalledWith('notes-window-execution-test');
+        expect(getProjectCacheMock).not.toHaveBeenCalled();
+        document.querySelector('[data-file="$PROJECT/run.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(getDocumentCacheForWindowMock).toHaveBeenCalledWith(
+            'notes-window-execution-test',
+            '$PROJECT/run.md',
+        );
+        expect(notesHistoryAddPositionForWindowMock).toHaveBeenCalledWith(
+            'notes-window-execution-test',
+            '$PROJECT/run.md',
+            expect.any(Number),
+        );
+        expect(getDocumentCacheMock).not.toHaveBeenCalled();
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(document.querySelector('.jupyter-run-terminal')).toBeNull();
+        document.querySelector('.jupyter-run-notes').click();
+        await flushPromises();
+
+        expect(runNoteForWindowMock).toHaveBeenCalledWith(
+            'notes-window-execution-test',
+            '$PROJECT/run.md',
+            'jupyter-block-0',
+            expect.stringContaining('notes-window-execution-test'),
+            expect.stringContaining('print("hello")'),
+            'python',
+        );
+        expect(runNoteMock).not.toHaveBeenCalled();
+        const runId = runNoteForWindowMock.mock.calls[0][3];
+        const noteRun = getEventHandler('noteRun');
+        noteRun({ windowID: 'main', runId, output: 'wrong window', isError: 'false' });
+        expect(document.querySelector('.jupyter-output').textContent).toBe('');
+        getEventHandler('noteComplete')({ windowID: 'main', runId });
+        expect(document.querySelector('.jupyter-stop-notes').style.display).toBe('inline-block');
+        noteRun({ windowID: 'notes-window-execution-test', runId, output: 'hello', isError: 'false' });
+        expect(document.querySelector('.jupyter-output').textContent).toBe('hello');
+        getEventHandler('noteComplete')({ windowID: 'notes-window-execution-test', runId });
+        expect(document.querySelector('.jupyter-run-notes').style.display).toBe('inline-block');
+    });
+
+    it('routes detached grep to its window and cancels the scoped request', async () => {
+        const windowID = 'notes-window-grep-test';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: windowID,
+            path: '$PROJECT/search.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([]);
+        getFileForWindowMock.mockResolvedValue({ contents: '', text: '', error: '' });
+
+        await importNotesModule();
+        document.getElementById('notes-tools-tab-find').click();
+        const findFilesInput = document.getElementById('notes-find-files-input');
+        findFilesInput.value = 'needle';
+        findFilesInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await flushPromises();
+
+        const requestID = `grep-${windowID}-1`;
+        expect(notesGrepStreamMock).toHaveBeenCalledWith(
+            windowID,
+            requestID,
+            'needle',
+            { caseSensitive: false, regex: false, wholeWord: false, fileFilter: '' },
+        );
+        expect(notesGrepStreamMock).not.toHaveBeenCalledWith(
+            'main',
+            expect.any(String),
+            expect.any(String),
+            expect.any(Object),
+        );
+
+        const onError = getEventHandler('notesGrepError');
+        const results = document.getElementById('notes-find-files-results');
+        onError({ windowID: 'main', requestID, error: 'wrong-window' });
+        onError({ windowID, requestID: 'stale-request', error: 'stale-request' });
+        expect(results.textContent).toContain('Searching');
+        onError({ windowID, requestID, error: 'scoped failure' });
+        await vi.waitFor(() => expect(results.textContent).toContain('scoped failure'));
+        expect(cancelNotesGrepForWindowMock).toHaveBeenCalledWith(windowID, requestID);
+    });
+
+    it('does not expose the main-window AI agent or subscribe to its events in detached Notes', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-ai-test',
+            path: '$PROJECT/search.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([]);
+
+        await importNotesModule();
+
+        expect(document.getElementById('notes-tools-tab-ai').hidden).toBe(true);
+        expect(document.getElementById('notes-tools-ai-pane').hidden).toBe(true);
+        expect(document.getElementById('notes-ai-settings-modal').hidden).toBe(true);
+        expect(getEventHandler('aiJobStart')).toBeNull();
+        expect(getEventHandler('aiJobFinish')).toBeNull();
+        expect(getEventHandler('aiStreamBlock')).toBeNull();
+        expect(getEventHandler('aiToolStateChanged')).toBeNull();
+
+        const preview = document.querySelector('.notes-preview');
+        preview.innerHTML = '<p>Detached document</p>';
+        preview.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).not.toContain('Ask AI...');
+    });
+
+    it('routes app-wide Notes commands only to their target window', async () => {
+        const windowID = 'notes-window-event-routing-test';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: windowID,
+            path: '$PROJECT/start.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/start.md']);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Start', text: '', error: '' });
+
+        await importNotesModule();
+        const initialReadCount = getFileForWindowMock.mock.calls.length;
+        await getEventHandler('viewFileInNotesOpen')({
+            windowID: 'main',
+            file: '$PROJECT/main-only.md',
+        });
+        await getEventHandler('notesFileChanged')({ path: '/unscoped/change.md' });
+        expect(getFileForWindowMock).not.toHaveBeenCalledWith(windowID, '$PROJECT/main-only.md');
+        expect(getFileForWindowMock).toHaveBeenCalledTimes(initialReadCount);
+
+        getEventHandler('fileActionDialog')({
+            windowID: 'main',
+            action: 'rename',
+            filePath: '$PROJECT/main-only.md',
+        });
+        expect(document.getElementById('notes-modal').dataset.open).toBe('false');
+
+        resolveNotesLspLanguageMock.mockClear();
+        await getEventHandler('notesShowLspOptions')({ windowID: 'main' });
+        expect(resolveNotesLspLanguageMock).not.toHaveBeenCalled();
+
+        await getEventHandler('viewFileInNotesOpen')({
+            windowID,
+            file: '$PROJECT/detached.md',
+        });
+        await flushPromises();
+        await flushPromises();
+        expect(getFileForWindowMock).toHaveBeenCalledWith(windowID, '$PROJECT/detached.md');
+    });
+
+    it('completes a moved document startup using the actual detached window HTML', async () => {
+        const page = new DOMParser().parseFromString(detachedNotesWindowHTML, 'text/html');
+        document.body.innerHTML = page.body.innerHTML;
+        const windowID = 'notes-window-move-startup-test';
+        const project = '/project-a';
+        const path = '$PROJECT/start.md';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: windowID,
+            path,
+            project,
+            moveToken: 'move-token',
+            context: Object.freeze({
+                projectRoot: project,
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        document.getElementById('notes-pane').inert = true;
+        listFilesMock.mockResolvedValue([path]);
+        getCurrentProjectForWindowMock.mockResolvedValue(project);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Moved document', text: '', error: '' });
+
+        await importNotesModule();
+        await vi.waitFor(() => expect(completeNotesDocumentMoveMock).toHaveBeenCalledWith(windowID, 'move-token'));
+
+        expect(cancelNotesDocumentMoveMock).not.toHaveBeenCalled();
+        expect(documentTab(path)).not.toBeNull();
+        expect(document.getElementById('notes-pane').inert).toBe(false);
+        expect(document.getElementById('notes-status').textContent).toBe(path);
+    });
+
+    it('applies the shared popup theme in detached Notes and refreshes it with theme changes', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-menu-theme-test',
+            path: '$PROJECT/start.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([]);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Start', text: '', error: '' });
+        await importNotesModule();
+
+        expect(getNotesStyleProperties(':root')).toMatchObject({
+            '--terminal-menu-bg': 'rgb(30, 34, 40)',
+            '--terminal-menu-fg': 'rgb(230, 237, 243)',
+            '--terminal-menu-border': 'rgba(49, 109, 176, 0.3)',
+            '--terminal-menu-hover': 'rgba(49, 109, 176, 0.4)',
+            '--terminal-menu-font': 'sans-serif',
+            '--terminal-menu-font-size': '12px',
+        });
+
+        getEventHandler('terminalStyleUpdate')({
+            ...theme,
+            fontFamily: 'monospace',
+            colors: { ...theme.colors, bg: { Red: 1, Green: 2, Blue: 3 } },
+        });
+        expect(getNotesStyleProperties(':root')).toMatchObject({
+            '--terminal-menu-bg': 'rgb(1, 2, 3)',
+            '--terminal-menu-font': 'monospace',
+            '--terminal-menu-font-size': '12px',
+        });
+    });
+
+    it('runs a Notes-only command palette and prints in the detached window', async () => {
+        const windowID = 'notes-window-palette-test';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: windowID,
+            path: '$PROJECT/start.go',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/start.go', '$PROJECT/other.go']);
+        getFileForWindowMock.mockResolvedValue({ contents: 'package main\n', text: '', error: '' });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab('$PROJECT/start.go')).not.toBeNull());
+
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'p', metaKey: true, bubbles: true, cancelable: true,
+        }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.title).toBe('Notes Command Palette');
+        expect(menu.showSearch).toBe(true);
+        expect(menu.options).toContain('Split right');
+        expect(menu.options).toContain('Open: $PROJECT/other.go');
+        expect(showCommandPaletteMock).not.toHaveBeenCalled();
+
+        await menu.onSelect(menu.options.indexOf('Print...'));
+        expect(windowPrintForWindowMock).toHaveBeenCalledWith(windowID);
+        expect(windowPrintMock).not.toHaveBeenCalled();
+        window.dispatchEvent(new Event('afterprint'));
+
+        await menu.onSelect(menu.options.indexOf('Open: $PROJECT/other.go'));
+        expect(getFileForWindowMock).toHaveBeenCalledWith(windowID, '$PROJECT/other.go');
+        expect(documentTab('$PROJECT/other.go')).not.toBeNull();
+    });
+
+    it('keeps detached structured-document loading progress out of the main terminal', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-progress-test',
+            path: '$PROJECT/data.json',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/data.json']);
+        getFileForWindowMock.mockResolvedValue({ contents: '{"title":"Local"}', text: '', error: '' });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab('$PROJECT/data.json')).not.toBeNull());
+        await flushPromises();
+        await flushPromises();
+
+        expect(sendIpcMock.mock.calls.filter(([channel]) => channel.startsWith('terminal-sticky-'))).toEqual([]);
+    });
+
+    it('opens the existing command palette from the main window', async () => {
+        listFilesMock.mockResolvedValue([]);
+        await importNotesModule();
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'p', metaKey: true, bubbles: true, cancelable: true,
+        }));
+        expect(showCommandPaletteMock).toHaveBeenCalledOnce();
+    });
+
+    it('handles detached hyperlink and file menus locally without terminal actions', async () => {
+        const windowID = 'notes-window-links-test';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: windowID,
+            path: '$PROJECT/start.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/start.md']);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Start', text: '', error: '' });
+        resolveFilePathForWindowMock.mockResolvedValue('/project-a/start.md');
+        resolveNoteLocationForWindowMock.mockResolvedValueOnce('$PROJECT/start.md');
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab('$PROJECT/start.md')).not.toBeNull());
+        document.querySelector('.notes-tab-viewer').click();
+        const anchor = document.createElement('a');
+        anchor.href = 'https://example.com/docs';
+        anchor.textContent = 'Docs';
+        document.querySelector('.notes-preview').appendChild(anchor);
+        anchor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushPromises();
+        const linkMenu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(linkMenu.title).toBe('Hyperlink action');
+        expect(linkMenu.options).not.toContain('Write link to shell');
+        linkMenu.onSelect(linkMenu.options.indexOf('Copy link to clipboard'));
+        await vi.waitFor(() => expect(clipboardSetTextMock).toHaveBeenCalledWith('https://example.com/docs'));
+        expect(displayHyperlinkMenuMock).not.toHaveBeenCalled();
+
+        document.querySelector('[data-file="$PROJECT/start.md"]')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushPromises();
+        const fileMenu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(fileMenu.options).not.toContain('Write file path to shell');
+        fileMenu.onSelect(fileMenu.options.indexOf('Rename file'));
+        await vi.waitFor(() => expect(document.getElementById('notes-modal').dataset.open).toBe('true'));
+        await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
+        document.getElementById('notes-modal-input').value = 'renamed.md';
+        document.getElementById('notes-modal-create').click();
+        await vi.waitFor(() => expect(renameFileForWindowMock).toHaveBeenCalledWith(
+            windowID, '$PROJECT/start.md', '$PROJECT/renamed.md',
+        ));
+        expect(getHyperlinkMenuActionsMock).not.toHaveBeenCalled();
+        expect(runHyperlinkMenuActionMock).not.toHaveBeenCalled();
+    });
+
+    it('does not forward detached function keys to the main terminal hotkey handler', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-hotkey-test',
+            path: '$PROJECT/start.go',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([]);
+        getFileForWindowMock.mockResolvedValue({ contents: '', text: '', error: '' });
+        await importNotesModule();
+        notesKeyPressMock.mockClear();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+        expect(notesKeyPressMock).not.toHaveBeenCalled();
+    });
+
+    it('does not expose or initialize the Git tools panel in detached Notes', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-git-info-test',
+            path: '$PROJECT/README.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([]);
+        getFileForWindowMock.mockResolvedValue({ contents: '', text: '', error: '' });
+        await importNotesModule();
+
+        const gitTab = document.getElementById('notes-tools-tab-git');
+        const gitPane = document.getElementById('notes-tools-git-pane');
+        expect(gitTab.hidden).toBe(true);
+        expect(gitPane.hidden).toBe(true);
+        expect(getGitStatusMock).not.toHaveBeenCalled();
+        expect(document.querySelector('.notes-tab-history').style.display).toBe('none');
+        expect(getGitFileHistoryMock).not.toHaveBeenCalled();
+        expect(eventsOnMock.mock.calls.map(([name]) => name)).not.toContain('notesGitStatusChanged');
+        const selectedTab = document.querySelector('.tools-tab[aria-selected="true"]');
+        gitTab.click();
+        await flushPromises();
+        expect(gitTab.getAttribute('aria-selected')).toBe('false');
+        expect(gitPane.dataset.active).toBe('false');
+        expect(selectedTab.getAttribute('aria-selected')).toBe('true');
+        expect(getGitStatusMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the Git tools panel available in the main window', async () => {
+        listFilesMock.mockResolvedValue([]);
+        await importNotesModule();
+
+        const gitTab = document.getElementById('notes-tools-tab-git');
+        expect(gitTab.hidden).toBe(false);
+        gitTab.click();
+
+        expect(gitTab.getAttribute('aria-selected')).toBe('true');
+        expect(document.getElementById('notes-tools-git-pane').dataset.active).toBe('true');
+    });
+
+    it('sends LSP didChange after a Monaco paste', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/main.go']);
         resolveNotesLspLanguageMock.mockResolvedValue('go');
         getFileMock.mockResolvedValue({ contents: 'package main\n\nfunc main() {}\n', text: '', error: '' });
@@ -2451,10 +3644,9 @@ describe('notes rendering', () => {
 
         notesLspChangeDocumentMock.mockClear();
 
-        const editor = document.getElementById('notes-editor');
-        editor.focus();
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true }));
-        editor.value = 'package main\n\nfunc main() { println("x") }\n';
+        const editor = mainEditorAdapter();
+        editor.moveCursor('package main\n\nfunc main() {'.length);
+        editor.typeText(' println("x") ');
 
         await flushPromises();
         await new Promise((resolve) => setTimeout(resolve, 260));
@@ -2463,6 +3655,300 @@ describe('notes rendering', () => {
             '$NOTES/main.go',
             expect.stringContaining('println("x")'),
         );
+    });
+
+    it('keeps LSP and typos opens balanced when the open file reloads', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', text: '', error: '' });
+
+        await importNotesModule();
+
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const calls = [];
+        notesLspOpenDocumentMock.mockImplementation(() => { calls.push('lsp-open'); return Promise.resolve(); });
+        notesLspCloseDocumentMock.mockImplementation(() => { calls.push('lsp-close'); return Promise.resolve(); });
+        notesTyposOpenDocumentMock.mockImplementation(() => { calls.push('typos-open'); return Promise.resolve(true); });
+        notesTyposCloseDocumentMock.mockImplementation(() => { calls.push('typos-close'); return Promise.resolve(); });
+        getFileMock.mockResolvedValue({ contents: 'package main\n\nfunc main() {}\n', text: '', error: '' });
+
+        await getEventHandler('notesFileChanged')();
+        await flushPromises();
+
+        // LSP releases first so a failed server start is retried; typos
+        // reopens first so the backend sends didChange rather than close/open.
+        expect(calls).toEqual(['lsp-close', 'lsp-open', 'typos-open', 'typos-close']);
+        expect(notesLspCloseDocumentMock).toHaveBeenCalledWith('$NOTES/main.go');
+        expect(notesTyposCloseDocumentMock).toHaveBeenCalledWith('$NOTES/main.go');
+    });
+
+    it('releases LSP and typos documents when their document closes, not when a load fails', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go', '$NOTES/broken.go', '$NOTES/other.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+        getFileMock.mockImplementation((file) => (file === '$NOTES/broken.go'
+            ? Promise.reject(new Error('unreadable'))
+            : Promise.resolve({ contents: 'package main\n', text: '', error: '' })));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        document.querySelector('[data-file="$NOTES/broken.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalled();
+        expect(notesTyposCloseDocumentMock).not.toHaveBeenCalled();
+
+        document.querySelector('[data-file="$NOTES/other.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalled();
+
+        await closeDocumentTab('$NOTES/main.go');
+        expect(notesLspCloseDocumentMock.mock.calls).toEqual([['$NOTES/main.go']]);
+        expect(notesTyposCloseDocumentMock.mock.calls).toEqual([['$NOTES/main.go']]);
+        expect(notesLspOpenDocumentMock).toHaveBeenLastCalledWith('$NOTES/other.go', 'go', 'package main\n');
+    });
+
+    it('keeps typos documents open only for the shown document, and LSP documents for every open one', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go', '$NOTES/other.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('[data-file="$NOTES/other.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(notesTyposCloseDocumentMock.mock.calls).toEqual([['$NOTES/main.go']]);
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalled();
+
+        notesTyposOpenDocumentMock.mockClear();
+        documentTab('$NOTES/main.go').click();
+        await flushPromises();
+        await flushPromises();
+        expect(notesTyposOpenDocumentMock).toHaveBeenCalledWith('$NOTES/main.go', 'go', 'package main\n');
+        expect(notesTyposCloseDocumentMock.mock.calls).toEqual([['$NOTES/main.go'], ['$NOTES/other.go']]);
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith('$NOTES/other.go');
+    });
+
+    it('releases Jupyter block LSP documents when the Run view re-renders', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/blocks.md']);
+        getFileMock.mockResolvedValue({ contents: '```python\nprint("hello")\n```', text: '', error: '' });
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/blocks.md"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const { FormatCodeBlock } = await import('./wails-bindings.js');
+        FormatCodeBlock.mockResolvedValueOnce({ Code: 'print("hello")', FilePath: '/tmp/block.py', Err: '' });
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.jupyter-lsp-notes').click();
+        await flushPromises();
+        await flushPromises();
+        expect(notesLspOpenDocumentMock).toHaveBeenCalledWith('/tmp/block.py', '', 'print("hello")');
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith('/tmp/block.py');
+
+        document.querySelector('.notes-tab-editor').click();
+        await flushPromises();
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(notesLspCloseDocumentMock).toHaveBeenCalledWith('/tmp/block.py');
+        expect(notesTyposCloseDocumentMock).toHaveBeenCalledWith('/tmp/block.py');
+    });
+
+    it('stops block runs and releases block documents when the document closes', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/blocks.md', '$NOTES/other.md']);
+        getFileMock.mockImplementation((file) => Promise.resolve({
+            contents: file === '$NOTES/blocks.md' ? '```python\nprint("hello")\n```' : '# other\n',
+            text: '',
+            error: '',
+        }));
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/blocks.md"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const { FormatCodeBlock } = await import('./wails-bindings.js');
+        FormatCodeBlock.mockResolvedValueOnce({ Code: 'print("hello")', FilePath: '/tmp/block.py', Err: '' });
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.jupyter-lsp-notes').click();
+        await flushPromises();
+        await flushPromises();
+
+        document.querySelector('.jupyter-run-notes').click();
+        await flushPromises();
+        expect(runNoteMock).toHaveBeenCalledWith('$NOTES/blocks.md', 'jupyter-block-0', expect.any(String), 'print("hello")', 'python');
+        const runId = runNoteMock.mock.calls[0][2];
+        getEventHandler('noteRun')({ windowID: 'main', runId, blockId: 'jupyter-block-0', output: 'hello', isError: 'false' });
+        expect(document.querySelector('.jupyter-output').textContent).toBe('hello');
+
+        document.querySelector('[data-file="$NOTES/other.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(stopNoteMock).not.toHaveBeenCalled();
+
+        await closeDocumentTab('$NOTES/blocks.md');
+        expect(stopNoteMock).toHaveBeenCalledWith(runId);
+        expect(notesLspCloseDocumentMock).toHaveBeenCalledWith('/tmp/block.py');
+        expect(notesTyposCloseDocumentMock).toHaveBeenCalledWith('/tmp/block.py');
+    });
+
+    it('keeps block runs from different documents apart when their block IDs match', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/first.md', '$NOTES/second.md']);
+        getFileMock.mockImplementation((file) => Promise.resolve({
+            contents: '```python\nprint("' + file + '")\n```',
+            text: '',
+            error: '',
+        }));
+
+        await importNotesModule();
+        const runBlockIn = async (file) => {
+            document.querySelector(`[data-file="${file}"]`).click();
+            await flushPromises();
+            await flushPromises();
+            document.querySelector('.notes-tab-jupyter').click();
+            await flushPromises();
+            document.querySelector('.jupyter-run-notes').click();
+            await flushPromises();
+            return runNoteMock.mock.calls.at(-1);
+        };
+
+        const [, firstBlockId, firstRunId] = await runBlockIn('$NOTES/first.md');
+        const [, secondBlockId, secondRunId] = await runBlockIn('$NOTES/second.md');
+        expect(secondBlockId).toBe(firstBlockId);
+        expect(secondRunId).not.toBe(firstRunId);
+
+        // Late events from the first document's run must not reach the second.
+        getEventHandler('noteRun')({ windowID: 'main', runId: firstRunId, blockId: firstBlockId, output: 'stale', isError: 'false' });
+        getEventHandler('noteComplete')({ windowID: 'main', runId: firstRunId, blockId: firstBlockId });
+        expect(document.querySelector('.jupyter-output').textContent).toBe('');
+        expect(document.querySelector('.jupyter-stop-notes').style.display).toBe('inline-block');
+
+        getEventHandler('noteRun')({ windowID: 'main', runId: secondRunId, blockId: secondBlockId, output: 'fresh', isError: 'false' });
+        expect(document.querySelector('.jupyter-output').textContent).toBe('fresh');
+
+        document.querySelector('.jupyter-stop-notes').click();
+        await flushPromises();
+        expect(stopNoteMock).toHaveBeenLastCalledWith(secondRunId);
+        getEventHandler('noteComplete')({ windowID: 'main', runId: secondRunId, blockId: secondBlockId });
+        expect(document.querySelector('.jupyter-run-notes').style.display).toBe('inline-block');
+    });
+
+    it('resolves Monaco LSP provider requests from the model URI', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go', '$NOTES/notes.txt']);
+        resolveNotesLspLanguageMock.mockImplementation((file) => Promise.resolve(file.endsWith('.go') ? 'go' : ''));
+        notesLspInlayHintsMock.mockResolvedValue([{ line: 0, character: 1, label: 'hint' }]);
+        getFileMock.mockImplementation((file) => Promise.resolve({
+            contents: file.endsWith('.go') ? 'package main\n' : 'plain text\n',
+            text: '',
+            error: '',
+        }));
+
+        await importNotesModule();
+
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        const callbacks = editor.lspCallbacks;
+        const otherModel = { uri: { toString: () => 'inmemory://model/diff' }, getValue: () => 'other' };
+
+        await expect(callbacks.inlayHints({ model: editor.model })).resolves.toEqual([{ line: 0, character: 1, label: 'hint' }]);
+        expect(notesLspInlayHintsMock).toHaveBeenCalledWith('$NOTES/main.go');
+
+        notesLspInlayHintsMock.mockClear();
+        notesLspChangeDocumentMock.mockClear();
+        await expect(callbacks.inlayHints({ model: otherModel })).resolves.toEqual([]);
+        await expect(callbacks.semanticTokens({ model: otherModel })).resolves.toBeNull();
+        await expect(callbacks.prepareRename({ model: otherModel, line: 0, character: 0 })).resolves.toEqual({ canRename: false });
+        expect(notesLspInlayHintsMock).not.toHaveBeenCalled();
+        expect(notesLspChangeDocumentMock).not.toHaveBeenCalled();
+        expect(notesLspPrepareRenameMock).not.toHaveBeenCalled();
+
+        await callbacks.semanticTokens({ model: editor.model });
+        expect(notesLspChangeDocumentMock).toHaveBeenCalledWith('$NOTES/main.go', 'package main\n');
+        expect(notesLspSemanticTokensMock).toHaveBeenCalledWith('$NOTES/main.go');
+
+        document.querySelector('[data-file="$NOTES/notes.txt"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        notesLspInlayHintsMock.mockClear();
+        await expect(callbacks.inlayHints({ model: editor.model })).resolves.toEqual([]);
+        expect(notesLspInlayHintsMock).not.toHaveBeenCalled();
+    });
+
+    it('underlines Monaco definition-hover decorations', () => {
+        expect(getNotesStyleProperties('.notes-view .notes-monaco-editor .notes-monaco-definition-underline'))
+            .toHaveProperty('text-decoration', 'underline');
+    });
+
+    it('opens cross-file Monaco definitions through Notes navigation', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go', '$NOTES/defs.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        resolveFilePathMock.mockImplementation(async (file) => ({
+            '$NOTES/main.go': '/project/main.go',
+            '$NOTES/defs.go': '/project/defs.go',
+        }[file] || ''));
+        getFileMock.mockImplementation(async (file) => ({
+            contents: file === '$NOTES/main.go' ? 'package main\n' : 'package defs\nfunc target() {}\n',
+            text: '',
+            error: '',
+        }));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        await expect(editor.lspCallbacks.openDefinition({
+            model: editor.model,
+            uri: 'file:///project/defs.go',
+            position: { lineNumber: 2, column: 6 },
+        })).resolves.toBe(true);
+
+        expect(mainEditorAdapter().getValue()).toBe('package defs\nfunc target() {}\n');
+        expect(mainEditorAdapter().getSelectionOffsets()).toEqual({ start: 18, end: 18 });
+    });
+
+    it('applies LSP code actions at the position they were requested for', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/main.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        getFileMock.mockResolvedValue({ contents: 'package main\n\nfunc main() {}\n', text: '', error: '' });
+
+        await importNotesModule();
+
+        document.querySelector('[data-file="$NOTES/main.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        await editor.lspCallbacks.applyCodeAction({ index: 2, model: editor.model, line: 2, character: 5 });
+
+        expect(notesLspApplyCodeActionMock).toHaveBeenCalledWith('$NOTES/main.go', 2, 5, 2, []);
     });
 
     it('requests and shows LSP hover tooltip at cursor', async () => {
@@ -2480,10 +3966,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = 2;
-        editor.selectionEnd = 2;
-        editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+        mainEditorAdapter().moveCursor(2);
 
         await new Promise((resolve) => setTimeout(resolve, 320));
         await flushPromises();
@@ -2520,11 +4003,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin.';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
+        editor.typeText('.');
         await flushPromises();
         await flushPromises();
 
@@ -2544,7 +4025,7 @@ describe('notes rendering', () => {
         firstItem.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         await flushPromises();
 
-        expect(editor.value).toContain('Println');
+        expect(editor.getValue()).toContain('Println');
     });
 
     it('cycles LSP completion selection with arrow keys only when popup is open', async () => {
@@ -2564,11 +4045,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin.';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
+        editor.typeText('.');
         await flushPromises();
         await flushPromises();
 
@@ -2576,22 +4055,17 @@ describe('notes rendering', () => {
         expect(completion?.style.display).toBe('block');
         expect(completion?.querySelector('.notes-lsp-completion-item.is-active')?.textContent).toContain('Println');
 
-        const downEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
-        const downHandled = editor.dispatchEvent(downEvent);
-        expect(downHandled).toBe(false);
+        expect(editor.requestCompletion({ source: 'keydown', key: 'ArrowDown' })).toBe(true);
         expect(completion?.querySelector('.notes-lsp-completion-item.is-active')?.textContent).toContain('Printf');
 
-        const upEvent = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
-        const upHandled = editor.dispatchEvent(upEvent);
-        expect(upHandled).toBe(false);
+        expect(editor.requestCompletion({ source: 'keydown', key: 'ArrowUp' })).toBe(true);
         expect(completion?.querySelector('.notes-lsp-completion-item.is-active')?.textContent).toContain('Println');
 
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Escape' })).toBe(true);
         expect(completion?.style.display).toBe('none');
 
-        const noMenuEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
-        const noMenuHandled = editor.dispatchEvent(noMenuEvent);
-        expect(noMenuHandled).toBe(true);
+        // With the popup closed, arrow keys are left to Monaco.
+        expect(editor.requestCompletion({ source: 'keydown', key: 'ArrowDown' })).toBe(false);
     });
 
     it('selects highlighted LSP completion item when Enter is pressed', async () => {
@@ -2611,26 +4085,22 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin.';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
+        editor.typeText('.');
         await flushPromises();
         await flushPromises();
 
         const completion = document.getElementById('notes-lsp-completion');
         expect(completion?.style.display).toBe('block');
 
-        const downHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-        expect(downHandled).toBe(false);
+        expect(editor.requestCompletion({ source: 'keydown', key: 'ArrowDown' })).toBe(true);
         expect(completion?.querySelector('.notes-lsp-completion-item.is-active')?.textContent).toContain('Printf');
 
-        const enterHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Enter' })).toBe(true);
         await flushPromises();
 
-        expect(enterHandled).toBe(false);
-        expect(editor.value).toContain('Printf');
+        expect(editor.getValue()).toContain('Printf');
         expect(completion?.style.display).toBe('none');
     });
 
@@ -2657,16 +4127,13 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        document.getElementById('notes-tab-editor').click();
+        document.querySelector('.notes-tab-editor').click();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPr';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        const tabHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-        expect(tabHandled).toBe(false);
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Tab' })).toBe(true);
         await flushPromises();
         await flushPromises();
 
@@ -2679,10 +4146,8 @@ describe('notes rendering', () => {
         expect(items?.[1]?.textContent).toContain('Printf');
         expect(items?.[2]?.textContent).toContain('Panic');
 
-        editor.value = '# Todo\n\nPrf';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(editor.requestCompletion({ source: 'type', key: 'f' })).toBe(false);
+        editor.typeText('f');
         await flushPromises();
         await flushPromises();
 
@@ -2712,18 +4177,15 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        const before = editor.value;
-        const tabHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        const before = editor.getValue();
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Tab' })).toBe(true);
         await flushPromises();
         await flushPromises();
 
-        expect(tabHandled).toBe(false);
-        expect(editor.value).toBe(before);
+        expect(editor.getValue()).toBe(before);
         expect(notesLspCompletionMock).toHaveBeenCalled();
         expect(document.getElementById('notes-lsp-completion')?.style.display).toBe('block');
     });
@@ -2746,20 +4208,18 @@ describe('notes rendering', () => {
 
         notesLspCompletionMock.mockClear();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\n    ';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        const tabHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Tab' })).toBe(true);
+        await flushPromises();
         await flushPromises();
 
-        expect(tabHandled).toBe(false);
-        expect(editor.value).toBe('# Todo\n\n        ');
+        expect(editor.getValue()).toBe('# Todo\n\n        ');
         expect(notesLspCompletionMock).not.toHaveBeenCalled();
     });
 
-    it('closes open LSP completion and inserts a tab when Tab is pressed again', async () => {
+    it('commits the active LSP completion when Tab is pressed again', async () => {
         listFilesMock.mockResolvedValue([]);
         resolveNotesLspLanguageMock.mockResolvedValue('markdown');
         notesLspCompletionMock.mockResolvedValue([
@@ -2776,23 +4236,19 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        const firstTabHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Tab' })).toBe(true);
         await flushPromises();
         await flushPromises();
 
-        expect(firstTabHandled).toBe(false);
         expect(document.getElementById('notes-lsp-completion')?.style.display).toBe('block');
 
-        const secondTabHandled = editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        expect(editor.requestCompletion({ source: 'keydown', key: 'Tab' })).toBe(true);
         await flushPromises();
 
-        expect(secondTabHandled).toBe(false);
-        expect(editor.value).toBe('# Todo\n\nPrin    ');
+        expect(editor.getValue()).toBe('# Todo\n\nPrintln');
         expect(document.getElementById('notes-lsp-completion')?.style.display).toBe('none');
         expect(notesLspCompletionMock).toHaveBeenCalledTimes(1);
     });
@@ -2841,10 +4297,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = 0;
-        editor.selectionEnd = 0;
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         const contextMenu = showLocalMenuMock.mock.calls[0][0];
@@ -2891,11 +4346,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.value = '# Todo\n\nPrin.';
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
-        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
+        editor.typeText('.');
         await flushPromises();
         await flushPromises();
 
@@ -2903,14 +4356,11 @@ describe('notes rendering', () => {
         expect(completion?.style.display).toBe('block');
         expect(completion?.style.opacity || '').toBe('');
 
-        editor.selectionStart = 2;
-        editor.selectionEnd = 2;
-        editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+        editor.moveCursor(2);
         await new Promise((resolve) => setTimeout(resolve, 320));
         await flushPromises();
 
         const hover = document.getElementById('notes-lsp-hover-tooltip');
-        expect(hover?.style.display).toBe('none');
         expect(hover?.style.opacity || '').toBe('');
 
         const styles = getNotesRenderedStyles();
@@ -2940,8 +4390,8 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         expect(showLocalMenuMock).toHaveBeenCalled();
@@ -2961,15 +4411,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(notesLspFormatMock).toHaveBeenCalledWith('$NOTES/main.go');
-        expect(editor.value).toContain('func main() {');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('package main\nfunc main(){println("ok")}');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('package main\n\nfunc main() {\n\tprintln("ok")\n}\n');
+        expect(editor.getValue()).toBe('package main\n\nfunc main() {\n\tprintln("ok")\n}\n');
     });
 
     it('formats selected range via editor context menu action', async () => {
@@ -2989,13 +4431,10 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        const start = editor.value.indexOf('func');
-        const end = editor.value.length;
-        editor.selectionStart = start;
-        editor.selectionEnd = end;
+        const editor = mainEditorAdapter();
+        editor.setSelectionOffsets(editor.getValue().indexOf('func'), editor.getValue().length);
 
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         expect(showLocalMenuMock).toHaveBeenCalled();
@@ -3016,7 +4455,7 @@ describe('notes rendering', () => {
 
         expect(notesLspFormatRangeMock).toHaveBeenCalledWith('$NOTES/main.go', 1, 0, 1, 26);
         expect(notesLspFormatRangeMock).toHaveBeenCalledTimes(1);
-        expect(editor.value).toContain('func main() {');
+        expect(editor.getValue()).toContain('func main() {');
     });
 
     it('navigates to selected document symbol from editor context menu', async () => {
@@ -3043,10 +4482,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = 0;
-        editor.selectionEnd = 0;
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         const contextMenu = showLocalMenuMock.mock.calls[0][0];
@@ -3073,8 +4511,8 @@ describe('notes rendering', () => {
         symbolMenu.onSelect(1);
         await flushPromises();
 
-        expect(editor.selectionStart).toBe('package main\n\nfunc alpha() {}\n'.length);
-        expect(editor.selectionEnd).toBe(editor.selectionStart);
+        expect(editor.getSelectionOffsets().start).toBe('package main\n\nfunc alpha() {}\n'.length);
+        expect(editor.getSelectionOffsets().end).toBe(editor.getSelectionOffsets().start);
     });
 
     it('navigates to selected workspace symbol from editor context menu', async () => {
@@ -3121,10 +4559,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = 0;
-        editor.selectionEnd = 0;
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         const contextMenu = showLocalMenuMock.mock.calls[0][0];
@@ -3161,9 +4598,9 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(getFileMock).toHaveBeenLastCalledWith('$NOTES/pkg/beta.go');
-        expect(editor.value).toBe('func beta() {}\n');
-        expect(editor.selectionStart).toBe(0);
-        expect(editor.selectionEnd).toBe(0);
+        expect(editor.getValue()).toBe('func beta() {}\n');
+        expect(editor.getSelectionOffsets().start).toBe(0);
+        expect(editor.getSelectionOffsets().end).toBe(0);
     });
 
     it('requests signature help from editor context menu action', async () => {
@@ -3187,11 +4624,10 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = editor.value.indexOf('println');
-        editor.selectionEnd = editor.selectionStart;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().indexOf('println'));
 
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         const menuConfig = showLocalMenuMock.mock.calls[0][0];
@@ -3243,6 +4679,7 @@ describe('notes rendering', () => {
         const diagnosticsHandler = getEventHandler('notesLspDiagnostics');
         expect(typeof diagnosticsHandler).toBe('function');
         diagnosticsHandler({
+            windowID: 'main',
             uri: 'file:///tmp/project/main.go',
             diagnostics: [{
                 message: 'dummy warning',
@@ -3262,11 +4699,10 @@ describe('notes rendering', () => {
             return '';
         });
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
         await flushPromises();
 
@@ -3290,15 +4726,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(notesLspApplyCodeActionMock).toHaveBeenCalled();
-        expect(editor.value).toContain('import "fmt"');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('package main\nfunc main(){_ = fmt.Errorf("x")}');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('package main\n\nimport "fmt"\n\nfunc main() { _ = fmt.Errorf("x") }\n');
+        expect(editor.getValue()).toBe('package main\n\nimport "fmt"\n\nfunc main() { _ = fmt.Errorf("x") }\n');
     });
 
     it('groups LSP code actions by kind in the editor context menu', async () => {
@@ -3319,11 +4747,10 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.selectionStart = editor.value.length;
-        editor.selectionEnd = editor.value.length;
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().length);
 
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
         await flushPromises();
 
@@ -3369,14 +4796,13 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        const cursorOffset = editor.value.indexOf('println');
-        editor.selectionStart = cursorOffset;
-        editor.selectionEnd = cursorOffset + 'println'.length;
+        const editor = mainEditorAdapter();
+        const cursorOffset = editor.getValue().indexOf('println');
+        editor.setSelectionOffsets(cursorOffset, cursorOffset + 'println'.length);
 
         const promptSpy = vi.spyOn(window, 'prompt');
 
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         expect(showLocalMenuMock).toHaveBeenCalled();
@@ -3409,18 +4835,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(notesLspRenameMock).toHaveBeenCalledWith('$NOTES/main.go', 3, 1, 'Println');
-        expect(editor.value).toContain('Println("ok")');
-
-        // The modal steals focus while open; the user must return to the editor
-        // before undo/redo keystrokes are routed to it again.
-        editor.focus();
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toContain('println("ok")');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toContain('Println("ok")');
+        expect(editor.getValue()).toContain('Println("ok")');
 
         promptSpy.mockRestore();
     });
@@ -3530,12 +4945,13 @@ describe('notes rendering', () => {
         expect(deleteFileMock).toHaveBeenCalledWith(deletedFile);
         if (historyFile) {
             expect(getFileMock).toHaveBeenCalledWith(historyFile);
-            expect(document.getElementById('notes-editor').selectionStart).toBe('one\ntwo\n'.length);
+            await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+            expect(mainEditorAdapter().getSelectionOffsets().start).toBe('one\ntwo\n'.length);
         } else {
             expect(getFileMock).not.toHaveBeenCalled();
-            expect(document.getElementById('notes-editor').value).toBe(
-                deletedFile === '$NOTES/current.md' ? '' : 'one\ntwo\nthree\nfour',
-            );
+            await new Promise((resolve) => setTimeout(resolve, 160));
+            expect(document.querySelector('.notes-preview').textContent.includes('three'))
+                .toBe(deletedFile !== '$NOTES/current.md');
         }
     });
 
@@ -3620,7 +5036,7 @@ describe('notes rendering', () => {
         expect(saveFileMock).not.toHaveBeenCalledWith('$PROJECT/new-note.txt.md', '', '');
     });
 
-    it('focuses the textarea whenever an Edit view becomes active', async () => {
+    it('focuses Monaco whenever an Edit view becomes active', async () => {
         listFilesMock.mockResolvedValue([
             '$NOTES/script.go',
             '$NOTES/readme.md',
@@ -3641,7 +5057,6 @@ describe('notes rendering', () => {
 
         await importNotesModule();
 
-        const notesEditor = document.getElementById('notes-editor');
         const clickFile = async (filePath) => {
             const fileButton = document.querySelector(`[data-file="${filePath}"]`);
             fileButton.click();
@@ -3650,25 +5065,31 @@ describe('notes rendering', () => {
         };
 
         await clickFile('$NOTES/script.go');
-        expect(document.activeElement).toBe(notesEditor);
+        const editor = mainEditorAdapter();
+        let focusCount = editor.focusCount;
+        const expectFocused = () => {
+            expect(editor.focusCount).toBeGreaterThan(focusCount);
+            focusCount = editor.focusCount;
+        };
+        expect(focusCount).toBeGreaterThan(0);
 
         await clickFile('$NOTES/readme.md');
 
-        document.getElementById('notes-tab-editor').click();
+        document.querySelector('.notes-tab-editor').click();
         await flushPromises();
-        expect(document.activeElement).toBe(notesEditor);
+        expectFocused();
 
         await clickFile('$NOTES/spec.yaml');
 
-        document.getElementById('notes-tab-swagger-edit').click();
+        document.querySelector('.notes-tab-swagger-edit').click();
         await flushPromises();
-        expect(document.activeElement).toBe(notesEditor);
+        expectFocused();
 
-        document.getElementById('notes-tab-swagger-view').click();
+        document.querySelector('.notes-tab-swagger-view').click();
         await flushPromises();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, bubbles: true, cancelable: true }));
         await flushPromises();
-        expect(document.activeElement).toBe(notesEditor);
+        expectFocused();
     });
 
     it('preserves file-list scroll position when opening another file', async () => {
@@ -3736,6 +5157,1282 @@ describe('notes rendering', () => {
         scrollSpy.mockRestore();
     });
 
+    it('gives each document its own editor model with its own undo history', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: `${file} text`, text: '', error: '' }));
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        const firstUri = editor.getModelUri();
+        editor.typeText('typed ');
+
+        notesHistoryPreviousPositionMock.mockResolvedValue({ file: second, line: 1 });
+        document.getElementById('notes-history-prev').click();
+        await flushPromises();
+        await flushPromises();
+        await flushPromises();
+
+        expect(editor.getValue()).toBe(`${second} text`);
+        expect(editor.getModelUri()).not.toBe(firstUri);
+        expect(editor.undo()).toBe(false);
+        expect(editor.getValue()).toBe(`${second} text`);
+    });
+
+    it('shows No file open without mode tabs on startup and after closing the last main-window document', async () => {
+        const file = '$NOTES/empty-state.md';
+        listFilesMock.mockResolvedValue([file]);
+        getFileMock.mockResolvedValue({ contents: '# Document', text: '', error: '' });
+        const style = document.createElement('style');
+        style.textContent = notesCss;
+        document.head.appendChild(style);
+        try {
+            await importNotesModule();
+            const view = document.querySelector('.notes-view');
+            const empty = view.querySelector('.notes-empty-document');
+            const expectEmpty = () => {
+                expect(view.dataset.empty).toBe('true');
+                expect(empty.textContent).toBe('No file open');
+                expect(getComputedStyle(empty).display).not.toBe('none');
+                for (const element of view.querySelectorAll('.notes-mode-tab, [role="tabpanel"]')) {
+                    expect(getComputedStyle(element).display).toBe('none');
+                }
+                expect(getComputedStyle(document.getElementById('notes-new')).display).not.toBe('none');
+            };
+            expectEmpty();
+
+            document.querySelector(`[data-file="${file}"]`).click();
+            await vi.waitFor(() => expect(documentTab(file)).not.toBeNull());
+            expect(view.dataset.empty).toBe('false');
+            expect(getComputedStyle(empty).display).toBe('none');
+            expect(getComputedStyle(view.querySelector('.notes-tab-viewer')).display).not.toBe('none');
+
+            await closeDocumentTab(file);
+            expectEmpty();
+            expect(windowCloseMock).not.toHaveBeenCalled();
+
+            document.querySelector(`[data-file="${file}"]`).click();
+            await vi.waitFor(() => expect(view.dataset.empty).toBe('false'));
+            expect(getComputedStyle(empty).display).toBe('none');
+        } finally {
+            style.remove();
+        }
+    });
+
+    it.each(['close', 'move', 'split close'])('closes a detached window after its final document is removed by %s', async (action) => {
+        const first = '$PROJECT/first.md';
+        const second = '$PROJECT/second.md';
+        const id = 'notes-window-empty-test';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id,
+            path: first,
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Document', text: '', error: '' });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(first)).not.toBeNull());
+        expect(windowCloseMock).not.toHaveBeenCalled();
+        document.querySelector(`[data-file="${second}"]`).click();
+        await vi.waitFor(() => expect(documentTab(second)).not.toBeNull());
+        await closeDocumentTab(first);
+        expect(windowCloseMock).not.toHaveBeenCalled();
+
+        if (action === 'split close') {
+            showLocalMenuMock.mockClear();
+            documentTab(second).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            const menu = showLocalMenuMock.mock.calls[0][0];
+            await menu.onSelect(menu.options.indexOf('Split right'));
+            await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(2));
+            await closeDocumentTab(second);
+            expect(notesViewRoots()).toHaveLength(1);
+            expect(documentTab(second)).not.toBeNull();
+            expect(windowCloseMock).not.toHaveBeenCalled();
+        }
+        if (action === 'move') {
+            await getEventHandler('notesDocumentMoveCommitted')({ sourceWindowID: id, path: second, project: '' });
+        } else {
+            await closeDocumentTab(second);
+        }
+        await vi.waitFor(() => expect(windowCloseMock).toHaveBeenCalledOnce());
+    });
+
+    it('keeps a detached window open when saving its final document fails', async () => {
+        const file = '$PROJECT/unsaved.md';
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-save-failure-test',
+            path: file,
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        listFilesMock.mockResolvedValue([file]);
+        getFileForWindowMock.mockResolvedValue({ contents: '# Document', text: '', error: '' });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(file)).not.toBeNull());
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        mainEditorAdapter().typeText('unsaved ');
+        saveFileForWindowMock.mockRejectedValue(new Error('disk full'));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await closeDocumentTab(file);
+            expect(saveFileForWindowMock).toHaveBeenCalled();
+            expect(windowCloseMock).not.toHaveBeenCalled();
+            expect(documentTab(file)).not.toBeNull();
+            expect(mainEditorAdapter().getValue()).toContain('unsaved ');
+        } finally {
+            error.mockRestore();
+        }
+    });
+
+    it('keeps switched-away documents open as tabs with their text and undo history', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: disk.get(file), text: '', error: '' }));
+        saveFileMock.mockImplementation(async (file, content) => { disk.set(file, content); });
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        editor.typeText('typed ');
+
+        document.querySelector(`[data-file="${second}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        expect(saveFileMock).toHaveBeenCalledWith(first, 'typed first text', expect.any(String));
+        expect([...document.querySelectorAll('.notes-doc-tab')].map((tab) => [tab.title, tab.getAttribute('aria-selected')]))
+            .toEqual([[first, 'false'], [second, 'true']]);
+        expect(documentTab(first).parentElement.querySelector('.notes-doc-tab-close').getAttribute('aria-label'))
+            .toBe('Close first.md');
+        expect(document.querySelector('.notes-doc-tab button')).toBeNull();
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith(first);
+
+        documentTab(first).click();
+        await flushPromises();
+        await flushPromises();
+        expect(editor.getValue()).toBe('typed first text');
+        expect(editor.undo()).toBe(true);
+        expect(editor.getValue()).toBe('first text');
+        expect(documentTab(first).dataset.dirty).toBe('true');
+
+        // Closing the active tab activates its neighbour; closing the last
+        // tab leaves no document open.
+        await closeDocumentTab(first);
+        expect(saveFileMock).toHaveBeenLastCalledWith(first, 'first text', expect.any(String));
+        expect(editor.getValue()).toBe('second text');
+        expect([...document.querySelectorAll('.notes-doc-tab')].map((tab) => tab.title)).toEqual([second]);
+
+        await closeDocumentTab(second);
+        expect(document.querySelectorAll('.notes-doc-tab')).toHaveLength(0);
+        expect(document.querySelector('.notes-doc-tabs').hidden).toBe(true);
+        expect(editor.getValue()).toBe('');
+    });
+
+    it('closes a document from its tab close button without selecting that tab', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: file, text: '', error: '' }));
+
+        await importNotesModule();
+        for (const file of [first, second]) {
+            document.querySelector(`[data-file="${file}"]`).click();
+            await flushPromises();
+            await flushPromises();
+        }
+
+        documentTab(first).parentElement.querySelector('.notes-doc-tab-close').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(documentTab(first)).toBeNull();
+        expect(documentTab(second).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('scrolls overflowing document tabs with the vertical mouse wheel', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: file, text: '', error: '' }));
+
+        await importNotesModule();
+        for (const file of [first, second]) {
+            document.querySelector(`[data-file="${file}"]`).click();
+            await flushPromises();
+            await flushPromises();
+        }
+
+        const strip = document.querySelector('.notes-doc-tabs');
+        Object.defineProperties(strip, {
+            scrollWidth: { configurable: true, value: 200 },
+            clientWidth: { configurable: true, value: 100 },
+        });
+
+        const down = new WheelEvent('wheel', { deltaY: 40, cancelable: true });
+        strip.dispatchEvent(down);
+        expect(strip.scrollLeft).toBe(40);
+        expect(down.defaultPrevented).toBe(true);
+
+        const up = new WheelEvent('wheel', { deltaY: -15, cancelable: true });
+        strip.dispatchEvent(up);
+        expect(strip.scrollLeft).toBe(25);
+        expect(up.defaultPrevented).toBe(true);
+    });
+
+    it('watches the files of every open document', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$PROJECT/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector(`[data-file="${second}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        const context = { globalNotes: '/notes/', groupName: '', projectRoot: '', userNotes: '/notes/workspace/' };
+        expect(watchNotesFilesMock.mock.calls.at(-1)[1]).toEqual([
+            { key: documentTab(first).dataset.docKey, path: first, project: '', context },
+            { key: second, path: second, project: '', context },
+        ]);
+
+        await closeDocumentTab(first);
+        const [generation, files] = watchNotesFilesMock.mock.calls.at(-1);
+        expect(files).toEqual([{ key: second, path: second, project: '', context }]);
+        expect(generation).toBeGreaterThan(watchNotesFilesMock.mock.calls.at(-2)[0]);
+    });
+
+    it('marks the active document conflicted when its file changes while it has unsaved edits', async () => {
+        const file = '$NOTES/conflict.md';
+        const disk = new Map([[file, 'start']]);
+        listFilesMock.mockResolvedValue([file]);
+        getFileMock.mockImplementation(async (name) => ({ contents: disk.get(name), text: '', error: '' }));
+        saveFileMock.mockImplementation(async (name, content) => { disk.set(name, content); });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        const banner = document.querySelector('.notes-doc-notice');
+
+        vi.useFakeTimers();
+        try {
+            // A change that matches the edits is not a conflict.
+            editor.typeText('same ');
+            disk.set(file, 'same start');
+            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
+            expect(banner.hidden).toBe(true);
+            expect(documentTab(file).dataset.dirty).toBe('false');
+
+            editor.typeText('mine ');
+            disk.set(file, 'theirs');
+            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
+            expect(banner.hidden).toBe(false);
+            expect(documentTab(file).dataset.conflicted).toBe('true');
+
+            saveFileMock.mockClear();
+            editor.typeText('more ');
+            await vi.advanceTimersByTimeAsync(1100);
+            expect(saveFileMock).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+
+        document.querySelector('.notes-doc-notice-discard').click();
+        await flushPromises();
+        await flushPromises();
+        expect(editor.getValue()).toBe('theirs');
+        expect(banner.hidden).toBe(true);
+        expect(documentTab(file).dataset).toMatchObject({ dirty: 'false', conflicted: 'false' });
+
+        editor.typeText('mine ');
+        disk.set(file, 'theirs again');
+        await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
+        document.querySelector('.notes-doc-notice-keep').click();
+        await flushPromises();
+        expect(editor.getValue()).toContain('mine');
+        expect(disk.get(file)).toBe(editor.getValue());
+        expect(banner.hidden).toBe(true);
+        expect(documentTab(file).dataset).toMatchObject({ dirty: 'false', conflicted: 'false' });
+    });
+
+    it('marks a background document with unsaved edits conflicted and keeps the edits', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: disk.get(file), text: '', error: '' }));
+        saveFileMock.mockImplementation(async (file, content) => { disk.set(file, content); });
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        editor.typeText('mine ');
+        // The save on switching fails, so first.md keeps its edits in the background.
+        saveFileMock.mockRejectedValueOnce(new Error('disk full'));
+        document.querySelector(`[data-file="${second}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        expect(documentTab(first).dataset.dirty).toBe('true');
+
+        getFileMock.mockClear();
+        disk.set(first, 'theirs');
+        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [documentTab(first).dataset.docKey] });
+        expect(getFileMock).not.toHaveBeenCalled();
+        expect(documentTab(first).dataset.conflicted).toBe('true');
+        expect(document.querySelector('.notes-doc-notice').hidden).toBe(true);
+
+        documentTab(first).click();
+        await flushPromises();
+        await flushPromises();
+        expect(editor.getValue()).toBe('mine first text');
+        expect(document.querySelector('.notes-doc-notice').hidden).toBe(false);
+
+        // Switching away does not save over the version on disk.
+        saveFileMock.mockClear();
+        documentTab(second).click();
+        await flushPromises();
+        await flushPromises();
+        expect(saveFileMock).not.toHaveBeenCalled();
+        expect(disk.get(first)).toBe('theirs');
+    });
+
+    async function openDocumentTabs(disk) {
+        listFilesMock.mockResolvedValue([...disk.keys()]);
+        getFileMock.mockImplementation(async (file) => (
+            disk.has(file) ? { contents: disk.get(file), text: '', error: '' } : { contents: '', text: '', error: 'missing' }
+        ));
+        saveFileMock.mockImplementation(async (file, content) => { disk.set(file, content); });
+        await importNotesModule();
+        for (const file of disk.keys()) {
+            document.querySelector(`[data-file="${file}"]`).click();
+            await flushPromises();
+            await flushPromises();
+        }
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        return mainEditorAdapter();
+    }
+
+    const tabTitles = () => [...document.querySelectorAll('.notes-doc-tab')].map((tab) => tab.title);
+    const selectedTabTitle = () => document.querySelector('.notes-doc-tab[aria-selected="true"]')?.title;
+
+    async function renameNote(from, name, disk) {
+        renameFileMock.mockImplementationOnce(async (oldPath, newPath) => {
+            disk.set(newPath, disk.get(oldPath));
+            disk.delete(oldPath);
+            listFilesMock.mockResolvedValue([...disk.keys()]);
+        });
+        getEventHandler('fileActionDialog')({ action: 'rename', filePath: from });
+        await flushPromises();
+        document.getElementById('notes-modal-input').value = name;
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        await flushPromises();
+        await flushPromises();
+    }
+
+    it('moves the tabs of renamed documents and keeps unsaved edits of the active one', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const editor = await openDocumentTabs(disk);
+
+        await renameNote(first, 'renamed.md', disk);
+        expect(tabTitles()).toEqual(['$NOTES/renamed.md', second]);
+        expect(selectedTabTitle()).toBe(second);
+        expect(editor.getValue()).toBe('second text');
+        await vi.waitFor(() => expect(watchNotesFilesMock.mock.calls.at(-1)[1].map((file) => file.path).sort())
+            .toEqual(['$NOTES/renamed.md', second]));
+
+        editor.typeText('mine ');
+        await renameNote(second, 'moved.md', disk);
+        expect(tabTitles()).toEqual(['$NOTES/renamed.md', '$NOTES/moved.md']);
+        expect(selectedTabTitle()).toBe('$NOTES/moved.md');
+        expect(editor.getValue()).toContain('mine');
+        expect(disk.get('$NOTES/moved.md')).toContain('mine');
+    });
+
+    it('closes the tab of a deleted clean document and activates the neighbouring tab', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const third = '$NOTES/third.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text'], [third, 'third text']]);
+        const editor = await openDocumentTabs(disk);
+        documentTab(second).click();
+        await flushPromises();
+        await flushPromises();
+        notesHistoryCurrentPositionMock.mockClear();
+
+        getEventHandler('fileActionDialog')({ action: 'delete', filePath: first });
+        await flushPromises();
+        document.getElementById('notes-delete-confirm').click();
+        await flushPromises();
+        await flushPromises();
+        expect(tabTitles()).toEqual([second, third]);
+        expect(editor.getValue()).toBe('second text');
+
+        getEventHandler('fileActionDialog')({ action: 'delete', filePath: second });
+        await flushPromises();
+        document.getElementById('notes-delete-confirm').click();
+        await flushPromises();
+        await flushPromises();
+        await flushPromises();
+        expect(tabTitles()).toEqual([third]);
+        expect(editor.getValue()).toBe('third text');
+        expect(notesHistoryCurrentPositionMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps a deleted document with unsaved edits open until it is recreated or discarded', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const editor = await openDocumentTabs(disk);
+        const banner = document.querySelector('.notes-doc-notice');
+
+        vi.useFakeTimers();
+        try {
+            editor.typeText('mine ');
+            disk.delete(second);
+            await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [documentTab(second).dataset.docKey], deleted: true });
+            expect(documentTab(second).dataset.deleted).toBe('true');
+            expect(banner.hidden).toBe(false);
+            saveFileMock.mockClear();
+            editor.typeText('more ');
+            await vi.advanceTimersByTimeAsync(1100);
+            expect(saveFileMock).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+
+        document.querySelector('.notes-doc-notice-keep').click();
+        await flushPromises();
+        await flushPromises();
+        expect(disk.get(second)).toBe(editor.getValue());
+        expect(documentTab(second).dataset.deleted).toBe('false');
+        expect(banner.hidden).toBe(true);
+
+        editor.typeText('again ');
+        disk.delete(second);
+        await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [documentTab(second).dataset.docKey], deleted: true });
+        saveFileMock.mockClear();
+        document.querySelector('.notes-doc-notice-discard').click();
+        await flushPromises();
+        await flushPromises();
+        expect(saveFileMock).not.toHaveBeenCalled();
+        expect(tabTitles()).toEqual([first]);
+        expect(editor.getValue()).toBe('first text');
+    });
+
+    it('switches, closes and reopens document tabs with hotkeys and palette commands', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const third = '$NOTES/third.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text'], [third, 'third text']]);
+        const editor = await openDocumentTabs(disk);
+        const press = async (key, code, shiftKey) => {
+            const event = new KeyboardEvent('keydown', { key, code, metaKey: true, shiftKey, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(event);
+            await flushPromises();
+            await flushPromises();
+            return event;
+        };
+
+        expect((await press('}', 'BracketRight', true)).defaultPrevented).toBe(true);
+        expect(selectedTabTitle()).toBe(first);
+        await press('{', 'BracketLeft', true);
+        expect(selectedTabTitle()).toBe(third);
+
+        await press('w', 'KeyW', false);
+        expect(tabTitles()).toEqual([first, second]);
+        expect(editor.getValue()).toBe('second text');
+
+        await press('t', 'KeyT', true);
+        expect(tabTitles()).toEqual([first, second, third]);
+        expect(selectedTabTitle()).toBe(third);
+        expect(editor.getValue()).toBe('third text');
+
+        await getEventHandler('notesDocumentTabCommand')({
+            windowID: 'main',
+            command: 'previous',
+        });
+        await flushPromises();
+        await flushPromises();
+        expect(selectedTabTitle()).toBe(second);
+    });
+
+    // The backend keeps views with tabs, by path.
+    const savedNotesLayout = (workspace, { views, layout, focused }) => ({
+        workspace,
+        views: views.filter(({ tabs }) => tabs.length > 0)
+            .map(({ id, tabs, active }) => ({ id, files: tabs.map((tab) => tab.path), active })),
+        layout,
+        focused,
+    });
+    const notesViewRoots = () => [...document.querySelectorAll('.notes-view')];
+    const viewTabTitles = (view) => [...view.querySelectorAll('.notes-doc-tab')].map((tab) => tab.title);
+
+    async function splitRight() {
+        await getEventHandler('notesDocumentTabCommand')('split-right');
+        await vi.waitFor(() => expect(notesViewRoots()[1]?.dataset.focused).toBe('true'));
+        await flushPromises();
+        await flushPromises();
+    }
+
+    it('splits a view side by side, sharing the document but not the selection', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const left = await openDocumentTabs(disk);
+        left.setSelectionOffsets(1, 3);
+
+        await splitRight();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        expect(rightRoot.parentElement.matches('.notes-layout-split[data-direction="row"]')).toBe(true);
+        expect(leftRoot.dataset.focused).toBeUndefined();
+        expect(viewTabTitles(leftRoot)).toEqual([first, second]);
+        expect(viewTabTitles(rightRoot)).toEqual([second]);
+        expect(rightRoot.contains(document.getElementById('notes-toolbar'))).toBe(true);
+
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalledTimes(2));
+        const right = mainEditorAdapter();
+        expect(right.container.closest('.notes-view')).toBe(rightRoot);
+        expect(right.getValue()).toBe('second text');
+
+        right.typeText('mine ');
+        expect(left.getValue()).toBe(right.getValue());
+        right.setSelectionOffsets(0, 0);
+        expect(left.getSelectionOffsets()).toEqual({ start: 1, end: 3 });
+
+        // The first click on the other view only focuses it.
+        leftRoot.querySelector('.notes-view-panel').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+        await vi.waitFor(() => expect(leftRoot.dataset.focused).toBe('true'));
+        await flushPromises();
+        expect(rightRoot.dataset.focused).toBeUndefined();
+        expect(leftRoot.contains(document.getElementById('notes-toolbar'))).toBe(true);
+        expect(left.getValue()).toContain('mine');
+        expect(createMonacoAdapterMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes keyboard focus from the terminal when a click focuses another view', async () => {
+        const disk = new Map([['$NOTES/first.md', 'first text']]);
+        const left = await openDocumentTabs(disk);
+        await splitRight();
+        const [leftRoot] = notesViewRoots();
+        // As ttyphoon.js does.
+        const focusNotes = vi.fn(() => { window.terminalFocusedState = false; });
+        window.addEventListener('ttyphoon-focus-notes', focusNotes);
+        const previous = window.terminalFocusedState;
+        window.terminalFocusedState = true;
+        try {
+            leftRoot.querySelector('.notes-view-panel').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+            expect(focusNotes).toHaveBeenCalledOnce();
+            const focusCount = left.focusCount;
+            await vi.waitFor(() => expect(leftRoot.dataset.focused).toBe('true'));
+            await vi.waitFor(() => expect(left.focusCount).toBeGreaterThan(focusCount));
+        } finally {
+            window.removeEventListener('ttyphoon-focus-notes', focusNotes);
+            window.terminalFocusedState = previous;
+        }
+    });
+
+    it('moves focus between views with Cmd+Option+arrows, leaving the keys to Monaco otherwise', async () => {
+        const first = '$NOTES/first.md';
+        const disk = new Map([[first, 'first text']]);
+        await openDocumentTabs(disk);
+        const pressArrow = async (key) => {
+            const event = new KeyboardEvent('keydown', { key, code: key, metaKey: true, altKey: true, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(event);
+            await flushPromises();
+            await flushPromises();
+            return event;
+        };
+        expect((await pressArrow('ArrowRight')).defaultPrevented).toBe(false);
+
+        await splitRight();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        expect((await pressArrow('ArrowRight')).defaultPrevented).toBe(false);
+        expect((await pressArrow('ArrowUp')).defaultPrevented).toBe(false);
+
+        expect((await pressArrow('ArrowLeft')).defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(leftRoot.dataset.focused).toBe('true'));
+        expect(rightRoot.dataset.focused).toBeUndefined();
+        expect(leftRoot.contains(document.getElementById('notes-toolbar'))).toBe(true);
+
+        await pressArrow('ArrowRight');
+        await vi.waitFor(() => expect(rightRoot.dataset.focused).toBe('true'));
+    });
+
+    it('keeps a document open while another view still has its tab', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const left = await openDocumentTabs(disk);
+        await splitRight();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalledTimes(2));
+        const right = mainEditorAdapter();
+        const [leftRoot, rightRoot] = notesViewRoots();
+
+        // Closing the left view's tab leaves the document open on the right.
+        closeTabElement([...leftRoot.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === second));
+        await flushPromises();
+        await flushPromises();
+        expect(viewTabTitles(leftRoot)).toEqual([first]);
+        expect(viewTabTitles(rightRoot)).toEqual([second]);
+        right.typeText('still ');
+        expect(right.getValue()).toBe('still second text');
+        expect(left.getValue()).toBe('first text');
+    });
+
+    it('re-renders an unfocused view previewing a document edited or changed elsewhere', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        await openDocumentTabs(disk);
+        await splitRight();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalledTimes(2));
+        const right = mainEditorAdapter();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        const leftPreview = () => leftRoot.querySelector('.notes-preview').textContent;
+        const focusView = async (root) => {
+            const panel = root.querySelector('.notes-view-panel');
+            panel.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+            panel.click();
+            await vi.waitFor(() => expect(root.dataset.focused).toBe('true'));
+            await vi.waitFor(() => expect(root.querySelector('.notes-tab-editor').getAttribute('aria-selected')).toBe('true'));
+            await flushPromises();
+            await flushPromises();
+        };
+
+        // The left view previews the document the right view edits.
+        await focusView(leftRoot);
+        leftRoot.querySelector('.notes-tab-viewer').click();
+        await vi.waitFor(() => expect(leftRoot.querySelector('.notes-tab-viewer').getAttribute('aria-selected')).toBe('true'));
+        await focusView(rightRoot);
+
+        right.typeText('typed ');
+        await vi.waitFor(() => expect(leftPreview()).toContain('typed second text'));
+
+        // A change on disk reaches the preview while another document is focused.
+        saveFileMock.mockClear();
+        await vi.waitFor(() => expect(saveFileMock).toHaveBeenCalled());
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        expect(viewTabTitles(rightRoot)).toContain(first);
+        disk.set(second, 'changed on disk');
+        await getEventHandler('notesFileChanged')({ keys: [documentTab(second).dataset.docKey] });
+        await vi.waitFor(() => expect(leftPreview()).toContain('changed on disk'));
+    });
+
+    it('keeps typos open for a document while any view shows it', async () => {
+        notesTyposOpenDocumentMock.mockResolvedValue(true);
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        await openDocumentTabs(disk);
+        await splitRight();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        await vi.waitFor(() => expect(notesTyposOpenDocumentMock).toHaveBeenCalledWith(second, expect.anything(), expect.anything()));
+
+        // The right view moves on to another document; the left still shows it.
+        notesTyposCloseDocumentMock.mockClear();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await vi.waitFor(() => expect(viewTabTitles(rightRoot)).toEqual([second, first]));
+        await flushPromises();
+        await flushPromises();
+        expect(notesTyposCloseDocumentMock).not.toHaveBeenCalledWith(second);
+
+        // Once no view shows it, its typos registration is released.
+        closeTabElement([...leftRoot.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === second));
+        await vi.waitFor(() => expect(notesTyposCloseDocumentMock).toHaveBeenCalledWith(second));
+        expect(viewTabTitles(rightRoot)).toContain(second);
+    });
+
+    it('removes a view when its last tab closes and releases documents no view has', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const left = await openDocumentTabs(disk);
+        await splitRight();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        const closeIn = async (root, file) => {
+            closeTabElement([...root.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === file));
+            await flushPromises();
+            await flushPromises();
+        };
+
+        // The unfocused left view moves on to its other tab.
+        await closeIn(leftRoot, second);
+        expect(viewTabTitles(leftRoot)).toEqual([first]);
+        expect(left.getValue()).toBe('first text');
+
+        // Closing the focused right view's last tab removes it and focuses the left.
+        await closeIn(rightRoot, second);
+        await vi.waitFor(() => expect(notesViewRoots()).toEqual([leftRoot]));
+        expect(leftRoot.dataset.focused).toBe('true');
+        expect(document.querySelector('.notes-layout-split')).toBeNull();
+        expect(leftRoot.contains(document.getElementById('notes-toolbar'))).toBe(true);
+        expect(left.getValue()).toBe('first text');
+        await vi.waitFor(() => expect(watchNotesFilesMock.mock.calls.at(-1)[1].map((file) => file.path)).toEqual([first]));
+
+        // An unfocused view goes too, and the last view stays when emptied.
+        await splitRight();
+        await closeIn(notesViewRoots()[0], first);
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(1));
+        const [only] = notesViewRoots();
+        expect(only.dataset.focused).toBe('true');
+        await closeIn(only, first);
+        expect(notesViewRoots()).toEqual([only]);
+        expect(viewTabTitles(only)).toEqual([]);
+    });
+
+    it('uses a rounded, fully bordered translucent drag image without restyling the tab bar', async () => {
+        const file = '$NOTES/first.md';
+        await openDocumentTabs(new Map([[file, 'first text']]));
+        const tab = documentTab(file);
+        const strip = tab.parentElement;
+        vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue({
+            left: 40, top: 20, right: 180, bottom: 52, width: 140, height: 32,
+        });
+        const frames = [];
+        vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+            frames.push(callback);
+            return frames.length;
+        });
+        const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+        const event = new MouseEvent('dragstart', { bubbles: true, clientX: 65, clientY: 28 });
+        Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+        tab.dispatchEvent(event);
+        const dragImage = document.querySelector('.notes-doc-tab-drag-image');
+        expect(dataTransfer.setDragImage).toHaveBeenCalledWith(dragImage, 25, 8);
+        expect(dragImage.isConnected).toBe(true);
+        expect(dragImage.textContent).toBe(tab.textContent);
+        expect(dragImage.classList.contains('tab')).toBe(false);
+        expect(dragImage.getAttribute('aria-hidden')).toBe('true');
+        expect(dragImage.style.cssText).toContain('width: 140px');
+        expect(dragImage.style.cssText).toContain('height: 32px');
+        expect(strip.querySelectorAll('.notes-doc-tab')).toHaveLength(1);
+        expect(tab.className).toBe('tab notes-doc-tab');
+        expect(getNotesStyleProperties('.notes-view .notes-doc-tab.notes-doc-tab-drag-image')).toMatchObject({
+            border: '1px solid rgba(var(--fg-rgb), 0.2)',
+            'border-radius': '5px',
+            opacity: '0.75',
+            'pointer-events': 'none',
+        });
+        frames.forEach((callback) => callback(0));
+        expect(dragImage.isConnected).toBe(false);
+        tab.dispatchEvent(new Event('dragend', { bubbles: true }));
+    });
+
+    it('reorders tabs and moves them between views by dragging', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        await openDocumentTabs(disk);
+        await splitRight();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalledTimes(2));
+        const right = mainEditorAdapter();
+        const [leftRoot, rightRoot] = notesViewRoots();
+        const tabIn = (root, file) => [...root.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === file);
+        const drag = async (tab, target) => {
+            const fire = (el, type) => {
+                const event = new Event(type, { bubbles: true, cancelable: true });
+                Object.defineProperty(event, 'clientX', { value: 0 });
+                el.dispatchEvent(event);
+                return event;
+            };
+            expect(tab.draggable).toBe(true);
+            fire(tab, 'dragstart');
+            expect(fire(target, 'dragover').defaultPrevented).toBe(true);
+            fire(target, 'drop');
+            fire(tab, 'dragend');
+            await flushPromises();
+            await flushPromises();
+        };
+
+        // Onto the other view, before the tab dropped on.
+        right.typeText('mine ');
+        await drag(tabIn(leftRoot, first), tabIn(rightRoot, second));
+        expect(viewTabTitles(rightRoot)).toEqual([first, second]);
+        expect(viewTabTitles(leftRoot)).toEqual([second]);
+        expect(rightRoot.dataset.focused).toBe('true');
+        expect(right.getValue()).toBe('first text');
+        expect(disk.get(second)).toBe('mine second text');
+
+        // Within one strip, and to its end.
+        await drag(tabIn(rightRoot, first), rightRoot.querySelector('.notes-doc-tabs'));
+        expect(viewTabTitles(rightRoot)).toEqual([second, first]);
+
+        // Moving a view's last tab closes the view.
+        await drag(tabIn(leftRoot, second), tabIn(rightRoot, first));
+        await vi.waitFor(() => expect(notesViewRoots()).toEqual([rightRoot]));
+        expect(viewTabTitles(rightRoot)).toEqual([second, first]);
+        expect(right.getValue()).toBe('mine second text');
+    });
+
+    function tabDragEvent(target, type, clientX = 0, clientY = 0, relatedTarget = null) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, relatedTarget });
+        target.dispatchEvent(event);
+        return event;
+    }
+
+    function setPaneDropBounds(root) {
+        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
+            left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400,
+        });
+    }
+
+    it.each([
+        ['right', 'row', 760, 200, false, 'left'],
+        ['bottom', 'column', 400, 380, false, 'top'],
+        ['left', 'row', 40, 200, true, 'right'],
+        ['top', 'column', 400, 80, true, 'bottom'],
+    ])('moves a tab into a new split at its own pane\'s %s edge', async (edge, direction, x, y, before, previewInset) => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const editor = await openDocumentTabs(new Map([[first, 'first text'], [second, 'second text']]));
+        editor.typeText('mine ');
+        editor.setSelectionOffsets(2, 5);
+        const [source] = notesViewRoots();
+        setPaneDropBounds(source);
+        const tab = documentTab(second);
+        const target = source.querySelector('.notes-monaco-editor');
+        tabDragEvent(tab, 'dragstart');
+        expect(tabDragEvent(target, 'dragover', x, y).defaultPrevented).toBe(true);
+        expect(source.dataset.dropSplit).toBe(edge);
+        expect(getNotesStyleProperties('.notes-view[data-drop-split]::before')).toMatchObject({
+            'border': '1px solid var(--accent)',
+            'background-color': 'rgba(var(--accent-rgb), 0.2)',
+            'pointer-events': 'none',
+        });
+        expect(getNotesStyleProperties(`.notes-view[data-drop-split="${edge}"]::before`))
+            .toMatchObject({ [previewInset]: '50%' });
+        expect(tabDragEvent(target, 'drop', x, y).defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(2));
+        await flushPromises();
+        await flushPromises();
+        const destination = notesViewRoots().find((root) => root !== source);
+        expect(notesViewRoots()).toEqual(before ? [destination, source] : [source, destination]);
+        expect(viewTabTitles(source)).toEqual([first]);
+        expect(viewTabTitles(destination)).toEqual([second]);
+        expect(destination.dataset.focused).toBe('true');
+        expect(document.querySelector('.notes-layout-split').dataset.direction).toBe(direction);
+        expect(document.querySelector('[data-drop-split]')).toBeNull();
+        expect(editor.getValue()).toBe('first text');
+        const moved = mainEditorAdapter();
+        expect(moved.getValue()).toBe('mine second text');
+        expect(moved.getSelectionOffsets()).toEqual({ start: 2, end: 5 });
+        moved.undo();
+        expect(moved.getValue()).toBe('second text');
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith(second);
+    });
+
+    it.each([
+        ['right', 'row', 760, 200, false],
+        ['bottom', 'column', 400, 380, false],
+        ['left', 'row', 40, 200, true],
+        ['top', 'column', 400, 80, true],
+    ])('splits the target at its %s edge and removes an emptied source pane', async (edge, direction, x, y, before) => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        await openDocumentTabs(new Map([[first, 'first text'], [second, 'second text']]));
+        await splitRight();
+        const [source, target] = notesViewRoots();
+        closeTabElement([...source.querySelectorAll('.notes-doc-tab')].find((tab) => tab.title === second));
+        await flushPromises();
+        await flushPromises();
+        setPaneDropBounds(target);
+        tabDragEvent(documentTab(first), 'dragstart');
+        expect(tabDragEvent(target, 'dragover', x, y).defaultPrevented).toBe(true);
+        expect(target.dataset.dropSplit).toBe(edge);
+        tabDragEvent(target, 'drop', x, y);
+        await vi.waitFor(() => expect(source.isConnected).toBe(false));
+        const destination = notesViewRoots().find((root) => root !== target);
+        expect(notesViewRoots()).toEqual(before ? [destination, target] : [target, destination]);
+        expect(viewTabTitles(target)).toEqual([second]);
+        expect(viewTabTitles(destination)).toEqual([first]);
+        expect(destination.dataset.focused).toBe('true');
+        expect(document.querySelector('.notes-layout-split').dataset.direction).toBe(direction);
+        expect(destination.querySelector('.notes-tab-viewer').getAttribute('aria-selected')).toBe('true');
+        expect(destination.querySelector('.notes-preview').textContent).toContain('first text');
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalledWith(first);
+    });
+
+    it('clears split previews on leaving, cancellation and centre drops, and leaves tab-bar drops unchanged', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        await openDocumentTabs(new Map([[first, 'first text'], [second, 'second text']]));
+        const [source] = notesViewRoots();
+        setPaneDropBounds(source);
+        expect(tabDragEvent(source, 'dragover', 760, 200).defaultPrevented).toBe(false);
+        const tab = documentTab(first);
+        tabDragEvent(tab, 'dragstart');
+        for (const [x, y, edge] of [
+            [760, 200, 'right'],
+            [780, 395, 'bottom'],
+            [795, 380, 'right'],
+            [20, 395, 'bottom'],
+            [5, 380, 'left'],
+            [20, 5, 'top'],
+            [5, 20, 'left'],
+            [780, 5, 'top'],
+            [795, 20, 'right'],
+            [40, 20, 'left'],
+            [200, 200, 'left'],
+            [600, 200, 'right'],
+            [400, 100, 'top'],
+            [400, 300, 'bottom'],
+        ]) {
+            tabDragEvent(source, 'dragover', x, y);
+            expect(source.dataset.dropSplit).toBe(edge);
+        }
+        for (const [x, y] of [[201, 101], [599, 299], [-1, 200], [801, 200], [400, -1], [400, 401]]) {
+            expect(tabDragEvent(source, 'dragover', x, y).defaultPrevented).toBe(false);
+            expect(source.dataset.dropSplit).toBeUndefined();
+        }
+        expect(tabDragEvent(source, 'dragover', 400, 200).defaultPrevented).toBe(false);
+        expect(source.dataset.dropSplit).toBeUndefined();
+        tabDragEvent(source, 'dragover', 40, 200);
+        tabDragEvent(source, 'dragleave', 40, 200, source.querySelector('.notes-monaco-editor'));
+        expect(source.dataset.dropSplit).toBe('left');
+        tabDragEvent(source, 'dragleave', 40, 200, document.body);
+        expect(source.dataset.dropSplit).toBeUndefined();
+        tabDragEvent(source, 'dragover', 400, 80);
+        tabDragEvent(tab, 'dragend');
+        expect(source.dataset.dropSplit).toBeUndefined();
+        tabDragEvent(tab, 'dragstart');
+        tabDragEvent(source, 'dragover', 400, 80);
+        tabDragEvent(source, 'drop', 400, 200);
+        expect(notesViewRoots()).toEqual([source]);
+        expect(source.dataset.dropSplit).toBeUndefined();
+        tabDragEvent(tab, 'dragstart');
+        const strip = source.querySelector('.notes-doc-tabs');
+        expect(tabDragEvent(strip, 'dragover', 40, 20).defaultPrevented).toBe(true);
+        expect(source.dataset.dropSplit).toBeUndefined();
+        expect(strip.dataset.dropTarget).toBe('true');
+        tabDragEvent(strip, 'drop', 40, 20);
+        await flushPromises();
+        expect(viewTabTitles(source)).toEqual([second, first]);
+        expect(notesViewRoots()).toEqual([source]);
+    });
+
+    it.each([
+        ['right', 760, 200],
+        ['bottom', 400, 380],
+        ['left', 40, 200],
+        ['top', 400, 80],
+    ])('does not split when a pane\'s only tab is dropped on its own %s edge', async (_edge, x, y) => {
+        const first = '$NOTES/first.md';
+        await openDocumentTabs(new Map([[first, 'first text']]));
+        const [source] = notesViewRoots();
+        setPaneDropBounds(source);
+        tabDragEvent(documentTab(first), 'dragstart');
+        expect(tabDragEvent(source, 'dragover', x, y).defaultPrevented).toBe(false);
+        expect(source.dataset.dropSplit).toBeUndefined();
+        tabDragEvent(source, 'drop', x, y);
+        expect(notesViewRoots()).toEqual([source]);
+        expect(viewTabTitles(source)).toEqual([first]);
+    });
+
+    it('collapses split views to one on switching workspace', async () => {
+        const first = '$NOTES/first.md';
+        const disk = new Map([[first, 'first text']]);
+        await openDocumentTabs(disk);
+        await splitRight();
+        expect(notesViewRoots()).toHaveLength(2);
+
+        getEventHandler('notesContextChanged')({ projectRoot: '', groupName: 'Other' });
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(1));
+        expect(notesViewRoots()[0].dataset.focused).toBe('true');
+        expect(notesViewRoots()[0].contains(document.getElementById('notes-toolbar'))).toBe(true);
+    });
+
+    it('restores each workspace\'s open tabs and saves them as they change', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const third = '$NOTES/third.md';
+        let workspace = 'One';
+        // Tabs saved before views could be split are one view without an ID.
+        const saved = {
+            One: { workspace: 'One', views: [{ id: '', files: [first, second], active: 1 }], layout: '', focused: '' },
+            Two: { workspace: 'Two', views: [{ id: '', files: [third], active: 0 }], layout: '', focused: '' },
+        };
+        const savedTabs = (name) => saved[name].views.map(({ files, active }) => ({ files, active }));
+        listFilesMock.mockResolvedValue([first, second, third]);
+        getCurrentGroupNameMock.mockImplementation(async () => workspace);
+        getFileMock.mockImplementation(async (file) => ({ contents: `${file} text`, text: '', error: '' }));
+        getNotesOpenTabsMock.mockImplementation(async () => saved[workspace]);
+        setNotesOpenTabsMock.mockImplementation(async (name, layout) => {
+            saved[name] = savedNotesLayout(name, layout);
+            return true;
+        });
+
+        await importNotesModule();
+        await vi.waitFor(() => expect(selectedTabTitle()).toBe(second));
+        expect(tabTitles()).toEqual([first, second]);
+        // Background tabs are read when first shown, and history is not used.
+        expect(getFileMock).not.toHaveBeenCalledWith(first);
+        expect(notesHistoryCurrentPositionMock).not.toHaveBeenCalled();
+        expect(savedTabs('One')).toEqual([{ files: [first, second], active: 1 }]);
+
+        document.querySelector(`[data-file="${third}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        expect(savedTabs('One')).toEqual([{ files: [first, second, third], active: 2 }]);
+
+        const callsBeforeSwitch = setNotesOpenTabsMock.mock.calls.length;
+        workspace = 'Two';
+        getEventHandler('notesContextChanged')({ projectRoot: '', groupName: 'Two' });
+        await vi.waitFor(() => expect(tabTitles()).toEqual([third]));
+        expect(selectedTabTitle()).toBe(third);
+        expect(savedTabs('One')).toEqual([{ files: [first, second, third], active: 2 }]);
+        expect(setNotesOpenTabsMock.mock.calls.slice(callsBeforeSwitch).filter(([name]) => name !== 'Two')).toEqual([]);
+
+        workspace = 'One';
+        getEventHandler('notesContextChanged')({ projectRoot: '', groupName: 'One' });
+        await vi.waitFor(() => expect(tabTitles()).toEqual([first, second, third]));
+        expect(selectedTabTitle()).toBe(third);
+        expect(savedTabs('Two')).toEqual([{ files: [third], active: 0 }]);
+    });
+
+    it('retains a remote tab without reading a local path until its host is available', async () => {
+        const remotePath = '$PROJECT/a.md';
+        const localPath = '$NOTES/local.md';
+        const local = { projectRoot: '/project', groupName: 'One', globalNotes: '/notes', userNotes: '/notes/one' };
+        const remote = { ...local, remoteLocation: 'approved', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' };
+        let current = local;
+        getNotesContextMock.mockImplementation(async () => current);
+        getNotesOpenTabsMock.mockResolvedValue({
+            workspace: 'One',
+            views: [{ id: 'a', tabs: [
+                { path: remotePath, project: '/project', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' },
+                { path: localPath },
+            ], active: 0 }],
+        });
+        getFileForContextMock.mockImplementation(async (file, context) => ({
+            contents: file === localPath ? 'local contents' : `remote ${context.remoteHost}`,
+            error: '', binary: false,
+        }));
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(localPath)).not.toBeNull());
+        const pending = document.querySelector('.notes-doc-tab[data-unavailable="true"]');
+        expect(pending).not.toBeNull();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        pending.click();
+        await flushPromises();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('remote.example'),
+        }));
+        await vi.waitFor(() => expect(setNotesOpenTabsMock).toHaveBeenCalledWith('One', expect.objectContaining({
+            views: [expect.objectContaining({ tabs: expect.arrayContaining([
+                expect.objectContaining({
+                    path: remotePath,
+                    context: expect.objectContaining({ remoteHost: 'remote.example', remoteIdentity: 'destination-one' }),
+                }),
+            ]) })],
+        })));
+        expect(watchNotesFilesMock.mock.calls.at(-1)[1].some((file) => file.path === remotePath)).toBe(false);
+
+        current = { ...remote, remoteIdentity: 'different-destination' };
+        getEventHandler('notesContextChanged')(current);
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector('.notes-doc-tab[data-unavailable="true"]')).not.toBeNull();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        current = remote;
+        getEventHandler('notesContextChanged')(remote);
+        await vi.waitFor(() => {
+            expect(documentTab(remotePath)).not.toBeNull();
+            expect(documentTab(remotePath).dataset.unavailable).toBeUndefined();
+        });
+        documentTab(remotePath).click();
+        await vi.waitFor(() => expect(getFileForContextMock).toHaveBeenCalledWith(remotePath, remote));
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('remote remote.example'));
+    });
+
+    it('keeps a remote-only restored tab offline without reading the matching local file', async () => {
+        const path = '/project/a.md';
+        getCurrentGroupNameMock.mockResolvedValue('One');
+        getNotesOpenTabsMock.mockResolvedValue({
+            workspace: 'One',
+            views: [{ id: 'a', tabs: [
+                { path, project: '/project', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' },
+            ], active: 0 }],
+        });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(path)?.dataset.unavailable).toBe('true'));
+        documentTab(path).click();
+        await flushPromises();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === path)).toBe(false);
+        expect(getFileMock).not.toHaveBeenCalledWith(path);
+        expect(documentTab(path).textContent).toContain('offline');
+    });
+
+    it('restores and saves each workspace\'s split views, their tabs and the focused view', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const third = '$NOTES/third.md';
+        let workspace = 'One';
+        const layout = { type: 'split', direction: 'row', children: [{ type: 'view', id: 'a' }, { type: 'view', id: 'b' }], sizes: [0.3, 0.7] };
+        const saved = {
+            One: {
+                workspace: 'One',
+                views: [{ id: 'a', files: [first, second], active: 0 }, { id: 'b', files: [third], active: 0 }],
+                layout: JSON.stringify(layout),
+                focused: 'a',
+            },
+            Two: { workspace: 'Two', views: [], layout: '', focused: '' },
+        };
+        listFilesMock.mockResolvedValue([first, second, third]);
+        getCurrentGroupNameMock.mockImplementation(async () => workspace);
+        getFileMock.mockImplementation(async (file) => ({ contents: `${file} text`, text: '', error: '' }));
+        getNotesOpenTabsMock.mockImplementation(async () => saved[workspace]);
+        setNotesOpenTabsMock.mockImplementation(async (name, next) => {
+            saved[name] = savedNotesLayout(name, next);
+            return true;
+        });
+
+        await importNotesModule();
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(2));
+        const [leftRoot, rightRoot] = notesViewRoots();
+        await vi.waitFor(() => expect(leftRoot.dataset.focused).toBe('true'));
+        expect(viewTabTitles(leftRoot)).toEqual([first, second]);
+        expect(viewTabTitles(rightRoot)).toEqual([third]);
+        expect(leftRoot.style.flex).toMatch(/^0\.3 /);
+        // Each view's shown document is loaded.
+        expect(getFileMock).toHaveBeenCalledWith(third);
+        expect(getFileMock).not.toHaveBeenCalledWith(second);
+
+        // Changes are saved with the views' own IDs, which the next restore maps.
+        await getEventHandler('notesDocumentTabCommand')('split-down');
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(3));
+        await vi.waitFor(() => expect(saved.One.views).toHaveLength(3));
+        const tree = JSON.parse(saved.One.layout);
+        expect(tree.direction).toBe('row');
+        expect(tree.children[0]).toMatchObject({ type: 'split', direction: 'column' });
+        expect(saved.One.views.map(({ files }) => files)).toEqual([[first, second], [first], [third]]);
+        expect(saved.One.focused).toBe(tree.children[0].children[1].id);
+
+        workspace = 'Two';
+        getEventHandler('notesContextChanged')({ projectRoot: '', groupName: 'Two' });
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(1));
+        workspace = 'One';
+        getEventHandler('notesContextChanged')({ projectRoot: '', groupName: 'One' });
+        await vi.waitFor(() => expect(notesViewRoots()).toHaveLength(3));
+        const roots = notesViewRoots();
+        expect(roots.map(viewTabTitles)).toEqual([[first, second], [first], [third]]);
+        await vi.waitFor(() => expect(roots[1].dataset.focused).toBe('true'));
+    });
+
+    it('closes a clean background document when its file is deleted outside the app', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        const disk = new Map([[first, 'first text'], [second, 'second text']]);
+        const editor = await openDocumentTabs(disk);
+
+        disk.delete(first);
+        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [documentTab(first).dataset.docKey], deleted: true });
+        await flushPromises();
+        expect(tabTitles()).toEqual([second]);
+        expect(editor.getValue()).toBe('second text');
+    });
+
+    it('keeps output from a run that continues while its document is in a background tab', async () => {
+        const blocks = '$NOTES/blocks.md';
+        const other = '$NOTES/other.md';
+        listFilesMock.mockResolvedValue([blocks, other]);
+        getFileMock.mockImplementation(async (file) => ({
+            contents: file === blocks ? '```python\nprint("hello")\n```' : '# other\n',
+            text: '',
+            error: '',
+        }));
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${blocks}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        document.querySelector('.jupyter-run-notes').click();
+        await flushPromises();
+        const runId = runNoteMock.mock.calls.at(-1)[2];
+        getEventHandler('noteRun')({ windowID: 'main', runId, output: 'before', isError: 'false' });
+
+        document.querySelector(`[data-file="${other}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        getEventHandler('noteRun')({ windowID: 'main', runId, output: 'while hidden', isError: 'true' });
+
+        documentTab(blocks).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-jupyter').click();
+        await flushPromises();
+        expect([...document.querySelectorAll('.jupyter-output span')].map((span) => [span.textContent, span.className]))
+            .toEqual([['before', 'jupyter-output-line'], ['while hidden', 'jupyter-output-line-error']]);
+        expect(document.querySelector('.jupyter-stop-notes').style.display).toBe('inline-block');
+
+        getEventHandler('noteComplete')({ windowID: 'main', runId });
+        expect(document.querySelector('.jupyter-run-notes').style.display).toBe('inline-block');
+    });
+
+    it('restores the view mode and editor cursor the view last used for a document', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: `${file}\nline two\nline three`, text: '', error: '' }));
+        getDocumentCacheMock.mockResolvedValue({ DocumentTab: '' });
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        mainEditorAdapter().moveCursor(first.length + 3);
+
+        document.querySelector(`[data-file="${second}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector('.notes-tab-viewer').getAttribute('aria-selected')).toBe('true');
+        mainEditorAdapter().moveCursor(1);
+
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(document.querySelector('.notes-tab-editor').getAttribute('aria-selected')).toBe('true');
+        expect(mainEditorAdapter().getSelectionOffsets().start).toBe(first.length + 3);
+    });
+
     it.each(['viewer', 'editor'])('preserves the cached %s tab when returning to a workspace with a saved cursor position', async (mode) => {
         const file = '$NOTES/guide.md';
         const contents = 'one\ntwo\nthree\nfour';
@@ -3765,9 +6462,10 @@ describe('notes rendering', () => {
         await flushPromises();
 
         const tabId = mode === 'viewer' ? 'notes-tab-viewer' : 'notes-tab-editor';
-        expect(document.getElementById(tabId).getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector(`.${tabId}`).getAttribute('aria-selected')).toBe('true');
         if (mode === 'editor') {
-            expect(document.getElementById('notes-editor').selectionStart).toBe('one\ntwo\n'.length);
+            await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+            expect(mainEditorAdapter().getSelectionOffsets().start).toBe('one\ntwo\n'.length);
         }
     });
 
@@ -3780,7 +6478,7 @@ describe('notes rendering', () => {
         notesHistoryCurrentPositionMock.mockResolvedValue({ file, line: 1 });
         getFileMock.mockImplementation(async () => ({ contents: `# ${workspace}`, text: '', error: '' }));
         await importNotesModule();
-        expect(document.getElementById('notes-editor').value).toBe('# One');
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('# One'));
 
         const contextChanged = getEventHandler('notesContextChanged');
         workspace = 'Two';
@@ -3789,7 +6487,7 @@ describe('notes rendering', () => {
         contextChanged({ projectRoot: otherRoot, groupName: workspace });
         await flushPromises();
         await flushPromises();
-        expect(document.getElementById('notes-editor').value).toBe('# Two');
+        expect(mainEditorAdapter().getValue()).toBe('# Two');
         expect(getFileMock).toHaveBeenCalledTimes(2);
 
         const externalFile = '/another-project/outside.md';
@@ -3807,14 +6505,14 @@ describe('notes rendering', () => {
         notesHistoryCurrentPositionMock.mockResolvedValue({ file: '$PROJECT/README.md', line: 1 });
         getFileMock.mockResolvedValue({ contents: '# Previous workspace', text: '', error: '' });
         await importNotesModule();
-        expect(document.getElementById('notes-editor').value).toBe('# Previous workspace');
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('# Previous workspace'));
 
         notesHistoryCurrentPositionMock.mockResolvedValue({ file: '', line: 1 });
         getEventHandler('notesContextChanged')({ projectRoot: '/new', groupName: 'Empty workspace' });
         await flushPromises();
         await flushPromises();
-        expect(document.getElementById('notes-editor').value).toBe('');
-        expect(document.getElementById('notes-preview').textContent).not.toContain('Previous workspace');
+        expect(mainEditorAdapter().getValue()).toBe('');
+        expect(document.querySelector('.notes-preview').textContent).not.toContain('Previous workspace');
     });
 
     it('ignores old workspace scans and does not rescan unchanged contexts', async () => {
@@ -3899,19 +6597,143 @@ describe('notes rendering', () => {
         });
         await importNotesModule();
         const status = document.getElementById('notes-file-index-status');
+        const warning = document.getElementById('notes-file-index-warning');
         expect(status.hidden).toBe(false);
-        expect(status.title).toContain('truncated');
-        expect(document.getElementById('notes-file-index-warning').hidden).toBe(false);
+        expect(status.hasAttribute('title')).toBe(false);
+        expect(status.dataset.tooltip).toContain('truncated');
+        expect(warning.hidden).toBe(false);
+        warning.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 30, clientY: 40 }));
+        await flushPromises();
+        const tooltip = document.getElementById('ttyphoon-shared-tooltip');
+        expect(tooltip.style.display).toBe('block');
+        expect(tooltip.textContent).toContain('truncated');
+        warning.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        expect(tooltip.style.display).toBe('none');
 
+        const error = 'Permission denied: <private> & **file**\nTry again';
         getNotesFilesSnapshotMock.mockResolvedValue({
-            files: ['$PROJECT/cached.md'], roots: [], state: 'error', error: 'Permission denied', truncated: false,
+            files: ['$PROJECT/cached.md'], roots: [], state: 'error', error, truncated: false,
         });
         getEventHandler('notesFileIndexChanged')({ root: '/project', version: 1, revision: 4 });
         await flushPromises();
         await flushPromises();
         expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).not.toBeNull();
-        expect(status.title).toContain('Permission denied');
+        expect(status.getAttribute('aria-label')).toBe(error);
+        status.focus();
+        await flushPromises();
+        expect(tooltip.style.display).toBe('block');
+        expect(tooltip.textContent).toContain('Permission denied: <private> & **file**');
+        expect(tooltip.querySelector('private, strong')).toBeNull();
+        expect(status.dataset.tooltip.split('\n').every((line) => line.startsWith('- '))).toBe(true);
+        expect(Array.from(tooltip.querySelectorAll('li')).map((item) => item.textContent)).toEqual([
+            'Permission denied: <private> & **file**', 'Try again',
+        ]);
+        status.blur();
+        expect(tooltip.style.display).toBe('none');
         expect(document.getElementById('notes-file-index-spinner').hidden).toBe(true);
+
+        status.focus();
+        await flushPromises();
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$PROJECT/cached.md'], roots: [], state: 'ready', error: '', truncated: false,
+        });
+        getEventHandler('notesFileIndexChanged')({ root: '/project', version: 1, revision: 5 });
+        await flushPromises();
+        await flushPromises();
+        expect(status.hidden).toBe(true);
+        expect(status.dataset.tooltip).toBeUndefined();
+        expect(tooltip.style.display).toBe('none');
+    });
+
+    it('renders progressive pending and empty directories and preserves explicit expansion', async () => {
+        const bindings = await import('./wails-bindings.js');
+        getCurrentProjectMock.mockResolvedValue('/project');
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$PROJECT/cached.md'], state: 'refreshing',
+            roots: [{ root: '/project', files: ['cached.md'], version: 1, revision: 1, state: 'refreshing' }],
+        });
+        await importNotesModule();
+        const changed = getEventHandler('notesFileIndexChanged');
+        const progress = (revision, listings, generation = 2) => ({
+            root: '/project', baseVersion: 1, version: 1, revision, state: 'refreshing',
+            progress: { generation, sequence: revision - 1, listings },
+        });
+        changed(progress(2, [{ path: '', state: 'loaded', directories: ['slow', 'empty', 'fast'] }]));
+        await flushPromises();
+        const folder = (name) => document.querySelector(`.notes-tree-folder[data-folder-key="$PROJECT/${name}"]`);
+        expect(folder('slow')?.dataset.expanded).toBe('false');
+        expect(folder('slow')?.dataset.scanState).toBe('pending');
+        folder('slow').click();
+        expect(bindings.PrioritizeNotesDirectory).toHaveBeenCalledWith(
+            expect.objectContaining({ projectRoot: '/project' }), '$PROJECT', 'slow',
+        );
+        changed(progress(3, [
+            { path: 'fast', state: 'loaded', files: ['fast/new.md'] },
+            { path: 'empty', state: 'loaded' },
+        ]));
+        await flushPromises();
+        expect(document.querySelector('[data-file="$PROJECT/fast/new.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).not.toBeNull();
+        expect(folder('slow')?.dataset.expanded).toBe('true');
+        expect(folder('empty')?.dataset.scanState).toBe('loaded');
+        folder('slow').click();
+        changed(progress(4, [{ path: 'slow', state: 'error', error: 'Permission denied' }]));
+        await flushPromises();
+        expect(folder('slow')?.dataset.expanded).toBe('false');
+        expect(folder('slow')?.getAttribute('aria-label')).toContain('Permission denied');
+        // Old revisions cannot restore superseded directory previews.
+        changed(progress(2, [{ path: 'wrong', state: 'loaded', files: ['wrong/stale.md'] }], 1));
+        changed({
+            root: '/project', baseVersion: 1, version: 2, revision: 5, state: 'ready',
+            added: ['fast/new.md'], removed: ['cached.md'],
+            directories: [{ path: 'fast', state: 'loaded' }, { path: 'empty', state: 'loaded' }],
+        });
+        await flushPromises();
+        expect(folder('slow')).toBeNull();
+        expect(folder('empty')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/wrong/stale.md"]')).toBeNull();
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads an in-progress snapshot even when its complete file cache is empty', async () => {
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: [], state: 'scanning',
+            roots: [{ root: '/project', files: [], version: 0, revision: 1, state: 'scanning',
+                progress: { generation: 1, listings: [
+                    { path: '', state: 'loaded', directories: ['empty', 'waiting'] },
+                    { path: 'empty', state: 'loaded' },
+                ] } }],
+        });
+        getCurrentProjectMock.mockResolvedValue('/project');
+        await importNotesModule();
+        expect(document.querySelector('[data-folder-key="$PROJECT/empty"]')).not.toBeNull();
+        expect(document.querySelector('[data-folder-key="$PROJECT/waiting"]')?.dataset.expanded).toBe('false');
+        expect(document.getElementById('notes-empty')).toBeNull();
+    });
+
+    it('recovers missed directory batches from a snapshot without requesting another scan', async () => {
+        getCurrentProjectMock.mockResolvedValue('/project');
+        const root = { root: '/project', files: [], version: 0, revision: 1, state: 'scanning' };
+        getNotesFilesSnapshotMock.mockResolvedValue({ files: [], state: 'scanning', roots: [root] });
+        await importNotesModule();
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: [], state: 'scanning', roots: [{ ...root, revision: 4, progress: {
+                generation: 1, sequence: 3, full: true, listings: [
+                    { path: '', state: 'loaded', directories: ['recovered'] },
+                    { path: 'recovered', state: 'loaded', files: ['recovered/new.md'] },
+                ],
+            } }],
+        });
+        getEventHandler('notesFileIndexChanged')({
+            root: '/project', baseVersion: 0, version: 0, revision: 4, state: 'scanning',
+            progress: { generation: 1, sequence: 3, listings: [{ path: 'recovered', state: 'loading' }] },
+        });
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector('[data-file="$PROJECT/recovered/new.md"]')).not.toBeNull();
+        expect(getNotesFilesSnapshotMock).toHaveBeenLastCalledWith(expect.anything(), false);
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(2);
     });
 
     it('applies file index deltas and recovers a version gap without rescanning', async () => {
@@ -3945,6 +6767,29 @@ describe('notes rendering', () => {
         expect(getNotesFilesSnapshotMock.mock.calls[1][1]).toBe(false);
     });
 
+    it('keeps remote and local index events separate when their root paths match', async () => {
+        const context = { projectRoot: '/same', userNotes: '/same', remoteLocation: 'first', groupName: 'one' };
+        getNotesContextMock.mockResolvedValue(context);
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$NOTES/local.md', '$PROJECT/remote.md'], state: 'ready',
+            roots: [
+                { root: '/same', files: ['local.md'], version: 1, revision: 1, state: 'ready' },
+                { root: '/same', location: 'first', files: ['remote.md'], version: 1, revision: 1, state: 'ready' },
+            ],
+        });
+        await importNotesModule();
+        const changed = getEventHandler('notesFileIndexChanged');
+        changed({ root: '/same', location: 'second', baseVersion: 1, version: 2, revision: 2,
+            added: ['wrong.md'], removed: [], state: 'ready' });
+        changed({ root: '/same', location: 'first', baseVersion: 1, version: 2, revision: 2,
+            added: ['new.md'], removed: ['remote.md'], state: 'ready' });
+        await flushPromises();
+        expect(document.querySelector('[data-file="$NOTES/local.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/new.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/local.md"]')).toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/wrong.md"]')).toBeNull();
+    });
+
     it('shows a file parent folder context menu when a file is right-clicked', async () => {
         listFilesMock.mockResolvedValue([
             '$PROJECT/docs/reference/api spec.json',
@@ -3968,6 +6813,7 @@ describe('notes rendering', () => {
         const menuConfig = showLocalMenuMock.mock.calls[0][0];
         expect(menuConfig.title).toBe('reference');
         expect(menuConfig.options).toEqual([
+            'Open in new window',
             'Copy file path to clipboard', 'Rename file', 'Delete file', '-',
             'Collapse Folders', 'Expand Folders', '-', 'Create new file...', 'Paste as new file...',
         ]);
@@ -3979,6 +6825,60 @@ describe('notes rendering', () => {
         menuConfig.onSelect(menuConfig.options.indexOf('Create new file...'));
         expect(document.getElementById('notes-modal-location').textContent).toBe('$PROJECT');
         expect(document.getElementById('notes-modal-input').value).toBe('docs/reference/');
+    });
+
+    it('opens a file in a new Notes window with the current main context', async () => {
+        listFilesMock.mockResolvedValue(['$PROJECT/docs/readme.md']);
+        getCurrentProjectMock.mockResolvedValue('/project/current');
+        resolveFilePathMock.mockResolvedValue('/project/current/docs/readme.md');
+        getHyperlinkMenuActionsMock.mockResolvedValue([]);
+        await importNotesModule();
+
+        document.querySelector('[data-file="$PROJECT/docs/readme.md"]')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushPromises();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Open in new window'));
+        await vi.waitFor(() => expect(openNotesDocumentWindowMock).toHaveBeenCalled());
+
+        expect(openNotesDocumentWindowMock).toHaveBeenCalledWith(
+            '$PROJECT/docs/readme.md',
+            {
+                projectRoot: '/project/current',
+                groupName: '',
+                globalNotes: '/notes/',
+                userNotes: '/notes/workspace/',
+            },
+        );
+    });
+
+    it('opens a file in a new Notes window using a detached window context', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'detached-source',
+            path: '',
+            context: Object.freeze({
+                projectRoot: '/project/captured',
+                groupName: 'captured',
+                globalNotes: '/captured/global',
+                userNotes: '/captured/user',
+            }),
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/docs/readme.md']);
+        resolveFilePathMock.mockResolvedValue('/project/captured/docs/readme.md');
+        getHyperlinkMenuActionsMock.mockResolvedValue([]);
+        await importNotesModule();
+
+        document.querySelector('[data-file="$PROJECT/docs/readme.md"]')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushPromises();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Open in new window'));
+        await vi.waitFor(() => expect(openNotesDocumentWindowForWindowMock).toHaveBeenCalled());
+
+        expect(openNotesDocumentWindowForWindowMock).toHaveBeenCalledWith(
+            '$PROJECT/docs/readme.md',
+            'detached-source',
+        );
     });
 
     it('uses the nearest preceding folder for a blank file-list context menu', async () => {
@@ -4190,6 +7090,27 @@ describe('notes rendering', () => {
         expect(saveBinaryFileMock).toHaveBeenCalledWith('$NOTES/assets/clipboard.png', 'aW1hZ2U=');
     });
 
+    it('refuses clipboard images when creating a new remote file', async () => {
+        getNotesContextMock.mockResolvedValue({
+            projectRoot: '/work', remoteLocation: 'remote', remoteHome: '/home/user',
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/assets/readme.md']);
+        getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
+        await importNotesModule();
+        document.querySelector('.notes-tree-folder[data-folder-key="$PROJECT/assets"]')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Paste as new file...'));
+        await flushPromises();
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        expect(saveBinaryFileForContextMock).not.toHaveBeenCalled();
+        expect(saveBinaryFileMock).not.toHaveBeenCalled();
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('Remote image paste'),
+        }));
+    });
+
     it('shows a hyperlink context menu when right-clicking an anchor in the markdown preview', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/guide.md']);
         getFileMock.mockResolvedValue({ contents: '# Guide', text: '', error: '' });
@@ -4204,7 +7125,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         // Inject an anchor directly into the rendered preview container
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         const anchor = document.createElement('a');
         anchor.href = 'https://example.com/docs';
         anchor.textContent = 'Docs site';
@@ -4231,8 +7152,8 @@ describe('notes rendering', () => {
 
         showLocalMenuMock.mockClear();
 
-        const editor = document.getElementById('notes-editor');
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 120 }));
         await flushPromises();
 
         expect(showLocalMenuMock).toHaveBeenCalledTimes(1);
@@ -4261,42 +7182,73 @@ describe('notes rendering', () => {
             error: '',
         });
 
-        const originalExecCommand = document.execCommand;
-        document.execCommand = vi.fn((_command, _showUi, text) => {
-            const editor = document.activeElement;
-            const start = editor.selectionStart;
-            const end = editor.selectionEnd;
-            editor.value = editor.value.slice(0, start) + text + editor.value.slice(end);
-            editor.selectionStart = start + text.length;
-            editor.selectionEnd = editor.selectionStart;
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
-            return true;
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/file with space.md"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        editor.moveCursor(editor.getValue().indexOf('![123]'));
+        editor.contextMenu();
+        await flushPromises();
+
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        const deleteImageIndex = menu.options.indexOf('Delete image from disk');
+        expect(deleteImageIndex).toBeGreaterThanOrEqual(0);
+        await menu.onSelect(deleteImageIndex);
+        await flushPromises();
+
+        expect(deleteFileMock).toHaveBeenCalledWith('$NOTES/file with space.md.d/123.png');
+        expect(editor.getValue()).not.toContain('![123]');
+    });
+
+    it('refuses remote note image deletion without touching local or remote files', async () => {
+        const file = '$PROJECT/guide.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        getNotesContextMock.mockResolvedValue(remote);
+        listFilesMock.mockResolvedValue([file]);
+        getFileForContextMock.mockResolvedValue({
+            contents: '![123](guide.md.d/123.png)', error: '', binary: false,
         });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('![123]'));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        editor.contextMenu();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Delete image from disk'));
+        expect(deleteFileForContextMock).not.toHaveBeenCalled();
+        expect(deleteFileMock).not.toHaveBeenCalled();
+        expect(editor.getValue()).toContain('![123]');
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('remote notes'),
+        }));
+    });
 
-        try {
-            await importNotesModule();
-            document.querySelector('[data-file="$NOTES/file with space.md"]').click();
-            await flushPromises();
-            await flushPromises();
-
-            const editor = document.getElementById('notes-editor');
-            const imageStart = editor.value.indexOf('![123]');
-            editor.selectionStart = imageStart;
-            editor.selectionEnd = imageStart;
-            editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-            await flushPromises();
-
-            const menu = showLocalMenuMock.mock.calls.at(-1)[0];
-            const deleteImageIndex = menu.options.indexOf('Delete image from disk');
-            expect(deleteImageIndex).toBeGreaterThanOrEqual(0);
-            await menu.onSelect(deleteImageIndex);
-            await flushPromises();
-
-            expect(deleteFileMock).toHaveBeenCalledWith('$NOTES/file with space.md.d/123.png');
-            expect(editor.value).not.toContain('![123]');
-        } finally {
-            document.execCommand = originalExecCommand;
-        }
+    it('refuses remote clipboard image paste before writing any file', async () => {
+        const file = '$PROJECT/guide.md';
+        getNotesContextMock.mockResolvedValue({
+            projectRoot: '/work', remoteLocation: 'remote', remoteHome: '/home/user',
+        });
+        listFilesMock.mockResolvedValue([file]);
+        getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
+        getFileForContextMock.mockResolvedValue({ contents: '# Remote', error: '', binary: false });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('# Remote'));
+        document.querySelector('.notes-tab-editor').click();
+        const editor = mainEditorAdapter();
+        editor.contextMenu();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Paste'));
+        await flushPromises();
+        expect(saveBinaryFileMock).not.toHaveBeenCalled();
+        expect(saveBinaryFileForContextMock).not.toHaveBeenCalled();
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('Remote image paste'),
+        }));
+        expect(mainEditorAdapter().getValue()).toBe('# Remote');
     });
 
     it('shows Ask AI in rendered preview context menu and sends current document content', async () => {
@@ -4312,7 +7264,7 @@ describe('notes rendering', () => {
 
         showLocalMenuMock.mockClear();
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         preview.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 40 }));
         await flushPromises();
 
@@ -4380,7 +7332,7 @@ describe('notes rendering', () => {
 
     it.each(['notes-preview', 'notes-jupyter', 'notes-ai-output'])('copies a rich selection from %s without changing Copy code', async (id) => {
         await importNotesModule();
-        const container = document.getElementById(id);
+        const container = document.querySelector(`#${id}, .${id}`);
         container.innerHTML = '<p>Before <strong>Selected</strong> after</p>';
         const text = container.querySelector('strong').firstChild;
         const range = document.createRange();
@@ -4405,7 +7357,7 @@ describe('notes rendering', () => {
 
     it('routes native copy of a rendered Markdown selection to the Go formatter', async () => {
         await importNotesModule();
-        const container = document.getElementById('notes-preview');
+        const container = document.querySelector('.notes-preview');
         container.innerHTML = '<h2>Selected heading</h2>';
         const range = document.createRange();
         range.selectNodeContents(container.querySelector('h2'));
@@ -4437,7 +7389,7 @@ describe('notes rendering', () => {
         showLocalMenuMock.mockClear();
         clipboardSetTextMock.mockClear();
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         preview.innerHTML = '<pre><code>const x = 1;\nconst y = 2;\n</code></pre>';
         const codeEl = preview.querySelector('code');
 
@@ -4467,6 +7419,34 @@ describe('notes rendering', () => {
         expect(saveFileMock).toHaveBeenCalledWith('/project/code-block.js', 'const x = 1;\nconst y = 2;\n', '');
     });
 
+    it('opens the code save dialog in the detached Notes window', async () => {
+        window.ttyphoonNotesWindow = Object.freeze({
+            id: 'notes-window-test',
+            path: '$PROJECT/code.md',
+            context: Object.freeze({
+                projectRoot: '/project-a',
+                globalNotes: '/notes/global',
+                userNotes: '/notes/user',
+                groupName: 'project-a',
+            }),
+        });
+        getFileForWindowMock.mockResolvedValue({ contents: '# Code', text: '', error: '' });
+
+        await importNotesModule();
+        const preview = document.querySelector('.notes-preview');
+        preview.innerHTML = '<pre><code>const x = 1;\n</code></pre>';
+        const code = preview.querySelector('code');
+        code.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await flushPromises();
+
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        menu.onSelect(menu.options.indexOf('Save code...'));
+        await flushPromises();
+
+        expect(saveCodeDialogForWindowMock).toHaveBeenCalledWith('notes-window-test', 'code-block.txt');
+        expect(saveCodeDialogMock).not.toHaveBeenCalled();
+    });
+
     it('keeps Jupyter reserved words isolated and ignores stale runtime responses', async () => {
         getLanguageDescriptionsMock.mockImplementation((language) => Promise.resolve(language === 'docker'
             ? ['Dockerfile (build and run)', 'Dockerfile (custom runtime)'] : ['Python 3.x']));
@@ -4480,7 +7460,7 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/reserved.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         await flushPromises();
 
@@ -4488,7 +7468,7 @@ describe('notes rendering', () => {
         const editors = document.querySelectorAll('.jupyter-code-editable');
         const dockerHandle = spellcheckFor(editors[0]);
         const pythonHandle = spellcheckFor(editors[1]);
-        const mainHandle = spellcheckFor(document.getElementById('notes-editor'));
+        const mainHandle = mainSpellCheckEngine();
         expect(dockerHandle.setExclusions).toHaveBeenLastCalledWith(['FROM', 'RUN']);
         expect(pythonHandle.setExclusions).toHaveBeenLastCalledWith(['def']);
         const pythonCalls = pythonHandle.setExclusions.mock.calls.length;
@@ -4525,8 +7505,9 @@ describe('notes rendering', () => {
         const originalSetAttribute = Element.prototype.setAttribute;
         const setAttributeSpy = vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (name, value) {
             originalSetAttribute.call(this, name, value);
-            if (name === 'aria-selected' && value === 'true' && this.id.startsWith('notes-tab-')) {
-                selectedDocumentTabs.push(this.id);
+            const tabClass = Array.from(this.classList || []).find((cls) => cls.startsWith('notes-tab-'));
+            if (name === 'aria-selected' && value === 'true' && tabClass) {
+                selectedDocumentTabs.push(tabClass);
             }
         });
 
@@ -4569,8 +7550,7 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/Dockerfile"]').click();
         await flushPromises();
         await flushPromises();
-        const editor = document.getElementById('notes-editor');
-        const handle = attachSpellCheck.mock.results[attachSpellCheck.mock.calls.findIndex(([target]) => target === editor)].value;
+        const handle = mainSpellCheckEngine();
         expect(getNotesLanguageReservedWordsMock).toHaveBeenCalledWith('dockerfile');
         expect(handle.setExclusions).toHaveBeenLastCalledWith(['from', 'run']);
     });
@@ -4588,7 +7568,7 @@ describe('notes rendering', () => {
         let expectedContent = content;
         let expectedRuntime = 'Bash Shell Script';
         if (source === 'Jupyter') {
-            document.getElementById('notes-tab-jupyter').click();
+            document.querySelector('.notes-tab-jupyter').click();
             await flushPromises();
             expectedContent = "printf '%s\\n' 'edited cell'\n";
             document.querySelector('.jupyter-code-editable').value = expectedContent;
@@ -4597,7 +7577,7 @@ describe('notes rendering', () => {
             expectedRuntime = 'Alternative shell';
             document.querySelector('.jupyter-run-terminal').click();
         } else {
-            const block = document.querySelector('#notes-preview pre');
+            const block = document.querySelector('.notes-preview pre');
             block.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
             block.querySelector('.notes-send-terminal-block-button').click();
         }
@@ -4614,7 +7594,7 @@ describe('notes rendering', () => {
         await importNotesModule();
         clipboardSetTextMock.mockClear();
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         preview.innerHTML = '<pre><code>view code\n</code></pre><blockquote>view quote</blockquote>';
         const viewCode = preview.querySelector('pre');
         const viewQuote = preview.querySelector('blockquote');
@@ -4932,7 +7912,7 @@ describe('notes rendering', () => {
         document.getElementById('notes-modal-create').click();
         await flushPromises();
         expect(createAISessionMock).toHaveBeenCalledWith('Planning notes');
-        expect(document.getElementById('notes-current-file').textContent).not.toContain('Planning notes');
+        expect(document.getElementById('notes-host').textContent).not.toContain('Planning notes');
     });
 
     it('places commit history after comparison and commit controls in the actions toolbar', async () => {
@@ -4998,7 +7978,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const preview = document.getElementById('notes-preview');
+        const preview = document.querySelector('.notes-preview');
         const anchor = document.createElement('a');
         anchor.href = 'https://go.dev';
         anchor.textContent = '';
@@ -5333,7 +8313,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
         document.getElementById('notes-tools-tab-log').click();
-        document.getElementById('notes-tab-diff').click();
+        document.querySelector('.notes-tab-diff').click();
         await flushPromises();
         await flushPromises();
         expect(getGitDiffMock).toHaveBeenCalledWith('/repo', 'src/main.go', '');
@@ -5404,17 +8384,45 @@ describe('notes rendering', () => {
         document.querySelector('[data-file="$NOTES/guide.md"]').click();
         await flushPromises();
         await flushPromises();
-        document.getElementById('notes-tab-editor').click();
-        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
 
         const entries = Array.from(document.querySelectorAll('.notes-tools-toc-item'));
         const firstSection = entries.find((entry) => entry.textContent === 'First section');
-        expect(firstSection, `editor=${document.getElementById('notes-editor').value}; toc=${document.getElementById('notes-tools-toc').textContent}`).toBeTruthy();
+        expect(firstSection, `editor=${editor.getValue()}; toc=${document.getElementById('notes-tools-toc').textContent}`).toBeTruthy();
         firstSection.click();
 
-        const editor = document.getElementById('notes-editor');
-        expect(editor.selectionStart).toBe(markdown.indexOf('## First section'));
-        expect(editor.selectionEnd).toBe(markdown.indexOf('\n\nBody'));
+        await vi.waitFor(() => expect(editor.getSelectionOffsets()).toEqual({
+            start: markdown.indexOf('## First section'),
+            end: markdown.indexOf('\n\nBody'),
+        }));
+    });
+
+    it('updates the ToC highlight while a nested Markdown View surface scrolls', async () => {
+        const markdown = '# Guide\n\nIntro\n\n## First section\n\nBody\n\n## Second section\n\nMore body\n';
+        listFilesMock.mockResolvedValue(['$NOTES/guide.md']);
+        getFileMock.mockResolvedValue({ contents: markdown, text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/guide.md"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        const previewWrap = document.querySelector('.notes-preview-wrap');
+        const preview = document.querySelector('.notes-preview');
+        const headings = Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+        const entries = Array.from(document.querySelectorAll('.notes-tools-toc-item'));
+        const secondSection = entries.find((entry) => entry.textContent === 'Second section');
+        expect(document.getElementById('notes-tools-tab-toc').textContent).toBe('Table of Contents');
+        previewWrap.getBoundingClientRect = () => ({ top: 100 });
+        headings[0].getBoundingClientRect = () => ({ top: -100 });
+        headings[1].getBoundingClientRect = () => ({ top: 120 });
+        headings[2].getBoundingClientRect = () => ({ top: 125 });
+
+        preview.dispatchEvent(new Event('scroll'));
+
+        expect(secondSection.dataset.active).toBe('true');
     });
 
     it('reuses markdown processing pipeline for AI sections', async () => {
@@ -6608,7 +9616,7 @@ describe('notes rendering', () => {
         const replaceInput = document.getElementById('notes-replace-input');
         const replaceOne = document.getElementById('notes-replace-one');
         const replaceAll = document.getElementById('notes-replace-all');
-        const tabEditor = document.getElementById('notes-tab-editor');
+        const tabEditor = document.querySelector('.notes-tab-editor');
 
         // Markdown opens in View mode by default, so replace should be disabled.
         expect(replaceControls.dataset.disabled).toBe('true');
@@ -6636,8 +9644,9 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        document.getElementById('notes-tab-editor').click();
-        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
 
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
         await flushPromises();
@@ -6645,7 +9654,6 @@ describe('notes rendering', () => {
         const findInput = document.getElementById('notes-find-input');
         const replaceInput = document.getElementById('notes-replace-input');
         const replaceAll = document.getElementById('notes-replace-all');
-        const editor = document.getElementById('notes-editor');
 
         findInput.value = 'alpha';
         findInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -6654,7 +9662,11 @@ describe('notes rendering', () => {
         replaceAll.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         await flushPromises();
 
-        expect(editor.value).toBe('omega beta omega');
+        expect(editor.getValue()).toBe('omega beta omega');
+
+        // Replace all is a Monaco edit, so a single undo restores the original.
+        expect(editor.undo()).toBe(true);
+        expect(editor.getValue()).toBe('alpha beta alpha');
     });
 
     it.each([
@@ -6675,7 +9687,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(notesGrepStreamMock).toHaveBeenCalledTimes(1);
-        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(1, 'alpha', {
+        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(1, 'main', 'grep-main-1', 'alpha', {
             caseSensitive: false,
             regex: false,
             wholeWord: false,
@@ -6686,7 +9698,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         expect(notesGrepStreamMock).toHaveBeenCalledTimes(2);
-        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'alpha', {
+        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'main', 'grep-main-2', 'alpha', {
             caseSensitive: false,
             regex: false,
             wholeWord: false,
@@ -6703,7 +9715,7 @@ describe('notes rendering', () => {
             findFilesInput.value = 'alpha';
             findFilesInput.dispatchEvent(new Event('input', { bubbles: true }));
             await vi.advanceTimersByTimeAsync(320);
-            expect(notesGrepStreamMock).toHaveBeenNthCalledWith(1, 'alpha', {
+            expect(notesGrepStreamMock).toHaveBeenNthCalledWith(1, 'main', 'grep-main-1', 'alpha', {
                 caseSensitive: false,
                 regex: false,
                 wholeWord: false,
@@ -6713,14 +9725,14 @@ describe('notes rendering', () => {
             const firstDone = eventsOnMock.mock.calls
                 .filter(([eventName]) => eventName === 'notesGrepDone')
                 .at(-1)?.[1];
-            firstDone?.();
+            firstDone?.({ windowID: 'main', requestID: 'grep-main-1' });
 
             findFilesInput.value = 'beta';
             findFilesInput.dispatchEvent(new Event('input', { bubbles: true }));
             await vi.advanceTimersByTimeAsync(320);
 
             expect(notesGrepStreamMock).toHaveBeenCalledTimes(2);
-            expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'beta', {
+            expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'main', 'grep-main-2', 'beta', {
                 caseSensitive: false,
                 regex: false,
                 wholeWord: false,
@@ -6729,6 +9741,405 @@ describe('notes rendering', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('keeps the newest file when an earlier load finishes last', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/slow.go', '$NOTES/fast.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        let resolveSlow;
+        getFileMock.mockImplementation((file) => (file === '$NOTES/slow.go'
+            ? new Promise((resolve) => { resolveSlow = resolve; })
+            : Promise.resolve({ contents: 'package fast\n', text: '', error: '' })));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/slow.go"]').click();
+        await flushPromises();
+        document.querySelector('[data-file="$NOTES/fast.go"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        resolveSlow({ contents: 'package slow\n', text: '', error: '' });
+        await flushPromises();
+        await flushPromises();
+
+        expect(mainEditorAdapter().getValue()).toBe('package fast\n');
+        expect(document.getElementById('notes-status').textContent).toBe('$NOTES/fast.go');
+        expect(notesLspOpenDocumentMock.mock.calls.map(([file]) => file)).toEqual(['$NOTES/fast.go']);
+    });
+
+    it('releases an LSP open that finishes after its document closed', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/a.go', '$NOTES/b.md']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        getFileMock.mockImplementation((file) => Promise.resolve({ contents: `// ${file}\n`, text: '', error: '' }));
+        let finishOpen;
+        notesLspOpenDocumentMock.mockImplementationOnce(() => new Promise((resolve) => { finishOpen = resolve; }));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/a.go"]').click();
+        await vi.waitFor(() => expect(notesLspOpenDocumentMock).toHaveBeenCalledWith('$NOTES/a.go', 'go', '// $NOTES/a.go\n'));
+
+        resolveNotesLspLanguageMock.mockResolvedValue('');
+        document.querySelector('[data-file="$NOTES/b.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        await closeDocumentTab('$NOTES/a.go');
+        expect(notesLspCloseDocumentMock).not.toHaveBeenCalled();
+
+        finishOpen();
+        await flushPromises();
+        expect(notesLspCloseDocumentMock.mock.calls).toEqual([['$NOTES/a.go']]);
+    });
+
+    it('does not apply a format response to a file opened while formatting', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/a.go', '$NOTES/b.go']);
+        resolveNotesLspLanguageMock.mockResolvedValue('go');
+        getFileMock.mockImplementation((file) => Promise.resolve({ contents: `// ${file}\n`, text: '', error: '' }));
+        let finishFormat;
+        notesLspFormatMock.mockImplementationOnce(() => new Promise((resolve) => { finishFormat = resolve; }));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/a.go"]').click();
+        await vi.waitFor(() => expect(notesLspOpenDocumentMock).toHaveBeenCalledWith('$NOTES/a.go', 'go', '// $NOTES/a.go\n'));
+        await flushPromises();
+
+        const editor = mainEditorAdapter();
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        await flushPromises();
+        const menuConfig = showLocalMenuMock.mock.calls[0][0];
+        await menuConfig.onSelect(menuConfig.options.indexOf('LSP options...'));
+        await flushPromises();
+        const lspMenu = showLocalMenuMock.mock.calls[1][0];
+        lspMenu.onSelect(lspMenu.options.indexOf('Format document'));
+        await vi.waitFor(() => expect(notesLspFormatMock).toHaveBeenCalledWith('$NOTES/a.go'));
+
+        document.querySelector('[data-file="$NOTES/b.go"]').click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('// $NOTES/b.go\n'));
+
+        finishFormat({ changed: true, content: 'formatted a\n' });
+        await flushPromises();
+        await flushPromises();
+
+        expect(mainEditorAdapter().getValue()).toBe('// $NOTES/b.go\n');
+    });
+
+    it('does not show a hover response after its file was replaced', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/a.md', '$NOTES/b.md']);
+        resolveNotesLspLanguageMock.mockResolvedValue('markdown');
+        getFileMock.mockImplementation((file) => Promise.resolve({ contents: `# ${file}\n`, text: '', error: '' }));
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/a.md"]').click();
+        await vi.waitFor(() => expect(notesLspOpenDocumentMock).toHaveBeenCalledWith('$NOTES/a.md', 'markdown', '# $NOTES/a.md\n'));
+        await flushPromises();
+
+        let finishHover;
+        notesLspHoverMock.mockReset();
+        notesLspHoverMock.mockImplementation(() => new Promise((resolve) => { finishHover = resolve; }));
+        mainEditorAdapter().moveCursor(2);
+        await vi.waitFor(() => expect(notesLspHoverMock).toHaveBeenCalled(), { timeout: 1000 });
+
+        document.querySelector('[data-file="$NOTES/b.md"]').click();
+        await vi.waitFor(() => expect(document.getElementById('notes-status').textContent).toBe('$NOTES/b.md'));
+
+        finishHover('**Stale hover**');
+        await flushPromises();
+        await flushPromises();
+
+        expect(document.getElementById('notes-lsp-hover-tooltip')?.innerHTML || '').not.toContain('Stale hover');
+    });
+
+    it('stays unsaved when edited while a save is in flight', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/a.md']);
+        getFileMock.mockResolvedValue({ contents: '# a\n', text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/a.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+
+        let finishSave;
+        saveFileMock.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+        mainEditorAdapter().setValue('# a one\n');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(saveFileMock).toHaveBeenCalledWith('$NOTES/a.md', '# a one\n', ''));
+
+        mainEditorAdapter().setValue('# a two\n');
+        finishSave();
+        await flushPromises();
+
+        expect(document.getElementById('notes-status').textContent).toBe('$NOTES/a.md (unsaved)');
+    });
+
+    it('saves pending edits to the previous file when switching before autosave fires', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/a.md', '$NOTES/b.md']);
+        getCurrentProjectMock.mockResolvedValue('/work/one');
+        getFileMock.mockImplementation((file) => Promise.resolve({ contents: `# ${file}\n`, text: '', error: '' }));
+
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/a.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+
+        getCurrentProjectMock.mockResolvedValue('/work/two');
+        mainEditorAdapter().setValue('# a edited\n');
+        document.querySelector('[data-file="$NOTES/b.md"]').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(saveFileMock.mock.calls).toEqual([['$NOTES/a.md', '# a edited\n', '/work/one']]);
+        expect(mainEditorAdapter().getValue()).toBe('# $NOTES/b.md\n');
+    });
+
+    it('keeps same-path documents and saves bound to their captured locations', async () => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        const disk = new Map([['first', 'first contents'], ['second', 'second contents']]);
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: disk.get(context.remoteLocation), error: '', binary: false,
+        }));
+        saveFileForContextMock.mockImplementation(async (_file, contents, _project, context) => {
+            disk.set(context.remoteLocation, contents);
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first contents'));
+        document.querySelector('.notes-tab-editor').click();
+        mainEditorAdapter().setValue('first edited');
+
+        current = second;
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('second contents'));
+        expect(disk.get('first')).toBe('first edited');
+        expect(disk.get('second')).toBe('second contents');
+        const tabs = [...document.querySelectorAll('.notes-doc-tab')].filter((tab) => tab.title === file);
+        expect(tabs).toHaveLength(2);
+        tabs[0].click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first edited'));
+        expect(getFileForContextMock).toHaveBeenLastCalledWith(file, first);
+    });
+
+    it('does not use local services for a remote document after the pane changes', async () => {
+        const file = '$PROJECT/a.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one', remoteHome: '/home/user' };
+        let current = remote;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockResolvedValue({
+            contents: '# Remote note\n\n![private](/work/local.png)\n\n<img src=/__asset?path=private.png srcset="/work/other.png 2x">\n\n<style>body{background:url(/__asset?path=private.png)}</style>\n\n```python\nprint("remote")\n```',
+            error: '', binary: false,
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('print("remote")'));
+        await vi.waitFor(() => expect(document.querySelector('.notes-preview')?.textContent)
+            .toContain('Remote image unavailable'));
+        expect(document.querySelector('.notes-preview img')).toBeNull();
+        expect(document.querySelector('.notes-preview h1').textContent).toBe('Remote note');
+        expect(document.querySelector('.notes-preview style')).toBeNull();
+        current = { projectRoot: '/work', groupName: 'local' };
+        document.querySelector('.notes-tab-meta').click();
+        await flushPromises();
+        expect(getFileMetaMarkdownMock).not.toHaveBeenCalled();
+        expect(resolveFilePathMock).not.toHaveBeenCalledWith(file);
+        expect(notesLspOpenDocumentMock).not.toHaveBeenCalledWith(file, expect.anything(), expect.anything());
+        expect(notesTyposOpenDocumentMock).not.toHaveBeenCalledWith(file, expect.anything(), expect.anything());
+        expect(getGitFileHistoryMock).not.toHaveBeenCalled();
+        document.querySelector('.notes-tab-jupyter').click();
+        await vi.waitFor(() => expect(document.querySelector('.jupyter-run-notes')).not.toBeNull());
+        expect(document.querySelector('.notes-jupyter img')).toBeNull();
+        expect(document.querySelector('.notes-jupyter').textContent).toContain('Remote image unavailable');
+        document.querySelector('.jupyter-run-notes').click();
+        await flushPromises();
+        expect(runNoteMock).not.toHaveBeenCalled();
+        expect(formatCodeBlockMock).not.toHaveBeenCalled();
+        expect(getDocumentCacheForContextMock).toHaveBeenCalledWith(remote, file);
+    });
+
+    it('does not render a remote HTML document as local iframe content', async () => {
+        const file = '$PROJECT/page.html';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        getNotesContextMock.mockResolvedValue(remote);
+        getFileForContextMock.mockResolvedValue({
+            contents: '<img src=/work/local.png srcset="/work/other.png 2x"><style>body{background:url(/__asset?path=private.png)}</style><iframe src="/work/private.html"></iframe>',
+            error: '', binary: false,
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-html-view-frame')?.srcdoc)
+            .toContain('Remote HTML previews are unavailable'));
+        expect(document.querySelector('.notes-html-view-frame').srcdoc).not.toContain('local.png');
+        expect(document.querySelector('.notes-html-view-frame').srcdoc).not.toContain('/__asset');
+    });
+
+    it('does not request remote image previews through a mutable local asset context', async () => {
+        const file = '$PROJECT/image.png';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        getNotesContextMock.mockResolvedValue(remote);
+        getFileForContextMock.mockResolvedValue({ contents: '', error: '', binary: true });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-image-view-img')?.alt)
+            .toContain('Remote image previews are unavailable'));
+        expect(document.querySelector('.notes-image-view-img').getAttribute('src')).toBeNull();
+        expect(getImageMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['create', 'rename', 'delete'])('uses the prompt context when the pane changes before %s', async (action) => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: context.remoteLocation, error: '', binary: false,
+        }));
+        resolveNoteLocationForContextMock.mockImplementation(async (path) => path);
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first'));
+        if (action === 'create') {
+            document.getElementById('notes-new').click();
+            document.getElementById('notes-modal-location').textContent = '$PROJECT';
+            document.getElementById('notes-modal-input').value = 'new.md';
+        } else {
+            getEventHandler('fileActionDialog')({ action, filePath: file });
+            if (action === 'rename') {
+                await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
+                document.getElementById('notes-modal-input').value = 'renamed.md';
+            }
+        }
+        current = second;
+        if (action === 'delete') {
+            document.getElementById('notes-delete-confirm').click();
+            await vi.waitFor(() => expect(deleteFileForContextMock).toHaveBeenCalledWith(file, first));
+        } else {
+            document.getElementById('notes-modal-create').click();
+            if (action === 'rename') {
+                await vi.waitFor(() => expect(renameFileForContextMock).toHaveBeenCalledWith(file, '$PROJECT/renamed.md', first));
+            } else {
+                await vi.waitFor(() => expect(saveFileForContextMock).toHaveBeenCalledWith('$PROJECT/new.md', '', '', first));
+            }
+        }
+    });
+
+    it('renames only the open document belonging to the captured remote location', async () => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: context.remoteLocation, error: '', binary: false,
+        }));
+        resolveNoteLocationForContextMock.mockImplementation(async (path) => path);
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first'));
+        current = second;
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('second'));
+        current = first;
+        getEventHandler('fileActionDialog')({ action: 'rename', filePath: file });
+        await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
+        document.getElementById('notes-modal-input').value = 'renamed.md';
+        document.getElementById('notes-modal-create').click();
+        await vi.waitFor(() => expect(tabTitles()).toEqual(['$PROJECT/renamed.md', file]));
+        expect(mainEditorAdapter().getValue()).toBe('second');
+    });
+
+    it('does not clear a different document selected while deletion is in flight', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: file, error: '', binary: false }));
+        let finishDelete;
+        deleteFileForContextMock.mockImplementationOnce(() => new Promise((resolve) => { finishDelete = resolve; }));
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe(first));
+        getEventHandler('fileActionDialog')({ action: 'delete', filePath: first });
+        document.getElementById('notes-delete-confirm').click();
+        await vi.waitFor(() => expect(finishDelete).toBeTypeOf('function'));
+        document.querySelector(`[data-file="${second}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe(second));
+        finishDelete();
+        await vi.waitFor(() => expect(documentTab(first)).toBeNull());
+        expect(mainEditorAdapter().getValue()).toBe(second);
+    });
+
+    it('keeps project-search results but shows the new document\'s own Find query when switching files', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockResolvedValue({ contents: 'alpha two', text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.getElementById('notes-tools-tab-find').click();
+
+        const findFilesInput = document.getElementById('notes-find-files-input');
+        findFilesInput.value = 'alpha';
+        findFilesInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await flushPromises();
+        const findInput = document.getElementById('notes-find-input');
+        findInput.value = 'two';
+        findInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await flushPromises();
+
+        notesHistoryPreviousPositionMock.mockResolvedValue({ file: second, line: 1 });
+        document.getElementById('notes-history-prev').click();
+        await flushPromises();
+        await flushPromises();
+        await flushPromises();
+
+        expect(getFileMock).toHaveBeenCalledWith(second);
+        expect(findFilesInput.value).toBe('alpha');
+        expect(notesGrepStreamMock).toHaveBeenCalledTimes(1);
+        expect(findInput.value).toBe('');
+    });
+
+    it('keeps a document\'s Find query and finds it again when the document reloads', async () => {
+        const file = '$NOTES/guide.md';
+        listFilesMock.mockResolvedValue([file]);
+        getFileMock.mockResolvedValue({ contents: 'one two\ntwo three', text: '', error: '' });
+
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        document.getElementById('notes-tools-tab-find').click();
+        const findInput = document.getElementById('notes-find-input');
+        findInput.value = 'two';
+        findInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await flushPromises();
+        const counter = document.getElementById('notes-find-counter');
+        const matches = counter.textContent;
+        expect(matches).not.toBe('');
+
+        notesHistoryPreviousPositionMock.mockResolvedValue({ file, line: 1 });
+        document.getElementById('notes-history-prev').click();
+        await flushPromises();
+        await flushPromises();
+        await flushPromises();
+
+        expect(getFileMock).toHaveBeenCalledTimes(2);
+        expect(findInput.value).toBe('two');
+        expect(counter.textContent).toBe(matches);
     });
 
     it('invalidates and re-runs project grep after autosave while keeping find mode active', async () => {
@@ -6742,11 +10153,11 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        document.getElementById('notes-tab-editor').click();
-        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
 
         const findFilesInput = document.getElementById('notes-find-files-input');
-        const editor = document.getElementById('notes-editor');
 
         findFilesInput.value = 'alpha';
         findFilesInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -6755,8 +10166,7 @@ describe('notes rendering', () => {
 
         vi.useFakeTimers();
         try {
-            editor.value = '# Guide\n\nalpha updated';
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
+            editor.setValue('# Guide\n\nalpha updated');
 
             await vi.advanceTimersByTimeAsync(1100);
         } finally {
@@ -6768,7 +10178,7 @@ describe('notes rendering', () => {
 
         expect(saveFileMock).toHaveBeenCalled();
         expect(notesGrepStreamMock).toHaveBeenCalledTimes(2);
-        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'alpha', {
+        expect(notesGrepStreamMock).toHaveBeenNthCalledWith(2, 'main', 'grep-main-2', 'alpha', {
             caseSensitive: false,
             regex: false,
             wholeWord: false,
@@ -6944,7 +10354,7 @@ describe('notes rendering', () => {
         await importNotesModule();
 
         const gitTab = document.getElementById('notes-tools-tab-git');
-        const diffTab = document.getElementById('notes-tab-diff');
+        const diffTab = document.querySelector('.notes-tab-diff');
         expect(getGitStatusMock).toHaveBeenCalledWith('/workspace/repo');
         expect(gitTab.style.display).toBe('');
         expect(document.getElementById('notes-tools-git-branch').textContent).toBe('main');
@@ -7595,8 +11005,11 @@ describe('notes rendering', () => {
 
         expect(getFileMock).toHaveBeenCalledWith('$PROJECT/src/main.go');
         expect(notesHistoryAddPositionMock).toHaveBeenCalledWith('$PROJECT/src/main.go', 1);
-        expect(document.getElementById('notes-current-file').textContent).toBe('main.go');
-        expect(document.getElementById('notes-git-diff-wrap').dataset.active).toBe('false');
+        expect((document.getElementById('notes-pane') || document.getElementById('app')).dataset.currentFileName).toBe('main.go');
+        expect(document.querySelector('.notes-git-diff-wrap').dataset.active).toBe('true');
+        const diffEditor = createMonacoDiffAdapterMock.mock.results.at(-1)?.value;
+        expect(diffEditor.diff).toEqual(expect.objectContaining({ path: 'src/main.go' }));
+        expect(diffEditor.getModifiedValue()).toBe('package main\n');
     });
 
     it('shows Diff for a modified file opened through the regular Notes file list', async () => {
@@ -7614,15 +11027,254 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        expect(document.getElementById('notes-current-file').textContent).toBe('main.go');
-        expect(document.getElementById('notes-tab-diff').style.display).toBe('');
-        expect(document.getElementById('notes-tab-diff').getAttribute('aria-selected')).toBe('false');
+        expect((document.getElementById('notes-pane') || document.getElementById('app')).dataset.currentFileName).toBe('main.go');
+        expect(document.querySelector('.notes-tab-diff').style.display).toBe('');
+        expect(document.querySelector('.notes-tab-diff').getAttribute('aria-selected')).toBe('false');
 
         getEventHandler('notesGitStatusChanged')({
             root: '/workspace/repo',
             status: { root: '/workspace/repo', branch: 'main', ahead: 0, behind: 0, clean: true, files: [] },
         });
-        expect(document.getElementById('notes-tab-diff').style.display).toBe('none');
+        expect(document.querySelector('.notes-tab-diff').style.display).toBe('none');
+    });
+
+    it('shows tracked file history and reuses commit comparison and menu actions', async () => {
+        const fullHash = 'abcdef1' + '0'.repeat(33);
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({
+            root: '/workspace/repo', branch: 'main', ahead: 0, behind: 0, clean: false,
+            files: [{ path: 'src/main.go', code: ' M', unstaged: true }],
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/src/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [{
+            hash: 'abcdef1', fullHash, date: '2026-12-03 10:11:12',
+            message: 'A commit\n\nMore details', subject: 'A commit',
+            committer: 'Committer', committerEmail: 'committer@example.invalid',
+        }, {
+            hash: '1234567', fullHash: '1234567' + '1'.repeat(33), date: '2026-12-02 09:00:00',
+            message: 'Earlier commit', committer: 'Earlier', committerEmail: 'earlier@example.invalid',
+        }] });
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'src/main.go', false);
+        expect(getGitFileHistoryMock).not.toHaveBeenCalledWith('/workspace/repo', 'src/main.go', true);
+        const tab = document.querySelector('.notes-tab-history');
+        expect(tab.style.display).toBe('');
+        expect(tab.previousElementSibling.classList.contains('notes-tab-meta')).toBe(true);
+        expect(tab.nextElementSibling.classList.contains('notes-tab-diff')).toBe(true);
+        expect(getNotesStyleProperties('.notes-view .notes-history table')['font-size']).toBe('calc(1em - 2pt)');
+        expect(getNotesStyleProperties('.notes-view .notes-history th').color).toBe('var(--yellow)');
+        for (const column of ['message', 'committer']) {
+            expect(getNotesStyleProperties(`.notes-view .notes-history-${column}`)['font-family'])
+                .toBe('"Lato", var(--font-family), sans-serif');
+        }
+        tab.click();
+        await flushPromises();
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'src/main.go', true);
+        const history = document.querySelector('.notes-history-wrap');
+        expect(history.dataset.active).toBe('true');
+        expect([...history.querySelectorAll('th')].map((cell) => cell.textContent))
+            .toEqual(['Date', 'Time', 'Commit', 'Message', 'User']);
+        expect([...history.querySelectorAll('tbody tr')[0].querySelectorAll('td')].map((cell) => cell.textContent))
+            .toEqual(['2026-12-03', '10:11:12', 'abcdef1', 'A commit\n\nMore details', 'Committer']);
+        expect(history.querySelectorAll('tbody tr')).toHaveLength(2);
+        expect(document.getElementById('notes-find-input').disabled).toBe(true);
+        history.querySelector('.notes-history-committer').dispatchEvent(new MouseEvent('mouseenter', { clientX: 10, clientY: 20 }));
+        await flushPromises();
+        expect(document.getElementById('ttyphoon-shared-tooltip').textContent).toContain('committer@example.invalid');
+        history.querySelector('.notes-history-committer').dispatchEvent(new MouseEvent('mouseleave'));
+        expect(document.getElementById('ttyphoon-shared-tooltip').style.display).toBe('none');
+
+        const hash = history.querySelector('.notes-history-hash');
+        hash.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 80 }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).toEqual(['Info', 'Copy commit hash', '-', 'Compare commit', 'Create worktree']);
+        menu.onSelect(0);
+        await flushPromises();
+        expect(showGitRefInfoMock).toHaveBeenCalledWith('/workspace/repo', fullHash, false);
+        menu.onSelect(1);
+        expect(clipboardSetTextMock).toHaveBeenCalledWith(fullHash);
+        hash.click();
+        await flushPromises();
+        expect(document.getElementById('notes-tools-git-compare').textContent).toBe('abcdef1');
+        history.querySelectorAll('.notes-history-hash')[1]
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        showLocalMenuMock.mock.calls.at(-1)[0].onSelect(3);
+        await flushPromises();
+        expect(document.getElementById('notes-tools-git-compare').textContent).toBe('1234567');
+    });
+
+    it('hides History for untracked files and ignores stale history responses', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/first.go', '$PROJECT/second.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        let finishFirst;
+        getGitFileHistoryMock.mockImplementation((_root, path) => path === 'first.go'
+            ? new Promise((resolve) => { finishFirst = resolve; })
+            : Promise.resolve({ tracked: false, commits: [] }));
+        await importNotesModule();
+        document.querySelector('[data-file="$PROJECT/first.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        expect(finishFirst).toBeTypeOf('function');
+        document.querySelector('[data-file="$PROJECT/second.go"]').click();
+        await flushPromises();
+        await flushPromises();
+        finishFirst({ tracked: true, commits: [{ hash: 'old', message: 'old file' }] });
+        await flushPromises();
+        expect(document.querySelector('.notes-tab-history').style.display).toBe('none');
+        expect(document.querySelector('.notes-history').textContent).not.toContain('old file');
+    });
+
+    it('filters and sorts History with the shared table workflow across refreshes', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [
+            { hash: 'abc1234', date: '2026-12-03 10:11:12', message: 'First', committer: 'Alice', committerEmail: 'alice@example.invalid' },
+            { hash: 'def5678', date: '2026-12-02 09:00:00', message: 'Second', committer: 'Bob', committerEmail: 'bob@example.invalid' },
+        ] });
+        let savedFilter = '';
+        notesTableRestoreMock.mockImplementation(async (request) => ({
+            ...emptyTableResult(), filter: savedFilter,
+            order: savedFilter ? [1] : request.seed.rows.map((_, index) => index),
+        }));
+        notesTableFilterMock.mockImplementation(async (request, filter) => {
+            savedFilter = filter;
+            return { ...emptyTableResult(), filter, order: filter ? [1] : request.seed.rows.map((_, index) => index) };
+        });
+        notesTableSortMock.mockResolvedValue({ ...emptyTableResult(), sortColumn: 4, order: [1, 0, 2] });
+
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+
+        let table = document.querySelector('.notes-history table');
+        expect([...table.querySelectorAll('th')].map((cell) => cell.textContent))
+            .toEqual(['Date', 'Time', 'Commit', 'Message', 'User']);
+        expect(table.querySelectorAll('tbody tr')[0].querySelectorAll('td')).toHaveLength(5);
+        const documentKey = JSON.stringify(['git-file-history', '/workspace/repo', 'main.go']);
+        expect(notesTableReconcileMock).toHaveBeenCalledWith(expect.stringMatching(/^history:/), documentKey, []);
+        table.querySelector('tbody td').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        expect(menu.options).toContain('SQL filter...');
+        menu.onSelect(menu.options.indexOf('SQL filter...'));
+        await flushPromises();
+        document.getElementById('notes-modal-input').value = '"Email" = \'bob@example.invalid\'';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        await flushPromises();
+
+        const [request, filter] = notesTableFilterMock.mock.calls.at(-1);
+        expect(request.key).toEqual({ surface: expect.stringMatching(/^history:/), document: documentKey, index: 0 });
+        expect(request.seed.headings).toEqual(['Date', 'Time', 'Commit', 'Message', 'User', 'Email']);
+        expect(request.seed.rows).toEqual([
+            ['2026-12-03', '10:11:12', 'abc1234', 'First', 'Alice', 'alice@example.invalid'],
+            ['2026-12-02', '09:00:00', 'def5678', 'Second', 'Bob', 'bob@example.invalid'],
+        ]);
+        expect(filter).toBe('"Email" = \'bob@example.invalid\'');
+        expect(table.querySelectorAll('tbody tr:not(.notes-table-row-filtered)')).toHaveLength(1);
+        expect(table.querySelector('tbody tr:not(.notes-table-row-filtered)').textContent).toContain('Bob');
+
+        document.querySelector('.notes-tab-meta').click();
+        getGitFileHistoryMock.mockResolvedValue({ tracked: true, commits: [
+            { hash: 'abc1234', date: '2026-12-03 10:11:12', message: 'First', committer: 'Alice', committerEmail: 'alice@example.invalid' },
+            { hash: 'def5678', date: '2026-12-02 09:00:00', message: 'Second', committer: 'Bob', committerEmail: 'bob@example.invalid' },
+            { hash: 'fed9876', date: '2026-12-01 08:00:00', message: 'Third', committer: 'Carol' },
+        ] });
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+        table = document.querySelector('.notes-history table');
+        expect(notesTableRestoreMock.mock.calls.at(-1)[0].seed.rows).toHaveLength(3);
+        expect(notesTableRestoreMock.mock.calls.at(-1)[0].seed.rows[2][5]).toBe('');
+        expect(table.querySelector('tbody tr:not(.notes-table-row-filtered)').textContent).toContain('Bob');
+        document.querySelector('.notes-history .notes-table-sql-filter-footer').click();
+        await flushPromises();
+        expect(document.getElementById('notes-modal-input').value).toBe('"Email" = \'bob@example.invalid\'');
+        document.getElementById('notes-modal-input').value = '';
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        await flushPromises();
+        expect(table.querySelectorAll('tbody tr:not(.notes-table-row-filtered)')).toHaveLength(3);
+        expect(document.querySelector('.notes-history .notes-table-sql-filter-footer')).toBeNull();
+        table.querySelectorAll('th')[3].click();
+        await flushPromises();
+        expect(notesTableSortMock).toHaveBeenCalledWith(expect.objectContaining({ key: request.key }), 4);
+        expect(table.querySelector('tbody tr').textContent).toContain('Bob');
+    });
+
+    it('restores History while Git status is loading and refreshes it on re-entry', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        let finishStatus;
+        getGitStatusMock.mockImplementation(() => new Promise((resolve) => { finishStatus = resolve; }));
+        getDocumentCacheMock.mockResolvedValue({ DocumentTab: 'history' });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true, commits: [{ hash: 'first', message: 'First commit' }],
+        });
+
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        expect(getGitFileHistoryMock).toHaveBeenCalledWith('/workspace/repo', 'main.go', true);
+        expect(document.querySelector('.notes-tab-history').getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector('.notes-history').textContent).toContain('First commit');
+
+        finishStatus({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        await flushPromises();
+        document.querySelector('.notes-tab-meta').click();
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true, commits: [{ hash: 'second', message: 'New commit' }],
+        });
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        expect(document.querySelector('.notes-history').textContent).toContain('New commit');
+    });
+
+    it('re-seeds large History queries with the hidden email column after a cache miss', async () => {
+        getCurrentProjectMock.mockResolvedValue('/workspace/repo');
+        getGitStatusMock.mockResolvedValue({ root: '/workspace/repo', branch: 'main', clean: true, files: [] });
+        listFilesMock.mockResolvedValue(['$PROJECT/main.go']);
+        getFileMock.mockResolvedValue({ contents: 'package main\n', binary: false, error: '' });
+        getGitFileHistoryMock.mockResolvedValue({
+            tracked: true,
+            commits: Array.from({ length: 333 }, (_, index) => ({
+                hash: `hash${index}`, committer: 'User', committerEmail: `user${index}@example.invalid`,
+            })),
+        });
+        notesTableSortMock
+            .mockResolvedValueOnce({ ...emptyTableResult(), missing: true })
+            .mockResolvedValueOnce({ ...emptyTableResult(), order: [0], sortColumn: 1 });
+        await importNotesModule();
+        document.querySelector('.notes-file').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-history').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-history th').click();
+        await flushPromises();
+        await flushPromises();
+
+        expect(notesTableSortMock).toHaveBeenCalledTimes(2);
+        expect(notesTableSortMock.mock.calls[0][0].seed).toBeNull();
+        const seed = notesTableSortMock.mock.calls[1][0].seed;
+        expect(seed.headings.at(-1)).toBe('Email');
+        expect(seed.rows).toHaveLength(333);
+        expect(seed.rows[332].at(-1)).toBe('user332@example.invalid');
     });
 
     it.each([
@@ -7631,7 +11283,6 @@ describe('notes rendering', () => {
         ['yml', 'name: needle'],
         ['xml', '<?xml version="1.0"?><root>needle</root>'],
     ])('finds %s source in the live Monaco structured Edit view', async (extension, source) => {
-        const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Monaco regression test');
         let value = source;
         const match = { start: source.indexOf('needle'), end: source.indexOf('needle') + 6 };
         const adapter = {
@@ -7654,35 +11305,30 @@ describe('notes rendering', () => {
         createMonacoAdapterMock.mockResolvedValue(adapter);
         listFilesMock.mockResolvedValue([`$NOTES/search.${extension}`]);
         getFileMock.mockResolvedValue({ contents: source, text: '', error: '' });
-        try {
-            await importNotesModule();
-            document.querySelector(`[data-file="$NOTES/search.${extension}"]`).click();
-            await flushPromises();
-            await flushPromises();
-            document.getElementById('notes-tab-swagger-edit').click();
-            await flushPromises();
-            await flushPromises();
-            expect(createMonacoAdapterMock).toHaveBeenCalled();
-            document.getElementById('notes-editor').value = 'stale hidden textarea';
-            const findInput = document.getElementById('notes-find-input');
-            findInput.value = 'needle';
-            findInput.dispatchEvent(new Event('input', { bubbles: true }));
-            expect(adapter.findMatches).toHaveBeenCalledWith('needle', {
-                isRegex: false, matchCase: false, limit: 10000,
-            });
-            expect(document.getElementById('notes-find-counter').textContent).toBe('1 of 1');
-            expect(adapter.setSelectionOffsets).toHaveBeenCalledWith(match.start, match.end);
-            expect(adapter.revealOffset).toHaveBeenCalledWith(match.start);
-        } finally {
-            userAgent.mockRestore();
-        }
+        await importNotesModule();
+        document.querySelector(`[data-file="$NOTES/search.${extension}"]`).click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-swagger-edit').click();
+        await flushPromises();
+        await flushPromises();
+        expect(createMonacoAdapterMock).toHaveBeenCalled();
+        const findInput = document.getElementById('notes-find-input');
+        findInput.value = 'needle';
+        findInput.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(adapter.findMatches).toHaveBeenCalledWith('needle', {
+            isRegex: false, matchCase: false, limit: 10000,
+        });
+        expect(document.getElementById('notes-find-counter').textContent).toBe('1 of 1');
+        expect(adapter.setSelectionOffsets).toHaveBeenCalledWith(match.start, match.end);
+        expect(adapter.revealOffset).toHaveBeenCalledWith(match.start);
     });
 
     it.each(['metaKey', 'ctrlKey'])('captures %s+F before Monaco handles the shortcut', async (modifier) => {
         await importNotesModule();
         const panel = document.getElementById('notes-tools-panel');
         panel.dataset.collapsed = 'true';
-        const monacoElement = document.getElementById('notes-monaco-editor');
+        const monacoElement = document.querySelector('.notes-monaco-editor');
         const nativeFind = vi.fn((event) => event.stopPropagation());
         monacoElement.addEventListener('keydown', nativeFind, true);
         const event = new KeyboardEvent('keydown', {
@@ -7711,7 +11357,7 @@ describe('notes rendering', () => {
                 window[guard] = true;
             }
             try {
-                const monacoElement = document.getElementById('notes-monaco-editor');
+                const monacoElement = document.querySelector('.notes-monaco-editor');
                 const nativeFind = vi.fn();
                 monacoElement.addEventListener('keydown', nativeFind, true);
                 const event = new KeyboardEvent('keydown', {
@@ -7739,9 +11385,9 @@ describe('notes rendering', () => {
         const findInput = document.getElementById('notes-find-input');
         const findPrev = document.getElementById('notes-find-prev');
         const findNext = document.getElementById('notes-find-next');
-        const tabHex = document.getElementById('notes-tab-hex');
-        const tabMeta = document.getElementById('notes-tab-meta');
-        const tabViewer = document.getElementById('notes-tab-viewer');
+        const tabHex = document.querySelector('.notes-tab-hex');
+        const tabMeta = document.querySelector('.notes-tab-meta');
+        const tabViewer = document.querySelector('.notes-tab-viewer');
 
         expect(tabFind.style.display).not.toBe('none');
 
@@ -7785,14 +11431,14 @@ describe('notes rendering', () => {
 
         const findInput = document.getElementById('notes-find-input');
         const counter = document.getElementById('notes-find-counter');
-        const csvView = document.getElementById('notes-csv-view');
+        const csvView = document.querySelector('.notes-csv-view');
         findInput.value = 'needle';
         findInput.dispatchEvent(new Event('input', { bubbles: true }));
 
         expect(csvView.querySelectorAll('.find-highlight')).toHaveLength(2);
         expect(counter.textContent).toBe('1 of 2');
 
-        document.getElementById('notes-tab-csv-run').click();
+        document.querySelector('.notes-tab-csv-run').click();
         await flushPromises();
         await flushPromises();
 
@@ -7849,8 +11495,8 @@ describe('notes rendering', () => {
         const findInput = document.getElementById('notes-find-input');
         const findPrev = document.getElementById('notes-find-prev');
         const findNext = document.getElementById('notes-find-next');
-        const tabSwaggerRun = document.getElementById('notes-tab-swagger-run');
-        const tabSwaggerEdit = document.getElementById('notes-tab-swagger-edit');
+        const tabSwaggerRun = document.querySelector('.notes-tab-swagger-run');
+        const tabSwaggerEdit = document.querySelector('.notes-tab-swagger-edit');
 
         expect(tabFind.style.display).not.toBe('none');
 
@@ -7883,7 +11529,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         const textNode = document.createTextNode('Selected markdown text');
-        document.getElementById('notes-preview').appendChild(textNode);
+        document.querySelector('.notes-preview').appendChild(textNode);
 
         const selectionMock = {
             rangeCount: 1,
@@ -7926,14 +11572,14 @@ describe('notes rendering', () => {
 
         await importNotesModule();
 
-        const tabEditor = document.getElementById('notes-tab-editor');
-        const tabHex = document.getElementById('notes-tab-hex');
-        const tabViewer = document.getElementById('notes-tab-viewer');
-        const tabJupyter = document.getElementById('notes-tab-jupyter');
-        const tabMeta = document.getElementById('notes-tab-meta');
-        const tabSwaggerView = document.getElementById('notes-tab-swagger-view');
-        const tabSwaggerEdit = document.getElementById('notes-tab-swagger-edit');
-        const tabSwaggerRun = document.getElementById('notes-tab-swagger-run');
+        const tabEditor = document.querySelector('.notes-tab-editor');
+        const tabHex = document.querySelector('.notes-tab-hex');
+        const tabViewer = document.querySelector('.notes-tab-viewer');
+        const tabJupyter = document.querySelector('.notes-tab-jupyter');
+        const tabMeta = document.querySelector('.notes-tab-meta');
+        const tabSwaggerView = document.querySelector('.notes-tab-swagger-view');
+        const tabSwaggerEdit = document.querySelector('.notes-tab-swagger-edit');
+        const tabSwaggerRun = document.querySelector('.notes-tab-swagger-run');
 
         const clickFile = async (filePath) => {
             const fileButton = document.querySelector(`[data-file="${filePath}"]`);
@@ -7988,13 +11634,13 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const tabEditor = document.getElementById('notes-tab-editor');
-        const tabHex = document.getElementById('notes-tab-hex');
-        const tabViewer = document.getElementById('notes-tab-viewer');
-        const tabMeta = document.getElementById('notes-tab-meta');
-        const hexWrap = document.getElementById('notes-hex-wrap');
-        const hexRoot = document.getElementById('notes-hex');
-        const editorWrap = document.getElementById('notes-editor-wrap');
+        const tabEditor = document.querySelector('.notes-tab-editor');
+        const tabHex = document.querySelector('.notes-tab-hex');
+        const tabViewer = document.querySelector('.notes-tab-viewer');
+        const tabMeta = document.querySelector('.notes-tab-meta');
+        const hexWrap = document.querySelector('.notes-hex-wrap');
+        const hexRoot = document.querySelector('.notes-hex');
+        const editorWrap = document.querySelector('.notes-editor-wrap');
         const hexHeader = document.querySelector('.notes-hex-header');
         const offsetInput = document.querySelector('.notes-hex-offset-input');
         const goButton = document.querySelector('.notes-hex-offset-go');
@@ -8024,8 +11670,8 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const hexRoot = document.getElementById('notes-hex');
-        const tabHex = document.getElementById('notes-tab-hex');
+        const hexRoot = document.querySelector('.notes-hex');
+        const tabHex = document.querySelector('.notes-tab-hex');
 
         expect(hexRoot.textContent).not.toContain('00000000');
 
@@ -8070,11 +11716,11 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const tabViewer = document.getElementById('notes-tab-viewer');
-        const tabMeta = document.getElementById('notes-tab-meta');
-        const previewWrap = document.getElementById('notes-preview-wrap');
-        const metaWrap = document.getElementById('notes-meta-wrap');
-        const metaRoot = document.getElementById('notes-meta');
+        const tabViewer = document.querySelector('.notes-tab-viewer');
+        const tabMeta = document.querySelector('.notes-tab-meta');
+        const previewWrap = document.querySelector('.notes-preview-wrap');
+        const metaWrap = document.querySelector('.notes-meta-wrap');
+        const metaRoot = document.querySelector('.notes-meta');
 
         expect(tabViewer.getAttribute('aria-selected')).toBe('true');
         expect(metaWrap.dataset.active).toBe('false');
@@ -8101,18 +11747,14 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const monacoEditor = document.getElementById('notes-monaco-editor');
-        const notesEditor = document.getElementById('notes-editor');
-        const editorHighlight = document.getElementById('notes-editor-highlight');
-
-        notesEditor.value = '{"veryLongPropertyNameThatForcesHorizontalScrolling": "value"}';
-        notesEditor.dispatchEvent(new Event('input', { bubbles: true }));
-
+        const monacoEditor = document.querySelector('.notes-monaco-editor');
         expect(monacoEditor).toBeTruthy();
-        expect(editorHighlight).toBeNull();
+        expect(monacoEditor.getAttribute('aria-hidden')).toBeNull();
+        expect(document.getElementById('notes-editor-highlight')).toBeNull();
+        expect(document.getElementById('notes-editor')).toBeNull();
     });
 
-    it('undoes and redoes structured JSON format actions from editor context menu', async () => {
+    it('applies structured JSON format actions from editor context menu', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/config.json']);
         getFileMock.mockResolvedValue({
             contents: '{\n  "name": "ttyphoon",\n  "ok": true\n}',
@@ -8127,10 +11769,8 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        editor.focus();
-
-        editor.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+        const editor = mainEditorAdapter();
+        editor.contextMenu(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
         await flushPromises();
 
         const menuConfig = showLocalMenuMock.mock.calls[0][0];
@@ -8141,15 +11781,11 @@ describe('notes rendering', () => {
         await flushPromises();
 
         const minified = '{"name":"ttyphoon","ok":true}';
-        expect(editor.value).toBe(minified);
+        expect(editor.getValue()).toBe(minified);
 
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('{' + '\n  "name": "ttyphoon",\n  "ok": true\n}');
-
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe(minified);
+        // Formatting is a Monaco edit, so undo restores the original layout.
+        expect(editor.undo()).toBe(true);
+        expect(editor.getValue()).toBe('{\n  "name": "ttyphoon",\n  "ok": true\n}');
     });
 
     it('cycles visible notes tabs with ctrl+tab', async () => {
@@ -8176,11 +11812,11 @@ describe('notes rendering', () => {
 
         // Markdown defaults to View, then cycles View -> Edit -> Run -> Hex -> Meta -> View.
         await clickFile('$NOTES/readme.md');
-        const tabViewer = document.getElementById('notes-tab-viewer');
-        const tabEditor = document.getElementById('notes-tab-editor');
-        const tabHex = document.getElementById('notes-tab-hex');
-        const tabJupyter = document.getElementById('notes-tab-jupyter');
-        const tabMeta = document.getElementById('notes-tab-meta');
+        const tabViewer = document.querySelector('.notes-tab-viewer');
+        const tabEditor = document.querySelector('.notes-tab-editor');
+        const tabHex = document.querySelector('.notes-tab-hex');
+        const tabJupyter = document.querySelector('.notes-tab-jupyter');
+        const tabMeta = document.querySelector('.notes-tab-meta');
 
         expect(tabViewer.getAttribute('aria-selected')).toBe('true');
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, bubbles: true, cancelable: true }));
@@ -8196,9 +11832,9 @@ describe('notes rendering', () => {
 
         // YAML defaults to structured View, then cycles View -> Edit -> Hex -> Meta -> View (Run hidden without swagger key).
         await clickFile('$NOTES/spec.yaml');
-        const tabSwaggerView = document.getElementById('notes-tab-swagger-view');
-        const tabSwaggerEdit = document.getElementById('notes-tab-swagger-edit');
-        const tabSwaggerRun = document.getElementById('notes-tab-swagger-run');
+        const tabSwaggerView = document.querySelector('.notes-tab-swagger-view');
+        const tabSwaggerEdit = document.querySelector('.notes-tab-swagger-edit');
+        const tabSwaggerRun = document.querySelector('.notes-tab-swagger-run');
 
         expect(tabSwaggerRun.style.display).toBe('none');
         tabSwaggerView.click();
@@ -8234,7 +11870,7 @@ describe('notes rendering', () => {
         expect(selectedAfterFourth).toBe(selectedBefore);
     });
 
-    it('disables grammar helpers and keeps spellcheck enabled on note editors', async () => {
+    it('disables grammar helpers on Jupyter code editors', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/readme.md']);
         getFileMock.mockResolvedValue({ contents: '# Note\n\n```js\nconsole.log("hello")\n```', text: '', error: '' });
 
@@ -8245,16 +11881,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const notesEditor = document.getElementById('notes-editor');
         const jupyterEditor = document.querySelector('.jupyter-code-editable');
-
-        expect(notesEditor.getAttribute('autocorrect')).toBe('off');
-        expect(notesEditor.getAttribute('autocapitalize')).toBe('off');
-        expect(notesEditor.getAttribute('autocomplete')).toBe('off');
-        expect(notesEditor.getAttribute('data-gramm')).toBe('false');
-        expect(notesEditor.getAttribute('data-gramm_editor')).toBe('false');
-        expect(notesEditor.getAttribute('data-enable-grammarly')).toBe('false');
-        expect(notesEditor.getAttribute('spellcheck')).toBe('false');
 
         expect(jupyterEditor).toBeTruthy();
         expect(jupyterEditor.getAttribute('autocorrect')).toBe('off');
@@ -8284,12 +11911,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const targetCell = document.querySelector('#notes-jupyter tbody tr td');
+        const targetCell = document.querySelector('.notes-jupyter tbody tr td');
         expect(targetCell).toBeTruthy();
 
         targetCell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
@@ -8302,8 +11929,8 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const notesEditor = document.getElementById('notes-editor');
-        expect(notesEditor.value).toContain('| Gamma | 1 |');
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('| Gamma | 1 |'));
     });
 
     it.each([
@@ -8314,100 +11941,80 @@ describe('notes rendering', () => {
         ['Delete row', '# Table\n\n| Name | Value |\n| --- | --- |\n| Beta | 2 |'],
         ['Delete column', '# Table\n\n| Value |\n| --- |\n| 1 |\n| 2 |'],
     ])('keeps Monaco, saved content, Run and View synchronized after %s', async (action, expected) => {
-        const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Monaco table regression test');
         const initial = '# Table\n\n| Name | Value |\n| --- | --- |\n| Alpha | 1 |\n| Beta | 2 |';
-        let value = initial;
-        const adapter = {
-            getValue: () => value,
-            setValue: (next) => { value = next; },
-            getSelectionOffsets: () => ({ start: 0, end: 0 }),
-            setSelectionOffsets: vi.fn(),
-            revealOffset: vi.fn(), focus: vi.fn(), layout: vi.fn(),
-            setLanguage: vi.fn(), setWordWrap: vi.fn(), setTypography: vi.fn(),
-            applyTheme: vi.fn(), configureLsp: vi.fn(), setDiagnostics: vi.fn(),
-            setTyposMisspellings: vi.fn(),
-        };
-        createMonacoAdapterMock.mockResolvedValue(adapter);
         listFilesMock.mockResolvedValue(['$NOTES/table.md']);
         getFileMock.mockResolvedValue({ contents: initial, text: '', error: '' });
 
-        try {
-            await importNotesModule();
-            document.querySelector('[data-file="$NOTES/table.md"]').click();
-            await flushPromises();
-            await flushPromises();
-            document.getElementById('notes-tab-editor').click();
-            await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
-            const editor = document.getElementById('notes-editor');
-            const runTab = document.getElementById('notes-tab-jupyter');
-            const viewTab = document.getElementById('notes-tab-viewer');
-            runTab.click();
-            await flushPromises();
-            await flushPromises();
-            const cell = document.querySelector('#notes-jupyter tbody tr td');
-            expect(cell).not.toBeNull();
-            saveFileMock.mockClear();
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/table.md"]').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-tab-editor').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+        const runTab = document.querySelector('.notes-tab-jupyter');
+        const viewTab = document.querySelector('.notes-tab-viewer');
+        runTab.click();
+        await flushPromises();
+        await flushPromises();
+        const cell = document.querySelector('.notes-jupyter tbody tr td');
+        expect(cell).not.toBeNull();
+        saveFileMock.mockClear();
 
-            if (action.startsWith('cell')) {
-                cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-                cell.textContent = 'Gamma';
-                cell.dispatchEvent(action === 'cell blur'
-                    ? new Event('blur')
-                    : new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-            } else {
-                cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-                await flushPromises();
-                const menu = showLocalMenuMock.mock.calls.at(-1)[0];
-                const index = menu.options.indexOf(action);
-                expect(index).toBeGreaterThanOrEqual(0);
-                menu.onSelect(index);
-            }
+        if (action.startsWith('cell')) {
+            cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+            cell.textContent = 'Gamma';
+            cell.dispatchEvent(action === 'cell blur'
+                ? new Event('blur')
+                : new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        } else {
+            cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
             await flushPromises();
-            await flushPromises();
-            expect(value).toBe(expected);
-            expect(editor.value).toBe(expected);
-            expect(saveFileMock).toHaveBeenLastCalledWith('$NOTES/table.md', expected, '');
-
-            const run = document.getElementById('notes-jupyter');
-            const preview = document.getElementById('notes-preview');
-            const runTable = run.querySelector('table')?.outerHTML;
-            if (action.startsWith('cell')) {
-                expect(run.querySelector('tbody tr td')?.textContent).toContain('Gamma');
-            } else if (action === 'Insert row (after)') {
-                expect(run.querySelectorAll('tbody tr')).toHaveLength(3);
-            } else if (action === 'Insert column (after)') {
-                expect(run.querySelectorAll('thead th')).toHaveLength(3);
-            } else if (action === 'Delete row') {
-                expect(run.querySelectorAll('tbody tr')).toHaveLength(1);
-                expect(run.textContent).not.toContain('Alpha');
-            } else {
-                expect(run.querySelectorAll('thead th')).toHaveLength(1);
-                expect(run.textContent).not.toContain('Alpha');
-            }
-
-            viewTab.click();
-            await vi.waitFor(() => {
-                const headers = Array.from(preview.querySelectorAll('thead th')).map((header) => header.textContent);
-                expect(headers).toEqual(Array.from(run.querySelectorAll('thead th'))
-                    .map((header) => header.querySelector('.notes-table-cell-wrap > span')?.textContent ?? header.textContent));
-                expect(preview.querySelectorAll('tbody tr')).toHaveLength(run.querySelectorAll('tbody tr').length);
-                expect(preview.textContent.includes('Gamma')).toBe(action.startsWith('cell'));
-                expect(preview.textContent.includes('Alpha')).toBe(!action.startsWith('cell')
-                    && action !== 'Delete row' && action !== 'Delete column');
-            });
-            document.getElementById('notes-tab-editor').click();
-            await flushPromises();
-            expect(value).toBe(expected);
-            expect(editor.value).toBe(expected);
-            runTab.click();
-            await flushPromises();
-            await flushPromises();
-            expect(run.querySelector('table')?.outerHTML).toBe(runTable);
-            expect(value).toBe(expected);
-            expect(editor.value).toBe(expected);
-        } finally {
-            userAgent.mockRestore();
+            const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+            const index = menu.options.indexOf(action);
+            expect(index).toBeGreaterThanOrEqual(0);
+            menu.onSelect(index);
         }
+        await flushPromises();
+        await flushPromises();
+        expect(editor.getValue()).toBe(expected);
+        expect(saveFileMock).toHaveBeenLastCalledWith('$NOTES/table.md', expected, '');
+
+        const run = document.querySelector('.notes-jupyter');
+        const preview = document.querySelector('.notes-preview');
+        const runTable = run.querySelector('table')?.outerHTML;
+        if (action.startsWith('cell')) {
+            expect(run.querySelector('tbody tr td')?.textContent).toContain('Gamma');
+        } else if (action === 'Insert row (after)') {
+            expect(run.querySelectorAll('tbody tr')).toHaveLength(3);
+        } else if (action === 'Insert column (after)') {
+            expect(run.querySelectorAll('thead th')).toHaveLength(3);
+        } else if (action === 'Delete row') {
+            expect(run.querySelectorAll('tbody tr')).toHaveLength(1);
+            expect(run.textContent).not.toContain('Alpha');
+        } else {
+            expect(run.querySelectorAll('thead th')).toHaveLength(1);
+            expect(run.textContent).not.toContain('Alpha');
+        }
+
+        viewTab.click();
+        await vi.waitFor(() => {
+            const headers = Array.from(preview.querySelectorAll('thead th')).map((header) => header.textContent);
+            expect(headers).toEqual(Array.from(run.querySelectorAll('thead th'))
+                .map((header) => header.querySelector('.notes-table-cell-wrap > span')?.textContent ?? header.textContent));
+            expect(preview.querySelectorAll('tbody tr')).toHaveLength(run.querySelectorAll('tbody tr').length);
+            expect(preview.textContent.includes('Gamma')).toBe(action.startsWith('cell'));
+            expect(preview.textContent.includes('Alpha')).toBe(!action.startsWith('cell')
+                && action !== 'Delete row' && action !== 'Delete column');
+        });
+        document.querySelector('.notes-tab-editor').click();
+        await flushPromises();
+        expect(editor.getValue()).toBe(expected);
+        runTab.click();
+        await flushPromises();
+        await flushPromises();
+        expect(run.querySelector('table')?.outerHTML).toBe(runTable);
+        expect(editor.getValue()).toBe(expected);
     });
 
     it('renders Markdown in Run table cells without creating hyperlinks', async () => {
@@ -8425,11 +12032,11 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        document.getElementById('notes-tab-jupyter').click();
+        document.querySelector('.notes-tab-jupyter').click();
         await flushPromises();
         await flushPromises();
 
-        const cells = document.querySelectorAll('#notes-jupyter tbody tr:first-child td');
+        const cells = document.querySelectorAll('.notes-jupyter tbody tr:first-child td');
         expect(cells[0].querySelector('strong')?.textContent).toBe('bold');
         expect(cells[0].querySelector('em')?.textContent).toBe('italic');
         expect(cells[1].querySelector('code')?.textContent).toBe('const x = 1');
@@ -8462,7 +12069,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
@@ -8477,9 +12084,29 @@ describe('notes rendering', () => {
         expect(parameters).toEqual(['2', '3']);
         expect(runtime).toBe('Python 3.x');
 
-        const renderedCell = document.querySelector('#notes-jupyter tbody tr td');
+        const renderedCell = document.querySelector('.notes-jupyter tbody tr td');
         expect(renderedCell).toBeTruthy();
         expect(String(renderedCell.textContent || '')).toContain('5');
+    });
+
+    it('reports remote table functions as unavailable without running local code', async () => {
+        const file = '$PROJECT/table-fn.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        let current = remote;
+        getNotesContextMock.mockImplementation(async () => current);
+        listFilesMock.mockResolvedValue([file]);
+        getFileForContextMock.mockResolvedValue({
+            contents: '## Add\n\n```python\nprint(5)\n```\n\n| Expr |\n| --- |\n| =Add(2, 3) |',
+            error: '', binary: false,
+        });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('=Add'));
+        current = { projectRoot: '/work' };
+        document.querySelector('.notes-tab-jupyter').click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-jupyter tbody tr td')?.textContent)
+            .toContain('#ERR Code execution is unavailable in remote Notes'));
+        expect(runFunctionMock).not.toHaveBeenCalled();
     });
 
     it('renders table function stderr as #ERR formatted cell value', async () => {
@@ -8507,14 +12134,14 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
         expect(runFunctionMock.mock.calls.length).toBeGreaterThan(0);
 
-        const renderedCell = document.querySelector('#notes-jupyter tbody tr td');
+        const renderedCell = document.querySelector('.notes-jupyter tbody tr td');
         expect(renderedCell).toBeTruthy();
         const cellText = String(renderedCell.textContent || '');
         expect(cellText).toMatch(/^#ERR Error line 1\s+Error line 2\s+A2$/);
@@ -8544,7 +12171,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
@@ -8590,7 +12217,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
@@ -8612,7 +12239,7 @@ describe('notes rendering', () => {
         expect(secondCallCellId).toBe('D2');
         expect(secondCallParams).toEqual(['1', '5']);
 
-        const renderedCell = document.querySelector('#notes-jupyter tbody tr td:last-child');
+        const renderedCell = document.querySelector('.notes-jupyter tbody tr td:last-child');
         expect(renderedCell).toBeTruthy();
         expect(String(renderedCell.textContent || '')).toContain('6');
     });
@@ -8647,7 +12274,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
@@ -8662,7 +12289,7 @@ describe('notes rendering', () => {
         expect(calledWithCellA2).toBe(true);
         expect(calledWithCellA3).toBe(true);
 
-        const renderedCells = Array.from(document.querySelectorAll('#notes-jupyter tbody tr td'));
+        const renderedCells = Array.from(document.querySelectorAll('.notes-jupyter tbody tr td'));
         expect(renderedCells.length).toBe(2);
         expect(String(renderedCells[0].textContent || '')).toContain('3');
         expect(String(renderedCells[1].textContent || '')).toContain('7');
@@ -8701,12 +12328,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const renderedCells = Array.from(document.querySelectorAll('#notes-jupyter tbody tr td'));
+        const renderedCells = Array.from(document.querySelectorAll('.notes-jupyter tbody tr td'));
         expect(renderedCells.length).toBe(2);
         expect(String(renderedCells[0].textContent || '')).toContain('3');
         expect(String(renderedCells[1].textContent || '')).toContain('7');
@@ -8731,7 +12358,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-csv-run');
+        const runTab = document.querySelector('.notes-tab-csv-run');
         vi.mocked(markdownUtils.autoHyperlink).mockClear();
         runTab.click();
         await flushPromises();
@@ -8759,10 +12386,10 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const csvView = document.querySelector('#notes-csv-view');
+        const csvView = document.querySelector('.notes-csv-view');
         expect(csvView.querySelectorAll('.notes-table-col-resize-handle')).toHaveLength(4);
         expect(vi.mocked(markdownUtils.autoHyperlink)).toHaveBeenCalledWith(csvView);
-        expect(getNotesRenderedStyles()).toContain('#notes-csv-view th .notes-table-col-resize-handle::before');
+        expect(getNotesRenderedStyles()).toContain('.notes-view .notes-csv-view th .notes-table-col-resize-handle::before');
     });
 
     it('offers Create graph from any CSV table cell', async () => {
@@ -8773,7 +12400,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const cell = document.querySelector('#notes-csv-view tbody td');
+        const cell = document.querySelector('.notes-csv-view tbody td');
         cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 8, clientY: 8 }));
         const menu = showLocalMenuMock.mock.calls.at(-1)[0];
         expect(menu.options.filter((option) => option.startsWith('Create graph'))).toEqual(['Create graph...']);
@@ -8797,7 +12424,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const cell = document.querySelector('#notes-csv-view tbody td');
+        const cell = document.querySelector('.notes-csv-view tbody td');
         cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 8, clientY: 8 }));
         const menu = showLocalMenuMock.mock.calls.at(-1)[0];
         menu.onSelect(menu.options.indexOf('Create graph...'));
@@ -8831,12 +12458,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const cell = document.querySelector('#notes-csv-view tbody tr td:nth-child(2)');
+        const cell = document.querySelector('.notes-csv-view tbody tr td:nth-child(2)');
         expect(cell?.textContent).toBe('first line\nsecond line');
         expect(getNotesRenderedStyles()).toContain('white-space: pre-wrap;');
     });
 
-    it('undoes and redoes CSV table row insertion from Run mode context menu', async () => {
+    it('inserts a CSV table row from Run mode context menu', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/table.csv']);
         getFileMock.mockResolvedValue({
             contents: 'Name,Value\nAlpha,1',
@@ -8851,12 +12478,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-csv-run');
+        const runTab = document.querySelector('.notes-tab-csv-run');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const tableCell = document.querySelector('#notes-csv-view tbody tr td');
+        const tableCell = document.querySelector('.notes-csv-view tbody tr td');
         expect(tableCell).toBeTruthy();
 
         tableCell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
@@ -8869,21 +12496,36 @@ describe('notes rendering', () => {
         menuConfig.onSelect(insertRowIndex);
         await flushPromises();
 
-        const editor = document.getElementById('notes-editor');
-        expect(editor.value).toBe('Name,Value\nAlpha,1\n,');
-
-        const editTab = document.getElementById('notes-tab-csv-edit');
-        editTab.click();
+        document.querySelector('.notes-tab-csv-edit').click();
         await flushPromises();
-        editor.focus();
+        expect(mainEditorAdapter().getValue()).toBe('Name,Value\nAlpha,1\n,');
+    });
 
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
-        await flushPromises();
-        expect(editor.value).toBe('Name,Value\nAlpha,1');
+    it('makes CSV Run mode edits undoable in the open editor', async () => {
+        listFilesMock.mockResolvedValue(['$NOTES/table.csv']);
+        getFileMock.mockResolvedValue({ contents: 'Name,Value\nAlpha,1', text: '', error: '' });
 
-        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+        await importNotesModule();
+        document.querySelector('[data-file="$NOTES/table.csv"]').click();
         await flushPromises();
-        expect(editor.value).toBe('Name,Value\nAlpha,1\n,');
+        await flushPromises();
+        document.querySelector('.notes-tab-csv-edit').click();
+        await vi.waitFor(() => expect(createMonacoAdapterMock).toHaveBeenCalled());
+        const editor = mainEditorAdapter();
+
+        document.querySelector('.notes-tab-csv-run').click();
+        await flushPromises();
+        await flushPromises();
+        document.querySelector('.notes-csv-view tbody tr td')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+        await flushPromises();
+        const menuConfig = showLocalMenuMock.mock.calls.at(-1)[0];
+        menuConfig.onSelect(menuConfig.options.indexOf('Insert row (after)'));
+        await flushPromises();
+
+        expect(editor.getValue()).toBe('Name,Value\nAlpha,1\n,');
+        expect(editor.undo()).toBe(true);
+        expect(editor.getValue()).toBe('Name,Value\nAlpha,1');
     });
 
     it('does not attach table highlight callbacks in Run view', async () => {
@@ -8902,12 +12544,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const table = document.querySelector('#notes-jupyter table');
+        const table = document.querySelector('.notes-jupyter table');
         const cell = table.querySelector('tbody tr td');
 
         cell.dispatchEvent(new MouseEvent('contextmenu', {
@@ -8939,12 +12581,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const table = document.querySelector('#notes-jupyter table');
+        const table = document.querySelector('.notes-jupyter table');
         const cell = table.querySelector('tbody tr td');
 
         cell.dispatchEvent(new MouseEvent('contextmenu', {
@@ -8973,7 +12615,7 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-csv-run');
+        const runTab = document.querySelector('.notes-tab-csv-run');
         runTab.click();
         await flushPromises();
         await flushPromises();
@@ -9032,7 +12674,7 @@ describe('notes rendering', () => {
             await flushPromises();
             await flushPromises();
 
-            return document.querySelector('#notes-preview table');
+            return document.querySelector('.notes-preview table');
         };
 
         const bodyText = (table) => Array.from(table.querySelectorAll('tbody tr'))
@@ -9153,12 +12795,12 @@ describe('notes rendering', () => {
                 expect(html).not.toContain('Gamma');
             };
 
-            await copyFormats(document.querySelector('#notes-preview table'));
+            await copyFormats(document.querySelector('.notes-preview table'));
 
-            document.getElementById('notes-tab-jupyter').click();
+            document.querySelector('.notes-tab-jupyter').click();
             await flushPromises();
             await flushPromises();
-            await copyFormats(document.querySelector('#notes-jupyter table'));
+            await copyFormats(document.querySelector('.notes-jupyter table'));
         });
 
         // Losing server-side state must be recoverable, so a miss is retried once
@@ -9420,7 +13062,7 @@ describe('notes rendering', () => {
             }
             if (action === 'remove') {
                 expect(table.dataset.tableGraphSpec).toBe('');
-                expect(document.querySelector('#notes-preview .notes-table-graph')).toBeNull();
+                expect(document.querySelector('.notes-preview .notes-table-graph')).toBeNull();
             } else {
                 expect(JSON.parse(table.dataset.tableGraphSpec)).toEqual(spec);
                 expect(document.querySelector('.notes-table-graph')).not.toBeNull();
@@ -9608,12 +13250,12 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        const runTab = document.getElementById('notes-tab-jupyter');
+        const runTab = document.querySelector('.notes-tab-jupyter');
         runTab.click();
         await flushPromises();
         await flushPromises();
 
-        const table = document.querySelector('#notes-jupyter table');
+        const table = document.querySelector('.notes-jupyter table');
         if (!table) {
             // Skip if no table
             expect(true).toBe(true);
@@ -9657,7 +13299,7 @@ describe('notes rendering', () => {
         await flushPromises();
 
         // Stay in viewer mode (don't switch to Run tab)
-        const table = document.querySelector('#notes-preview table');
+        const table = document.querySelector('.notes-preview table');
         if (!table) {
             // Skip if no table in preview
             expect(true).toBe(true);

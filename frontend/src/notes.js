@@ -1,6 +1,7 @@
 import {
-    GetWindowStyle, GetNotesMaxLogLines, GetNotesColumnWidths, SetNotesColumnWidths, GetFile,
+    GetWindowStyle, GetNotesMaxLogLines, GetNotesColumnWidths, SetNotesColumnWidths, GetFile, GetFileForContext, GetImage, GetImageForContext, GetImageForWindow,
     GetGitStatus, GetGitBrowserLink, GetGitBranchDiffFiles, GetGitDiff, GetGitDiffAgainstBranch,
+    GetGitRefInfo, GetGitWorktreeInfo, GetGitFileHistory,
     RefreshGitStatus, SetGitStatusWatch, StageGitFile, StageAllGitFiles, UnstageGitFile, RunGitAction, ConfirmGitPush,
         ListGitWorktrees, ListGitBranches, ListGitTags, ListGitCommits, ListGitCommitsWithFiles, GetDefaultGitWorktreePath, CreateGitWorktree, CreateGitTagWorktree,
     CheckoutGitBranch, DeleteGitBranch,
@@ -8,12 +9,19 @@ import {
     SwitchGitWorktree, RemoveGitWorktree, ShowGitWorktreeInfo, ShowGitRefInfo,
     NotesTableSort, NotesTableClearSort, NotesTableFilter, NotesTableReconcile, NotesTableRestore, NotesTableSetGraph, NotesTableRenderGraph, NotesTableDisposeAll,
     GetNotesStructViewMaxSizeKB,
-    GetNotesContext, GetNotesFilesSnapshot, SaveFile, SaveBinaryFile, DeleteFile, RenameFile,
-    RunNote, RunFunction, StopNote, SendIpc, SendToTerminal,
+    GetNotesContext, GetNotesHost, GetNotesFilesSnapshot, PrioritizeNotesDirectory, GetFileForWindow, GetFileMetaMarkdownForWindow,
+    GetCurrentProjectForWindow, ResolveFilePathForWindow,
+    OpenNotesDocumentWindow, OpenNotesDocumentWindowForWindow,
+    SaveFile, SaveFileForContext, SaveFileForWindow, SaveBinaryFile, SaveBinaryFileForContext, SaveBinaryFileForWindow,
+    DeleteFile, DeleteFileForContext, DeleteFileForWindow, RenameFile, RenameFileForContext, RenameFileForWindow,
+    RunNote, RunNoteForWindow, RunFunction, RunFunctionForWindow, StopNote, SendIpc, SendToTerminal, WatchNotesFiles, WatchNotesFilesForWindow,
+    BeginNotesDocumentMove, BeginNotesDocumentMoveForContext, CompleteNotesDocumentMove, CancelNotesDocumentMove,
+    GetNotesOpenTabs, SetNotesOpenTabs,
     GetLanguageDescriptions, GetAllLanguageDescriptions, TerminalCopyImageDataURL,
     ResolveFilePath, GetHyperlinkMenuActions, RunHyperlinkMenuAction,
     DisplayHyperlinkMenu, GetHyperlinkTooltip,
-    SaveImageDialog, SaveCodeDialog, WindowPrint, GetClipboardData, CopyFormattedSelection, CopyFormattedTable, SwaggerRequest, NotesKeyPress,
+    SaveImageDialog, SaveImageDialogForWindow, SaveCodeDialog, SaveCodeDialogForWindow,
+    WindowPrint, WindowPrintForWindow, GetClipboardData, CopyFormattedSelection, CopyFormattedTable, SwaggerRequest, NotesKeyPress,
     ShowCommandPalette, GetCurrentProject, GetCurrentGroupName, GetFileMetaMarkdown, AskAI, AskAIImage,
     ShowAISkillsMenu,
     GetAISessionManagement, CreateAISession, SetActiveAISession, DeleteAISession, RenameAISession, DeleteAIHistoryEntry,
@@ -21,25 +29,28 @@ import {
     ListAIPromptLogs,
     ListAIStreamBlocks, GetAIStreamBlockContent, GetAISessionPrompt, ListAILiveStreamBlocks,
     GetAIToolsList, SetAIToolSubagentAllowed, SetAIToolState, ShowAIToolStateMenu, ShowAIToolSubagentMenu, ResolveAIToolPermission, PromptAIToolPermissionReason, GetAIMcpServers, SetAIMcpServerEnabled, ClearAISessionHistory, ClearAILog,
-    ResolveNotesLspLanguage, NotesLspAvailableForRuntime, NotesRecentFiles, ResolveNoteLocation, ComposeNoteLocationPath,
-    NotesHistoryPreviousPosition, NotesHistoryNextPosition, NotesHistoryAddPosition, NotesHistoryCurrentPosition, NotesGrepStream,
-    GetProjectCache, SetProjectCache,
+    ResolveNotesLspLanguage, NotesLspAvailableForRuntime, NotesRecentFiles, NotesRecentFilesForWindow, NotesRecentFilesForContext,
+    ResolveNoteLocation, ResolveNoteLocationForContext, ResolveNoteLocationForWindow, ComposeNoteLocationPath, NotesFileExistsForContext,
+    NotesHistoryPreviousPosition, NotesHistoryPreviousPositionForWindow, NotesHistoryPreviousPositionForContext, NotesHistoryNextPosition, NotesHistoryNextPositionForWindow, NotesHistoryNextPositionForContext,
+    NotesHistoryAddPosition, NotesHistoryAddPositionForWindow, NotesHistoryAddPositionForContext, NotesHistoryCurrentPosition, NotesHistoryCurrentPositionForWindow, NotesHistoryCurrentPositionForContext,
+    NotesGrepStream, NotesGrepStreamForWindow, CancelNotesGrepForWindow,
+    GetProjectCache, GetProjectCacheForWindow, GetProjectCacheForContext, SetProjectCache, SetProjectCacheForWindow, SetProjectCacheForContext,
     GetNotesFindFieldValues, AddNotesFindFieldValue,
-    GetDocumentCache, SetDocumentCache, FormatCodeBlock, FormatNotesContent, CompleteSyntax,
-    NotesLspOpenDocument, NotesLspChangeDocument, NotesLspSaveDocument,
-    NotesLspCloseDocument, NotesLspStopAll, NotesLspHover, NotesLspCompletion,
-    NotesTyposOpenDocument, NotesTyposChangeDocument, NotesTyposCloseDocument,
-    NotesLspCodeLens, NotesLspExecuteCodeLens,
-    NotesLspInlayHints,
-    NotesLspSemanticTokens,
-    NotesLspDefinition, NotesLspReferences, NotesLspDocumentSymbols, NotesLspWorkspaceSymbols, NotesLspFormat, NotesLspFormatRange, NotesLspCodeActions, NotesLspApplyCodeAction,
-    GetNotesLanguageTabIndent, GetNotesLanguageReservedWords,
-    NotesLspSignatureHelp,
-    NotesLspPrepareRename, NotesLspRename,
+    GetDocumentCache, GetDocumentCacheForWindow, GetDocumentCacheForContext, SetDocumentCache, SetDocumentCacheForWindow, SetDocumentCacheForContext,
+    FormatCodeBlock, FormatCodeBlockForWindow, FormatNotesContent, FormatNotesContentForWindow, CompleteSyntax,
+    NotesLspOpenDocument, NotesLspOpenDocumentForWindow, NotesLspChangeDocument, NotesLspChangeDocumentForWindow,
+    NotesLspSaveDocument, NotesLspSaveDocumentForWindow, NotesLspCloseDocument, NotesLspCloseDocumentForWindow,
+    NotesLspStopAll, NotesTyposOpenDocument, NotesTyposOpenDocumentForWindow,
+    NotesTyposChangeDocument, NotesTyposChangeDocumentForWindow, NotesTyposCloseDocument, NotesTyposCloseDocumentForWindow,
+    NotesLspApplyCodeAction, NotesLspCodeActions, NotesLspCodeLens, NotesLspCompletion,
+    NotesLspDefinition, NotesLspDocumentSymbols, NotesLspExecuteCodeLens, NotesLspFormatRange,
+    NotesLspHover, NotesLspInlayHints, NotesLspPrepareRename, NotesLspReferences, NotesLspRename,
+    NotesLspSemanticTokens, NotesLspSemanticTokensDelta, NotesLspSignatureHelp, NotesLspWorkspaceSymbols,
+    NotesLspFormat, GetNotesLanguageTabIndent, GetNotesLanguageReservedWords,
     FilterStrings,
     ResolveAIUserQuestion,
 } from './wails-bindings.js';
-import { EventsOn, EventsOff, ClipboardSetText, BrowserOpenURL } from './wails-runtime.js';
+import { EventsOn, EventsOff, ClipboardSetText, BrowserOpenURL, WindowClose } from './wails-runtime.js';
 
 import {
     showLocalMenu,
@@ -51,15 +62,57 @@ import { bindSharedTooltipMouseTracking, closeSharedTooltip, showSharedTooltip, 
 import { createHyperlinkTooltip } from './hyperlink-tooltip';
 import { captureRenderedElement, captureRenderedElements, createRenderedSelectionCopier } from './copy-formatted';
 import { attachVimMode } from './vim-mode';
-import { attachSpellCheck } from './spellcheck';
+import { attachSpellCheck, createSpellCheckEngine } from './spellcheck';
+import { createNotesDocument, createNotesDocumentRegistry, isRemoteNotesPath, notesDocumentKey, notesDocumentPath } from './notes_document';
+import { normaliseLineEndings } from './notes_document_buffer.js';
+import {
+    LSP_CHANGE_DEBOUNCE_MS,
+    applyLspSpellCheckExclusions,
+    clearCurrentFileLspDiagnosticsCache,
+    clearVisibleLspDiagnostics,
+    flushDocumentChanges,
+    closeCurrentTyposDocument,
+    closeOpenLspDocument,
+    closeOpenLspTooltips,
+    commitActiveLspCompletion,
+    findReferencesFromEditor,
+    formatCurrentLspDocument,
+    goToCurrentLspSymbol,
+    goToWorkspaceLspSymbol,
+    handleMonacoCompletionRequest,
+    hideLspCompletion,
+    hideLspHoverTooltip,
+    isCurrentFileLspEligible,
+    lspDiagnosticsStore,
+    lspHoverTooltipEl,
+    lspSpellCheckExclusions,
+    lspTooltipEl,
+    moveLspCompletionSelection,
+    openCurrentLspDocument,
+    openCurrentTyposDocument,
+    releaseLspDocument,
+    releaseTyposDocument,
+    renderLspEditorDecorations,
+    requestLspCompletion,
+    requestLspCompletionAfterSync,
+    resetLspViewState,
+    scheduleLspDidChange,
+    scheduleLspHover,
+    scheduleTyposDidChange,
+    showEditorLspOptionsMenu,
+    initNotesLsp,
+} from './notes_lsp.js';
 import { disableNativeTextAssistance, disableNativeTextAssistanceIn } from './text-input.js';
 import { createEditorUndoManager } from './editor_undo_manager';
 import { createEditorMutationAdapter } from './editor_mutation_adapter';
 import { createMonacoAdapter, createMonacoDiffAdapter } from './monaco_adapter';
 import { initNotesGitPanel } from './notes-git-panel.js';
-import { initMarkdownModal } from './markdown-modal';
+import { initMarkdownModal, showMarkdownModal } from './markdown-modal';
 import './notes.css';
 import notesTemplate from './notes.html?raw';
+import { createNotesView } from './notes_view.js';
+import { closeLayoutView, createLayout, layoutViewIds, neighbourLayoutView, parseLayout, serialiseLayout, splitLayoutView } from './notes_layout.js';
+import { bindNotesLayoutDividers, renderNotesLayout } from './notes_layout_dom.js';
 
 import { marked } from "marked";
 import hljs from "highlight.js/lib/common";
@@ -68,6 +121,231 @@ import YAML from 'yaml';
 const FIND_FILES_SEARCH_DEBOUNCE_MS = 320;
 const FIND_FILES_RENDER_PAGE_SIZE = 50;
 const FIND_FILES_VIRTUAL_ROW_HEIGHT = 74;
+const detachedNotesWindow = window.ttyphoonNotesWindow || null;
+
+function isNotesWindowEvent(payload) {
+    const windowID = payload && typeof payload === 'object'
+        ? String(payload.windowID ?? '')
+        : '';
+    if (!windowID) {
+        return !detachedNotesWindow;
+    }
+    return windowID === String(detachedNotesWindow?.id || 'main');
+}
+
+function getNotesFile(path, context = null) {
+    return detachedNotesWindow
+        ? GetFileForWindow(detachedNotesWindow.id, path)
+        : context ? GetFileForContext(path, context) : GetFile(path);
+}
+
+function saveNotesFile(path, contents, projectPath = '', context = null) {
+    return detachedNotesWindow
+        ? SaveFileForWindow(detachedNotesWindow.id, path, contents)
+        : context ? SaveFileForContext(path, contents, projectPath, context) : SaveFile(path, contents, projectPath);
+}
+
+function saveNotesBinaryFile(path, contents, context = null) {
+    return detachedNotesWindow
+        ? SaveBinaryFileForWindow(detachedNotesWindow.id, path, contents)
+        : context ? SaveBinaryFileForContext(path, contents, context) : SaveBinaryFile(path, contents);
+}
+
+function deleteNotesFile(path, context = null) {
+    return detachedNotesWindow
+        ? DeleteFileForWindow(detachedNotesWindow.id, path)
+        : context ? DeleteFileForContext(path, context) : DeleteFile(path);
+}
+
+function renameNotesFile(oldPath, newPath, context = null) {
+    return detachedNotesWindow
+        ? RenameFileForWindow(detachedNotesWindow.id, oldPath, newPath)
+        : context ? RenameFileForContext(oldPath, newPath, context) : RenameFile(oldPath, newPath);
+}
+
+function resolveNotesFilePath(path) {
+    return detachedNotesWindow
+        ? ResolveFilePathForWindow(detachedNotesWindow.id, path)
+        : ResolveFilePath(path);
+}
+
+function getNotesCurrentProject() {
+    return detachedNotesWindow
+        ? GetCurrentProjectForWindow(detachedNotesWindow.id)
+        : GetCurrentProject();
+}
+
+function getNotesFileMetaMarkdown(path) {
+    return detachedNotesWindow
+        ? GetFileMetaMarkdownForWindow(detachedNotesWindow.id, path)
+        : GetFileMetaMarkdown(path);
+}
+
+function printNotesWindow() {
+    return detachedNotesWindow ? WindowPrintForWindow(detachedNotesWindow.id) : WindowPrint();
+}
+
+function createNotesLspApi() {
+    const pathAware = (method) => (...args) => {
+        requireLocalNotesDocument('Language services');
+        const doc = activeNotesDocument;
+        if (!detachedNotesWindow) {
+            return method(...args);
+        }
+        return resolveNotesFilePath(args[0]).then((filePath) => {
+            if (doc !== activeNotesDocument) {
+                throw new Error('Notes document changed');
+            }
+            if (!filePath) {
+                throw new Error(`Failed to resolve Notes LSP path: ${args[0]}`);
+            }
+            return method(filePath, ...args.slice(1));
+        });
+    };
+    const windowAware = (method, methodForWindow, cleanup = false) => (...args) => {
+        if (!cleanup) requireLocalNotesDocument('Language services');
+        return detachedNotesWindow
+            ? methodForWindow(detachedNotesWindow.id, ...args)
+            : method(...args);
+    };
+
+    return {
+        NotesLspOpenDocument: windowAware(NotesLspOpenDocument, NotesLspOpenDocumentForWindow),
+        NotesLspChangeDocument: windowAware(NotesLspChangeDocument, NotesLspChangeDocumentForWindow),
+        NotesLspSaveDocument: windowAware(NotesLspSaveDocument, NotesLspSaveDocumentForWindow),
+        NotesLspCloseDocument: windowAware(NotesLspCloseDocument, NotesLspCloseDocumentForWindow, true),
+        NotesTyposOpenDocument: windowAware(NotesTyposOpenDocument, NotesTyposOpenDocumentForWindow),
+        NotesTyposChangeDocument: windowAware(NotesTyposChangeDocument, NotesTyposChangeDocumentForWindow),
+        NotesTyposCloseDocument: windowAware(NotesTyposCloseDocument, NotesTyposCloseDocumentForWindow, true),
+        NotesLspApplyCodeAction: pathAware(NotesLspApplyCodeAction),
+        NotesLspCodeActions: pathAware(NotesLspCodeActions),
+        NotesLspCodeLens: pathAware(NotesLspCodeLens),
+        NotesLspCompletion: pathAware(NotesLspCompletion),
+        NotesLspDefinition: pathAware(NotesLspDefinition),
+        NotesLspDocumentSymbols: pathAware(NotesLspDocumentSymbols),
+        NotesLspExecuteCodeLens: pathAware(NotesLspExecuteCodeLens),
+        NotesLspFormat: pathAware(NotesLspFormat),
+        NotesLspFormatRange: pathAware(NotesLspFormatRange),
+        NotesLspHover: pathAware(NotesLspHover),
+        NotesLspInlayHints: pathAware(NotesLspInlayHints),
+        NotesLspPrepareRename: pathAware(NotesLspPrepareRename),
+        NotesLspReferences: pathAware(NotesLspReferences),
+        NotesLspRename: pathAware(NotesLspRename),
+        NotesLspSemanticTokens: pathAware(NotesLspSemanticTokens),
+        NotesLspSemanticTokensDelta: pathAware(NotesLspSemanticTokensDelta),
+        NotesLspSignatureHelp: pathAware(NotesLspSignatureHelp),
+        NotesLspWorkspaceSymbols: pathAware(NotesLspWorkspaceSymbols),
+    };
+}
+
+const notesLspApi = createNotesLspApi();
+
+function requireLocalNotesDocument(service) {
+    if (activeNotesDocument?.context?.remoteLocation) {
+        throw new Error(`${service} is unavailable in remote Notes`);
+    }
+}
+
+const notesExecutionApi = {
+    runNote: (...args) => {
+        requireLocalNotesDocument('Code execution');
+        return detachedNotesWindow ? RunNoteForWindow(detachedNotesWindow.id, ...args) : RunNote(...args);
+    },
+    runFunction: (...args) => {
+        requireLocalNotesDocument('Code execution');
+        return detachedNotesWindow ? RunFunctionForWindow(detachedNotesWindow.id, ...args) : RunFunction(...args);
+    },
+    formatCodeBlock: (...args) => {
+        requireLocalNotesDocument('Formatting');
+        return detachedNotesWindow ? FormatCodeBlockForWindow(detachedNotesWindow.id, ...args) : FormatCodeBlock(...args);
+    },
+    formatNotesContent: (...args) => {
+        requireLocalNotesDocument('Formatting');
+        return detachedNotesWindow ? FormatNotesContentForWindow(detachedNotesWindow.id, ...args) : FormatNotesContent(...args);
+    },
+    stopNote: (...args) => StopNote(...args),
+    sendToTerminal: (...args) => {
+        requireLocalNotesDocument('Sending code to the terminal');
+        if (detachedNotesWindow) {
+            throw new Error('Sending code to the main window terminal is unavailable from a detached Notes window');
+        }
+        return SendToTerminal(...args);
+    },
+};
+
+const notesGrepApi = {
+    start: (requestID, query, options) => {
+        if (requestedFileContext?.remoteLocation) {
+            throw new Error('Search is unavailable in remote Notes');
+        }
+        return NotesGrepStreamForWindow(String(notesRunWindowID), requestID, query, options);
+    },
+    cancel: (requestID) => CancelNotesGrepForWindow(String(notesRunWindowID), requestID),
+};
+
+const notesHistoryApi = {
+    recentFiles: (context = requestedFileContext) => context
+        ? NotesRecentFilesForContext(context)
+        : detachedNotesWindow
+        ? NotesRecentFilesForWindow(detachedNotesWindow.id)
+        : NotesRecentFiles(),
+    addPosition: (file, line, context = requestedFileContext) => context
+        ? NotesHistoryAddPositionForContext(context, file, line)
+        : detachedNotesWindow ? NotesHistoryAddPositionForWindow(detachedNotesWindow.id, file, line) : NotesHistoryAddPosition(file, line),
+    currentPosition: (context = requestedFileContext) => context
+        ? NotesHistoryCurrentPositionForContext(context)
+        : detachedNotesWindow
+        ? NotesHistoryCurrentPositionForWindow(detachedNotesWindow.id)
+        : NotesHistoryCurrentPosition(),
+    previousPosition: (context = requestedFileContext) => context
+        ? NotesHistoryPreviousPositionForContext(context)
+        : detachedNotesWindow
+        ? NotesHistoryPreviousPositionForWindow(detachedNotesWindow.id)
+        : NotesHistoryPreviousPosition(),
+    nextPosition: (context = requestedFileContext) => context
+        ? NotesHistoryNextPositionForContext(context)
+        : detachedNotesWindow
+        ? NotesHistoryNextPositionForWindow(detachedNotesWindow.id)
+        : NotesHistoryNextPosition(),
+};
+
+const notesCacheApi = {
+    getProject: (context = requestedFileContext) => context
+        ? GetProjectCacheForContext(context)
+        : detachedNotesWindow
+        ? GetProjectCacheForWindow(detachedNotesWindow.id)
+        : GetProjectCache(),
+    setProject: (value, context = requestedFileContext) => context
+        ? SetProjectCacheForContext(context, value)
+        : detachedNotesWindow ? SetProjectCacheForWindow(detachedNotesWindow.id, value) : SetProjectCache(value),
+    getDocument: (file, context = activeNotesDocument?.context) => context
+        ? GetDocumentCacheForContext(context, file)
+        : detachedNotesWindow ? GetDocumentCacheForWindow(detachedNotesWindow.id, file) : GetDocumentCache(file),
+    setDocument: (file, value, context = activeNotesDocument?.context) => context
+        ? SetDocumentCacheForContext(context, file, value)
+        : detachedNotesWindow ? SetDocumentCacheForWindow(detachedNotesWindow.id, file, value) : SetDocumentCache(file, value),
+};
+
+function resolveNotesLocation(path, context = null) {
+    return detachedNotesWindow
+        ? ResolveNoteLocationForWindow(detachedNotesWindow.id, path)
+        : context ? ResolveNoteLocationForContext(path, context) : ResolveNoteLocation(path);
+}
+
+function captureNotesMutationContext() {
+    const request = detachedNotesWindow ? Promise.resolve(detachedNotesWindow.context) : GetNotesContext();
+    return Promise.resolve(request).then(
+        (context) => ({ context: context ? { ...context } : null }),
+        (error) => ({ error }),
+    );
+}
+
+async function notesMutationContext(captured) {
+    const result = await captured;
+    if (result?.error) throw result.error;
+    if (!result?.context) throw new Error('Notes context is unavailable');
+    return result.context;
+}
 
 // Maximum file size (in KB) for the JSON/YAML structured View mode. Files above
 // this are shown a "file too large" message instead of the rendered tree.
@@ -394,9 +672,9 @@ hljs.registerLanguage('xl', xl);
 hljs.registerLanguage('xquery', xquery);
 hljs.registerLanguage('zephir', zephir);
 
-import { autoHyperlink, configureMarked, processMarkdownContainer, enableFullscreenImages, processLinks, notesAssetURL } from './markdown-utils.js';
+import { autoHyperlink, configureMarked, processMarkdownContainer, enableFullscreenImages, processLinks, notesAssetURL, setMermaidCopyErrorHandler } from './markdown-utils.js';
 import { showFullscreenImageOverlay } from './fullscreen-image-overlay.js';
-import { getScrollbarStyles, getMarkdownContentStyles, getHighlightJsTheme, getCheckboxStyles, getMarkdownBaseTextSizeStyles, getSwaggerUIStyles, DARKEN_BACKGROUND_OVERLAY } from './style-utils.js';
+import { getScrollbarStyles, getMarkdownContentStyles, getHighlightJsTheme, getCheckboxStyles, getMarkdownBaseTextSizeStyles, getSwaggerUIStyles, getPopupMenuThemeStyles, DARKEN_BACKGROUND_OVERLAY } from './style-utils.js';
 import { 
     isStructuredDataFile, hasSwaggerKey, parseSwaggerSpec, generateRequestBuilderHTML, generateResponseHTML,
     extractPaths, generateEndpointListHTML, buildRequestUrl, generateLiveResponseHTML, escapeInfoText
@@ -459,10 +737,56 @@ initLineNavigationKeys(document);
 
 app.innerHTML = notesTemplate;
 
+// Every open view, by ID, and the layout tree that arranges them in the editor
+// area (ADR 0100 decision 2).
+const notesViews = new Map();
+const firstNotesView = createNotesView();
+notesViews.set(firstNotesView.id, firstNotesView);
+let notesLayout = createLayout(firstNotesView.id);
+let notesFocusedView = firstNotesView;
+firstNotesView.root.dataset.focused = 'true';
+
+function drawNotesViewsLayout() {
+    renderNotesLayout(document.getElementById('notes-views'), notesLayout, (id) => notesViews.get(id)?.root);
+}
+drawNotesViewsLayout();
+
+function renderNotesViewsLayout() {
+    drawNotesViewsLayout();
+    saveNotesOpenTabs();
+}
+
+// A divider drag saves the layout once it settles.
+let notesLayoutSaveTimer = null;
+bindNotesLayoutDividers(document.getElementById('notes-views'), {
+    getLayout: () => notesLayout,
+    setLayout: (next) => {
+        notesLayout = next;
+        drawNotesViewsLayout();
+        clearTimeout(notesLayoutSaveTimer);
+        notesLayoutSaveTimer = setTimeout(saveNotesOpenTabs, 300);
+    },
+});
+
+// The view that global chrome (status bar, Tools panel, LSP overlays, the
+// toolbar) follows. Its shown document is the active NotesDocument, and
+// rendering goes to its parts. Other views keep what they last showed; their
+// editors still show live edits, as views of one document share its model.
+function focusedView() {
+    return notesFocusedView;
+}
+
+function notesViewList() {
+    return layoutViewIds(notesLayout).map((id) => notesViews.get(id)).filter(Boolean);
+}
+
+const notesToolbar = document.getElementById('notes-toolbar');
+firstNotesView.parts.toolbarSlot.replaceWith(notesToolbar);
+
 const elements = {
     appRoot: app,
     title: document.getElementById('notes-title'),
-    currentFileTitle: document.getElementById('notes-current-file'),
+    host: document.getElementById('notes-host'),
     list: document.getElementById('notes-list'),
     gitCommitList: document.getElementById('notes-commits-list'),
     gitFilterRow: document.getElementById('notes-tools-git-filter-row'),
@@ -471,52 +795,52 @@ const elements = {
     gitFilenameSearch: document.getElementById('notes-commit-filename-search'),
     listFilter: document.getElementById('notes-list-filter'),
     listFilterClear: document.getElementById('notes-list-filter-clear'),
-    editor: document.getElementById('notes-editor'),
-    editorShell: document.getElementById('notes-editor-shell'),
-    monacoEditor: document.getElementById('notes-monaco-editor'),
-    preview: document.getElementById('notes-preview'),
-    htmlViewWrap: document.getElementById('notes-html-view-wrap'),
-    htmlViewFrame: document.getElementById('notes-html-view-frame'),
-    jupyter: document.getElementById('notes-jupyter'),
+    get editorShell() { return focusedView().parts.editorShell; },
+    get monacoEditor() { return focusedView().parts.monacoEditor; },
+    get preview() { return focusedView().parts.preview; },
+    get htmlViewWrap() { return focusedView().parts.htmlViewWrap; },
+    get htmlViewFrame() { return focusedView().parts.htmlViewFrame; },
+    get jupyter() { return focusedView().parts.jupyter; },
     status: document.getElementById('notes-status'),
     newFile: document.getElementById('notes-new'),
     historyPrev: document.getElementById('notes-history-prev'),
     historyNext: document.getElementById('notes-history-next'),
-    tabEditor: document.getElementById('notes-tab-editor'),
-    tabHex: document.getElementById('notes-tab-hex'),
-    tabViewer: document.getElementById('notes-tab-viewer'),
-    tabJupyter: document.getElementById('notes-tab-jupyter'),
-    tabSwaggerView: document.getElementById('notes-tab-swagger-view'),
-    tabSwaggerEdit: document.getElementById('notes-tab-swagger-edit'),
-    tabSwaggerRun: document.getElementById('notes-tab-swagger-run'),
-    tabImageView: document.getElementById('notes-tab-image-view'),
-    tabMeta: document.getElementById('notes-tab-meta'),
-    tabs: document.getElementById('notes-tabs'),
-    tabDiff: document.getElementById('notes-tab-diff'),
-    tabCsvView: document.getElementById('notes-tab-csv-view'),
-    tabCsvEdit: document.getElementById('notes-tab-csv-edit'),
-    tabCsvRun: document.getElementById('notes-tab-csv-run'),
-    editorWrap: document.getElementById('notes-editor-wrap'),
-    notesPanel: document.getElementById('notes-panel'),
-    gitDiffWrap: document.getElementById('notes-git-diff-wrap'),
-    gitDiffEditor: document.getElementById('notes-git-diff-editor'),
-    gitDiffMessage: document.getElementById('notes-git-diff-message'),
-    hexWrap: document.getElementById('notes-hex-wrap'),
-    hex: document.getElementById('notes-hex'),
-    previewWrap: document.getElementById('notes-preview-wrap'),
-    jupyterWrap: document.getElementById('notes-jupyter-wrap'),
-    imageViewWrap: document.getElementById('notes-image-view-wrap'),
-    imageViewImg: document.getElementById('notes-image-view-img'),
-    metaWrap: document.getElementById('notes-meta-wrap'),
-    meta: document.getElementById('notes-meta'),
-    csvViewWrap: document.getElementById('notes-csv-view-wrap'),
-    csvView: document.getElementById('notes-csv-view'),
-    swaggerViewWrap: document.getElementById('notes-swagger-view-wrap'),
-    swaggerRunWrap: document.getElementById('notes-swagger-run-wrap'),
-    swaggerView: document.getElementById('notes-swagger-view'),
-    swaggerEndpoints: document.getElementById('notes-swagger-endpoints'),
-    swaggerRequestBuilder: document.getElementById('notes-swagger-request-builder'),
-    swaggerResponse: document.getElementById('notes-swagger-response'),
+    get tabEditor() { return focusedView().parts.tabEditor; },
+    get tabHex() { return focusedView().parts.tabHex; },
+    get tabViewer() { return focusedView().parts.tabViewer; },
+    get tabJupyter() { return focusedView().parts.tabJupyter; },
+    get tabSwaggerView() { return focusedView().parts.tabSwaggerView; },
+    get tabSwaggerEdit() { return focusedView().parts.tabSwaggerEdit; },
+    get tabSwaggerRun() { return focusedView().parts.tabSwaggerRun; },
+    get tabImageView() { return focusedView().parts.tabImageView; },
+    get tabMeta() { return focusedView().parts.tabMeta; },
+    get tabHistory() { return focusedView().parts.tabHistory; },
+    get tabs() { return focusedView().parts.tabs; },
+    get tabDiff() { return focusedView().parts.tabDiff; },
+    get tabCsvView() { return focusedView().parts.tabCsvView; },
+    get tabCsvEdit() { return focusedView().parts.tabCsvEdit; },
+    get tabCsvRun() { return focusedView().parts.tabCsvRun; },
+    get editorWrap() { return focusedView().parts.editorWrap; },
+    get gitDiffWrap() { return focusedView().parts.gitDiffWrap; },
+    get gitDiffEditor() { return focusedView().parts.gitDiffEditor; },
+    get gitDiffMessage() { return focusedView().parts.gitDiffMessage; },
+    get hexWrap() { return focusedView().parts.hexWrap; },
+    get hex() { return focusedView().parts.hex; },
+    get previewWrap() { return focusedView().parts.previewWrap; },
+    get jupyterWrap() { return focusedView().parts.jupyterWrap; },
+    get imageViewWrap() { return focusedView().parts.imageViewWrap; },
+    get imageViewImg() { return focusedView().parts.imageViewImg; },
+    get metaWrap() { return focusedView().parts.metaWrap; },
+    get meta() { return focusedView().parts.meta; },
+    get historyWrap() { return focusedView().parts.historyWrap; },
+    get csvViewWrap() { return focusedView().parts.csvViewWrap; },
+    get csvView() { return focusedView().parts.csvView; },
+    get swaggerViewWrap() { return focusedView().parts.swaggerViewWrap; },
+    get swaggerRunWrap() { return focusedView().parts.swaggerRunWrap; },
+    get swaggerView() { return focusedView().parts.swaggerView; },
+    get swaggerEndpoints() { return focusedView().parts.swaggerEndpoints; },
+    get swaggerRequestBuilder() { return focusedView().parts.swaggerRequestBuilder; },
+    get swaggerResponse() { return focusedView().parts.swaggerResponse; },
     modal: document.getElementById('notes-modal'),
     modalBody: document.getElementById('notes-modal-body'),
     modalLocationRow: document.getElementById('notes-modal-location-row'),
@@ -625,22 +949,26 @@ const elements = {
     toolsRestore: document.getElementById('notes-tools-restore')
 };
 
+if (detachedNotesWindow) {
+    elements.toolsTabGit.hidden = true;
+    elements.gitPane.hidden = true;
+    elements.toolsTabAI.hidden = true;
+    elements.toolsAIPane.hidden = true;
+    elements.aiSettingsModal.hidden = true;
+}
+
 const state = {
     files: [],
-    currentFile: '',
     mutatingFile: '',
-    currentFileUri: '',
-    currentFileProject: '',  // The project path when file was opened, prevents overwrites on project switch
-    currentFileType: 'markdown',  // 'markdown' | 'json' | 'html' | 'code' | 'image' | 'csv' | 'binary'
+    // A folder being renamed; changes to files under it are not external.
+    mutatingFolder: '',
     suspendDocumentCacheSave: false,
-    dirty: false,
     viewTainted: false,
-    useMonacoEditor: false,
     renderTimer: null,
-    autosaveTimer: null,
     viewMode: 'viewer',
     renamingFile: null,
     renamingFolder: false,
+    filePromptContext: null,
     historyPositionTimer: null,
     pendingNewFile: null,
     textPromptHandler: null,
@@ -650,11 +978,8 @@ const state = {
     gitWorktreePrompt: null,
     gitBranchPromptHandler: null,
     deletingFile: null,
+    deleteContext: null,
     deleteConfirmAction: null,
-    findMatches: [],
-    findCurrentIndex: -1,
-    findQuery: '',
-    findDocLastExecutedSignature: '',
     findDocOptions: {
         caseSensitive: false,
         regex: false,
@@ -670,6 +995,7 @@ const state = {
     findFilesError: '',
     findFilesTimer: null,
     findFilesSeq: 0,
+    findFilesRequestID: '',
     findFilesSelectedKey: '',
     findFilesStreamHandlers: null,
     findFilesRenderQueued: false,
@@ -690,8 +1016,6 @@ const state = {
     },
     expandedFolders: {},
     currentProjectRoot: '',      // current project root, used to index FileListCollapsed map
-    jupyterCodeBlocks: {},
-    jupyterBlockCounter: 0,
     lspActiveBlockId: null,
     lspActiveBlockEditor: null,
     swaggerSpec: null,
@@ -736,10 +1060,6 @@ const state = {
     aiStickToBottom: true,
     currentWorkspaceName: '',
     currentWorkspaceKey: '',
-    lspChangeTimer: null,
-    lspOpenFile: '',
-    typosOpenFile: '',
-    typosChangeTimer: null,
     lspHoverTimer: null,
     lspHoverLastKey: '',
     lspHoverMouseX: 0,
@@ -750,17 +1070,1406 @@ const state = {
     lastEditorInputAt: 0,
 };
 
-const LSP_CHANGE_DEBOUNCE_MS = 200;
-const LSP_DIAGNOSTIC_RENDER_IDLE_MS = 220;
-const LSP_HOVER_DEBOUNCE_MS = 250;
 const AI_BOTTOM_THRESHOLD_PX = 24;
 // How long the bottom-chase keeps running after the last request for it.
 const AI_BOTTOM_CHASE_MS = 400;
 const NOTE_LOCATIONS = ['$GLOBAL', '$NOTES', '$PROJECT'];
 
-let monacoMainEditor = null;
-let monacoMainEditorInit = null;
-let suppressMonacoChange = false;
+// Each NotesDocument has its own buffer and Monaco model (ADR 0100 decision
+// 2). mainDocument is the active document's buffer; its change listeners hear
+// only edits to the active document.
+const activeDocumentChangeListeners = new Set();
+const mainDocument = {
+    getValue: () => activeNotesDocument.buffer.getValue(),
+    getSelection: () => activeNotesDocument.buffer.getSelection(),
+    setSelection: (start, end) => activeNotesDocument.buffer.setSelection(start, end),
+    setValue: (text) => activeNotesDocument.buffer.setValue(text),
+    replaceRange: (start, end, insert, options) => activeNotesDocument.buffer.replaceRange(start, end, insert, options),
+    replaceAll: (text, options) => activeNotesDocument.buffer.replaceAll(text, options),
+    onChange(listener) {
+        activeDocumentChangeListeners.add(listener);
+        return () => activeDocumentChangeListeners.delete(listener);
+    },
+};
+
+function newNotesDocument(fields = {}) {
+    const doc = createNotesDocument(fields);
+    doc.buffer.onChange((event) => {
+        scheduleMirroredNotesViews(doc);
+        if (doc !== activeNotesDocument) {
+            return;
+        }
+        for (const listener of [...activeDocumentChangeListeners]) {
+            listener(event);
+        }
+    });
+    return doc;
+}
+
+// Open documents (ADR 0100). A document stays open while a view has a tab for
+// it. With no file open, the active document is a detached placeholder so its
+// fields always have a home.
+const notesDocuments = createNotesDocumentRegistry({
+    create: newNotesDocument,
+    onClose: releaseNotesDocument,
+});
+let activeNotesDocument = newNotesDocument();
+
+// Shows a document in a view's editor, creating the document's model the first
+// time. The buffer attaches to the model, so its edits are Monaco edits on the
+// document's own undo stack whether or not the document is shown.
+function showDocumentInView(view, doc) {
+    if (!view.editor) {
+        return;
+    }
+    if (!doc.editorModel) {
+        doc.editorModel = view.editor.createDocumentModel({
+            value: doc.buffer.getValue(),
+            language: state.editorLanguage || 'plaintext',
+            onChange: () => doc.buffer.handleViewChange('monaco'),
+        });
+        doc.buffer.attachView(doc.editorModel);
+    }
+    view.editor.showModel(doc.editorModel);
+}
+
+// Placeholders are not in the registry, so they are released here.
+function retireNotesDocument(doc) {
+    if (isNotesDocumentOpen(doc)) {
+        notesDocuments.close(doc);
+    } else {
+        doc.editorModel?.dispose();
+        doc.editorModel = null;
+    }
+}
+
+function findNotesDocument(key) {
+    return notesDocuments.list().find((doc) => doc.key === key) || null;
+}
+
+function isNotesDocumentInTab(doc) {
+    return Boolean(doc?.key) && notesViewList().some((view) => view.tabs.includes(doc.key));
+}
+
+// Activating an open document opens or focuses its tab, next to the tab that
+// was active. The previous document stays open if it still has a tab.
+function setActiveNotesDocument(next) {
+    const previous = activeNotesDocument;
+    activeNotesDocument = next;
+    const view = focusedView();
+    if (isNotesDocumentOpen(next)) {
+        view.addTab(next.key, previous.key);
+    }
+    showDocumentInView(view, next);
+    if (!isNotesDocumentInTab(previous)) {
+        retireNotesDocument(previous);
+    } else if (previous !== next && unfocusedNotesViewsShowing(previous).length === 0) {
+        void releaseTyposDocument(previous);
+    }
+    renderNotesTabs(view);
+}
+
+// The backend watches the files of open documents for changes made outside
+// Notes. Changes to the open set are sent once per task, numbered so the
+// backend can ignore an older set that arrives late.
+let notesWatchGeneration = 0;
+let notesWatchSyncQueued = false;
+
+function syncWatchedNotesFiles() {
+    if (notesWatchSyncQueued) {
+        return;
+    }
+    notesWatchSyncQueued = true;
+    queueMicrotask(() => {
+        notesWatchSyncQueued = false;
+        const files = notesDocuments.list().filter((doc) => !doc.unavailable)
+            .map(({ key, path, project, context }) => ({ key, path, project, context }));
+        const request = detachedNotesWindow
+            ? WatchNotesFilesForWindow(detachedNotesWindow.id, ++notesWatchGeneration, files)
+            : WatchNotesFiles(++notesWatchGeneration, files);
+        Promise.resolve(request).catch((err) => {
+            console.error('Failed to watch open notes:', err);
+        });
+    });
+}
+
+// Open tabs are remembered per workspace (ADR 0100 question 8), with the
+// views they are in, the layout and the focused view (Stage 8). Saving waits
+// until the workspace's tabs have been restored, so the empty strip at
+// startup or during a workspace change never overwrites them.
+let notesTabsWorkspace = null;
+let notesTabsSaveQueued = false;
+let notesTabsLastSaved = '';
+
+function saveNotesOpenTabs() {
+    if (detachedNotesWindow) {
+        return;
+    }
+    if (notesTabsSaveQueued) {
+        return;
+    }
+    notesTabsSaveQueued = true;
+    queueMicrotask(() => {
+        notesTabsSaveQueued = false;
+        const workspace = notesTabsWorkspace;
+        if (workspace === null || workspace !== state.currentWorkspaceName) {
+            return;
+        }
+        const views = notesViewList().map((view) => {
+            const docs = view.tabs.map(findNotesDocument).filter(Boolean);
+            return {
+                id: view.id,
+                tabs: docs.map(({ path, project, context }) => ({ path, project, context })),
+                active: Math.max(0, docs.indexOf(notesViewDocument(view))),
+            };
+        });
+        const layout = {
+            views,
+            layout: JSON.stringify(serialiseLayout(notesLayout)),
+            focused: focusedView().id,
+        };
+        const saved = JSON.stringify([workspace, layout]);
+        if (saved === notesTabsLastSaved) {
+            return;
+        }
+        notesTabsLastSaved = saved;
+        Promise.resolve(SetNotesOpenTabs(workspace, layout)).then((accepted) => {
+            if (!accepted && notesTabsWorkspace === workspace && state.currentWorkspaceName === workspace) {
+                notesTabsLastSaved = '';
+                notifyTerminal('Failed to save open Notes tabs', 'warn');
+            }
+        }).catch((err) => {
+            notesTabsLastSaved = '';
+            notifyTerminal('Failed to save open Notes tabs', 'warn');
+            console.error('Failed to save open notes tabs:', err);
+        });
+    });
+}
+
+function savedNotesViews(saved) {
+    return (Array.isArray(saved?.views) ? saved.views : [])
+        .map((view) => ({
+            id: String(view?.id || ''),
+            tabs: Array.isArray(view?.tabs) && view.tabs.length
+                ? view.tabs.filter((tab) => tab?.path)
+                : (Array.isArray(view?.files) ? view.files.filter(Boolean).map((path) => ({ path })) : []),
+            active: Number(view?.active) || 0,
+        }))
+        .filter((view) => view.tabs.length > 0);
+}
+
+function hasSavedNotesTabs(saved) {
+    return savedNotesViews(saved).length > 0;
+}
+
+// The saved layout over the saved views, or the first view alone when the
+// layout is missing or names none of them, as for tabs saved before views
+// could be split.
+function savedNotesLayout(saved, views) {
+    const byId = new Map(views.filter((view) => view.id).map((view) => [view.id, view]));
+    let tree = null;
+    try {
+        tree = parseLayout(JSON.parse(saved?.layout || 'null'), {
+            parseView: (leaf) => (byId.has(leaf.id) ? createLayout(leaf.id) : null),
+        });
+    } catch {
+        tree = null;
+    }
+    if (!tree) {
+        return { tree: null, views: [views[0]] };
+    }
+    return { tree, views: layoutViewIds(tree).map((id) => byId.get(id)) };
+}
+
+function renameLayoutViews(node, ids) {
+    if (node.type === 'view') {
+        return createLayout(ids.get(node.id));
+    }
+    return { ...node, children: node.children.map((child) => renameLayoutViews(child, ids)) };
+}
+
+// Reopens a workspace's remembered views and tabs into the single view left
+// after startup or a workspace change. The focused view takes the place of
+// the saved focused view. Each view's shown document loads now unless
+// loadActive is false, when the others load as they are focused. Returns
+// whether there were tabs to restore.
+async function restoreNotesOpenTabs(saved, { loadActive = true, isCurrent = () => true } = {}) {
+    const savedViews = savedNotesViews(saved);
+    if (savedViews.length === 0) {
+        return false;
+    }
+    const context = detachedNotesWindow?.context || await GetNotesContext();
+    const project = detachedNotesWindow ? await getNotesCurrentProject() : context.projectRoot || '';
+    if (!isCurrent()) {
+        return true;
+    }
+    const { tree, views } = savedNotesLayout(saved, savedViews);
+    const focusedSaved = views.find((view) => view.id === saved.focused) || views[0];
+    const base = focusedView();
+    const ids = new Map();
+    const restored = views.map((savedView) => {
+        let view = base;
+        if (savedView !== focusedSaved) {
+            view = createNotesView();
+            notesViews.set(view.id, view);
+            bindNotesView(view);
+        }
+        ids.set(savedView.id, view.id);
+        const docs = savedView.tabs.map((tab) => {
+            if (!tab.remoteHost) {
+                const localContext = context.remoteLocation
+                    ? { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' }
+                    : context;
+                return notesDocuments.open(tab.path, { project, context: localContext });
+            }
+            const available = Boolean(context.remoteLocation) && Boolean(tab.remoteIdentity)
+                && context.remoteHost === tab.remoteHost && context.remoteIdentity === tab.remoteIdentity;
+            const remoteContext = {
+                ...context, projectRoot: tab.project || '', remoteHome: tab.remoteHome || '',
+                remoteHost: tab.remoteHost, remoteIdentity: tab.remoteIdentity || '',
+                remoteLocation: available ? context.remoteLocation : `unavailable:${tab.remoteIdentity || tab.remoteHost}`,
+            };
+            return notesDocuments.open(tab.path, {
+                project: tab.project || '', location: remoteContext.remoteLocation,
+                context: remoteContext, unavailable: !available,
+            });
+        });
+        const keys = docs.map((doc) => doc.key);
+        keys.forEach((key) => view.addTab(key));
+        if (view !== base) {
+            view.shownDocumentKey = keys[savedView.active] || keys[0];
+        }
+        return { view, active: docs[savedView.active] || docs[0] };
+    });
+    if (tree) {
+        notesLayout = renameLayoutViews(tree, ids);
+        renderNotesViewsLayout();
+    }
+    syncWatchedNotesFiles();
+    restored.forEach(({ view }) => renderNotesTabs(view));
+    if (!loadActive) {
+        return true;
+    }
+    for (const { view, active } of restored) {
+        if (view !== base && !active.unavailable) {
+            await focusNotesView(view);
+            if (!isCurrent()) {
+                return true;
+            }
+        }
+    }
+    let { active } = restored.find(({ view }) => view === base);
+    if (active.unavailable) {
+        notifyTerminal(`Remote note ${active.path} is unavailable until a connection to ${active.context.remoteHost} is available`, 'warn');
+        active = restored.find(({ view }) => view === base).view.tabs
+            .map(findNotesDocument).find((doc) => doc && !doc.unavailable) || null;
+        if (!active && base !== focusedView()) {
+            await focusNotesView(base, '');
+        } else if (!active && state.currentFile && !base.tabs.includes(activeNotesDocument.key)) {
+            if (state.dirty && !savesNotesDocumentAutomatically(activeNotesDocument)) {
+                base.addTab(activeNotesDocument.key);
+                renderNotesTabs(base);
+            } else {
+                if (state.dirty && !await saveFile()) return true;
+                await showNoNotesDocument();
+            }
+        }
+    }
+    if (!active) return true;
+    if (base !== focusedView()) {
+        await focusNotesView(base, active.key);
+    } else {
+        await loadFile(active.path, { document: active });
+    }
+    return true;
+}
+
+function bindUnavailableNotesDocuments(context) {
+    if (!context?.remoteLocation || !context.remoteHost || !context.remoteIdentity) return;
+    let changed = false;
+    for (const doc of notesDocuments.list()) {
+        if (!doc.unavailable || doc.context.remoteHost !== context.remoteHost
+            || !doc.context.remoteIdentity || doc.context.remoteIdentity !== context.remoteIdentity) continue;
+        const roots = { ...context, projectRoot: doc.project, remoteHome: doc.context.remoteHome };
+        const bound = notesDocuments.open(doc.path, {
+            project: doc.project, location: roots.remoteLocation, context: roots,
+        });
+        for (const view of notesViewList()) view.renameDocument(doc.key, bound.key);
+        notesDocuments.close(doc);
+        changed = true;
+    }
+    if (changed) {
+        syncWatchedNotesFiles();
+        renderAllNotesTabs();
+    }
+}
+
+function activateNotesDocument(path, { project = '', location = '', context = null } = {}) {
+    const next = notesDocuments.open(path, { project, location, context });
+    syncWatchedNotesFiles();
+    if (next !== activeNotesDocument) {
+        setActiveNotesDocument(next);
+        return next;
+    }
+    // The focused view may be newly showing the active document, as on
+    // focusing another view of it.
+    const view = focusedView();
+    showDocumentInView(view, next);
+    if (!view.tabs.includes(next.key)) {
+        view.addTab(next.key);
+        renderNotesTabs(view);
+    }
+    return next;
+}
+
+// Prefix IDs with the window identity because Wails events are application-wide.
+const jupyterRuns = new Map();
+let jupyterRunCounter = 0;
+const notesRunWindowID = detachedNotesWindow?.id || 'main';
+
+function startJupyterRun(doc, blockId) {
+    const runId = `run-${notesRunWindowID}-${++jupyterRunCounter}`;
+    doc.runningJupyterBlocks.set(blockId, runId);
+    jupyterRuns.set(runId, { doc, blockId });
+    return runId;
+}
+
+function appendJupyterOutput(outputBlock, text, isError) {
+    if (outputBlock.childNodes.length > 0 && text.length > 0 && text[0] !== '\n' && text[0] !== '\r') {
+        outputBlock.appendChild(document.createTextNode('\n'));
+    }
+    const span = document.createElement('span');
+    span.className = isError ? 'jupyter-output-line-error' : 'jupyter-output-line';
+    span.textContent = text;
+    outputBlock.appendChild(span);
+}
+
+// Shows a rendered block's recorded output and whether it is still running.
+function restoreJupyterBlockRun(blockId, { runButton, stopButton, outputWrapper, outputBlock }) {
+    const doc = activeNotesDocument;
+    const output = doc.jupyterOutputs.get(blockId);
+    const running = doc.runningJupyterBlocks.has(blockId);
+    if (!output && !running) {
+        return;
+    }
+    outputWrapper.style.display = 'block';
+    for (const line of output || []) {
+        appendJupyterOutput(outputBlock, line.text, line.isError);
+    }
+    if (running) {
+        runButton.style.display = 'none';
+        stopButton.style.display = 'inline-block';
+    }
+}
+
+function finishJupyterRun(runId) {
+    const run = jupyterRuns.get(runId);
+    if (!run) return null;
+    jupyterRuns.delete(runId);
+    if (run.doc.runningJupyterBlocks.get(run.blockId) === runId) {
+        run.doc.runningJupyterBlocks.delete(run.blockId);
+    }
+    return run;
+}
+
+// A closed document stops its block runs and releases its own and its
+// blocks' LSP and typos documents.
+function releaseNotesDocument(doc, { syncWatchedFiles = true } = {}) {
+    if (syncWatchedFiles) {
+        syncWatchedNotesFiles();
+    }
+    for (const runId of doc.runningJupyterBlocks.values()) {
+        jupyterRuns.delete(runId);
+        Promise.resolve(notesExecutionApi.stopNote(runId)).catch((err) => {
+            console.error('Error stopping code block:', err);
+        });
+    }
+    doc.runningJupyterBlocks.clear();
+    doc.jupyterOutputs.clear();
+    const blocks = doc.jupyterCodeBlocks;
+    doc.jupyterCodeBlocks = {};
+    doc.editorModel?.dispose();
+    doc.editorModel = null;
+    return Promise.all([
+        settleLspDocumentCloses(releaseLspDocument(doc)),
+        releaseJupyterBlockLspDocuments(blocks),
+    ]);
+}
+
+function isNotesDocumentOpen(doc) {
+    return Boolean(doc) && notesDocuments.get(doc.path, doc.project, doc.location, doc.context) === doc;
+}
+
+function closeActiveNotesDocument() {
+    focusedView().removeTab(activeNotesDocument.key);
+    setActiveNotesDocument(newNotesDocument());
+}
+
+// The document a view shows: the active one in the focused view, and in any
+// other view the one it last showed.
+function notesViewDocument(view) {
+    if (view === focusedView()) {
+        return activeNotesDocument;
+    }
+    return findNotesDocument(view.shownDocumentKey);
+}
+
+function renderAllNotesTabs() {
+    notesViewList().forEach(renderNotesTabs);
+}
+
+function renderNotesTabs(view) {
+    const strip = view.parts.docTabs;
+    const docs = view.tabs.map(findNotesDocument).filter(Boolean);
+    const shown = notesViewDocument(view);
+    view.root.dataset.empty = String(!shown?.path);
+    strip.hidden = docs.length === 0;
+    strip.replaceChildren(...docs.map((doc) => {
+        const name = getPathFileName(doc.path);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'notes-doc-tab-wrap';
+        wrapper.setAttribute('role', 'presentation');
+        // A button, so it takes the same font as the other tabs.
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'tab notes-doc-tab';
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(doc === shown));
+        tab.dataset.docKey = doc.key;
+        tab.draggable = true;
+        tab.dataset.dirty = String(doc.dirty === true);
+        tab.dataset.conflicted = String(doc.conflicted === true);
+        tab.dataset.deleted = String(doc.deleted === true);
+        tab.title = doc.path;
+        if (doc.unavailable) {
+            tab.dataset.unavailable = 'true';
+            tab.setAttribute('aria-label', `${name}, waiting for ${doc.context.remoteHost}`);
+        }
+        const label = document.createElement('span');
+        label.className = 'notes-doc-tab-name';
+        label.textContent = doc.unavailable ? `${name} (offline)` : name;
+        tab.append(label);
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'notes-doc-tab-close';
+        close.dataset.docKey = doc.key;
+        close.setAttribute('aria-label', `Close ${name}`);
+        close.title = `Close ${name}`;
+        close.textContent = '\uf00d';
+
+        wrapper.append(tab, close);
+        return wrapper;
+    }));
+    renderNotesNotice(view);
+    saveNotesOpenTabs();
+}
+
+const NOTES_DOCUMENT_NOTICES = {
+    deleted: {
+        message: (name) => `${name} was deleted while it had unsaved edits.`,
+        keep: 'Recreate file',
+        discard: 'Discard edits',
+    },
+    conflicted: {
+        message: (name) => `${name} changed on disk while it had unsaved edits.`,
+        keep: 'Keep my edits',
+        discard: 'Load disk version',
+    },
+};
+
+function notesDocumentNotice(doc) {
+    if (doc.deleted) {
+        return 'deleted';
+    }
+    return doc.conflicted ? 'conflicted' : '';
+}
+
+// Explains why the view's document is not being saved, and offers the
+// choices.
+function renderNotesNotice(view) {
+    const doc = notesViewDocument(view);
+    const notice = doc ? notesDocumentNotice(doc) : '';
+    const text = NOTES_DOCUMENT_NOTICES[notice];
+    view.parts.docNotice.hidden = !text;
+    view.parts.docNotice.dataset.notice = notice;
+    view.parts.docNoticeMessage.textContent = text ? text.message(getPathFileName(doc.path)) : '';
+    view.parts.docNoticeKeep.textContent = text?.keep || '';
+    view.parts.docNoticeDiscard.textContent = text?.discard || '';
+}
+
+// A conflicted or deleted document keeps its unsaved edits until the user
+// chooses what to do with them, so nothing saves it automatically.
+function savesNotesDocumentAutomatically(doc) {
+    return !doc.conflicted && !doc.deleted;
+}
+
+// The file of an open document was deleted. A clean document's tab closes;
+// one with unsaved edits stays open, marked deleted (ADR 0100 question 12).
+async function handleNotesDocumentDeleted(doc) {
+    if (!isNotesDocumentOpen(doc)) {
+        return;
+    }
+    if (doc.dirty) {
+        clearTimeout(doc.autosaveTimer);
+        doc.autosaveTimer = null;
+        doc.conflicted = false;
+        doc.deleted = true;
+        renderAllNotesTabs();
+        if (doc === activeNotesDocument) {
+            setStatus(`${doc.path} was deleted: recreate it or discard your edits`, true);
+        }
+        return;
+    }
+    if (isNotesDocumentInTab(doc)) {
+        for (const view of notesViewList().filter((candidate) => candidate.tabs.includes(doc.key))) {
+            await closeNotesTab(view, doc.key, { discard: true });
+        }
+    } else if (doc !== activeNotesDocument) {
+        notesDocuments.close(doc);
+    }
+}
+
+// The file of a document with unsaved edits changed on disk. Autosave stops
+// until the user chooses which version to keep.
+function markNotesDocumentConflicted(doc) {
+    clearTimeout(doc.autosaveTimer);
+    doc.autosaveTimer = null;
+    doc.conflicted = true;
+    renderAllNotesTabs();
+    if (doc === activeNotesDocument) {
+        setStatus(`${doc.path} changed on disk: keep your edits or load the disk version`, true);
+    }
+}
+
+// Saves the document's edits over the version on disk, or recreates its
+// deleted file.
+async function keepNotesDocumentEdits(doc = activeNotesDocument) {
+    doc.conflicted = false;
+    renderAllNotesTabs();
+    await saveFile(doc);
+}
+
+async function loadNotesDocumentFromDisk(doc = activeNotesDocument) {
+    if (doc !== activeNotesDocument) {
+        return;
+    }
+    clearTimeout(doc.autosaveTimer);
+    doc.autosaveTimer = null;
+    doc.conflicted = false;
+    setDirty(false);
+    renderAllNotesTabs();
+    await reloadActiveNotesDocument();
+}
+
+function isNotesPathMutating(path) {
+    return path === state.mutatingFile
+        || Boolean(state.mutatingFolder && path.startsWith(`${state.mutatingFolder}${PRIMARY_PATH_SEPARATOR}`));
+}
+
+// A file changed on disk. A clean document reloads: the active one now, a
+// background one when it is next shown, as showing a tab reads the file. A
+// document with unsaved edits is conflicted unless the disk text matches.
+// A clean document shown only in unfocused views reloads in place; the
+// focused view reloads through loadFile when it is focused.
+async function reloadShownNotesDocument(doc) {
+    let result = null;
+    try {
+        result = await getNotesFile(doc.path, doc.context);
+    } catch (err) {
+        console.error(err);
+        return;
+    }
+    if (!result || result.error || (result.binary ?? result.text) || doc.dirty || doc === activeNotesDocument) {
+        return;
+    }
+    const text = normaliseLineEndings(result.contents);
+    if (text === doc.buffer.getValue()) {
+        return;
+    }
+    doc.buffer.setValue(text);
+    renderMirroredNotesViews(doc);
+}
+
+async function handleNotesDocumentChangedOnDisk(doc) {
+    if (!doc?.path || isNotesPathMutating(doc.path)) {
+        return;
+    }
+    if (!doc.dirty) {
+        if (doc === activeNotesDocument) {
+            await reloadActiveNotesDocument();
+        } else if (unfocusedNotesViewsShowing(doc).length > 0) {
+            await reloadShownNotesDocument(doc);
+        }
+        return;
+    }
+    if (doc !== activeNotesDocument) {
+        markNotesDocumentConflicted(doc);
+        return;
+    }
+    let result = null;
+    try {
+        result = await getNotesFile(doc.path, doc.context);
+    } catch (err) {
+        console.error(err);
+    }
+    if (!isNotesDocumentOpen(doc) && doc !== activeNotesDocument) {
+        return;
+    }
+    const diskText = result && !result.error && !(result.binary ?? result.text)
+        ? normaliseLineEndings(result.contents)
+        : null;
+    if (diskText !== null && diskText === doc.buffer.getValue()) {
+        doc.conflicted = false;
+        if (doc === activeNotesDocument) {
+            setDirty(false);
+        } else {
+            doc.dirty = false;
+        }
+        renderAllNotesTabs();
+        return;
+    }
+    markNotesDocumentConflicted(doc);
+}
+
+function markActiveNotesTabDirty() {
+    for (const view of notesViewList()) {
+        const tab = [...view.parts.docTabs.querySelectorAll('.notes-doc-tab')]
+            .find((el) => el.dataset.docKey === activeNotesDocument.key);
+        if (tab) {
+            tab.dataset.dirty = String(state.dirty === true);
+        }
+    }
+}
+
+async function activateNotesTab(view, key) {
+    if (view !== focusedView()) {
+        await focusNotesView(view, key);
+        return;
+    }
+    const doc = findNotesDocument(key);
+    if (doc && doc !== activeNotesDocument) {
+        await loadFile(doc.path, { document: doc });
+    }
+}
+
+// Closing a tab saves the document's unsaved edits (keeping the tab if that
+// fails) and closes the document unless another tab shows it. Closing the
+// active tab activates its neighbour. The edits of a deleted document, or of
+// any document with discard, are dropped.
+async function closeNotesTab(view, key, { discard = false, moving = false } = {}) {
+    const doc = findNotesDocument(key);
+    if (doc?.dirty && !discard && !moving && !doc.deleted) {
+        clearTimeout(doc.autosaveTimer);
+        doc.autosaveTimer = null;
+        if (!await saveFile(doc)) {
+            return;
+        }
+    }
+    const index = view.removeTab(key);
+    if (index < 0) {
+        return;
+    }
+    if (doc && !discard && !moving && !doc.deleted) {
+        rememberClosedNotesTab(doc);
+    }
+    if (doc && doc !== activeNotesDocument && !isNotesDocumentInTab(doc)) {
+        notesDocuments.close(doc);
+    }
+    renderNotesTabs(view);
+    if (await closeEmptyNotesView(view)) {
+        await closeDetachedNotesWindowIfEmpty();
+        return;
+    }
+    const neighbour = findNotesDocument(view.tabs[Math.min(index, view.tabs.length - 1)]);
+    if (view !== focusedView()) {
+        // An unfocused view shows its next tab's document in its editor; the
+        // rest of the view is rendered when it is next focused.
+        if (view.shownDocumentKey === key) {
+            view.shownDocumentKey = neighbour?.key || '';
+            if (neighbour) {
+                showDocumentInView(view, neighbour);
+            }
+            if (doc && doc !== activeNotesDocument && unfocusedNotesViewsShowing(doc).length === 0) {
+                void releaseTyposDocument(doc);
+            }
+            renderNotesTabs(view);
+        }
+        return;
+    }
+    if (doc !== activeNotesDocument) {
+        return;
+    }
+    if (neighbour) {
+        await loadFile(neighbour.path, { document: neighbour });
+    } else {
+        await showNoNotesDocument();
+        await closeDetachedNotesWindowIfEmpty();
+    }
+}
+
+async function closeDetachedNotesWindowIfEmpty() {
+    if (!detachedNotesWindow || notesViewList().some((view) => view.tabs.length > 0)) {
+        return;
+    }
+    try {
+        await WindowClose();
+    } catch (error) {
+        notifyTerminal(`Failed to close empty Notes window: ${error instanceof Error ? error.message : error}`, 'error');
+    }
+}
+
+EventsOn('notesDocumentMoveCommitted', async (event) => {
+    if (event?.sourceWindowID !== String(detachedNotesWindow?.id || 'main')) return;
+    const doc = notesDocuments.list().find((candidate) =>
+        candidate.key === notesDocumentKey(event.path, event.project, event.location, candidate.context));
+    const view = doc && [...notesViews.values()].find((notesView) => notesView.tabs.includes(doc.key));
+    try {
+        if (doc && view) {
+            await closeNotesTab(view, doc.key, { moving: true });
+        }
+        app.inert = false;
+    } catch (err) {
+        notifyTerminal(`The document moved, but its source tab could not be closed: ${err instanceof Error ? err.message : err}`, 'error');
+        console.error('Failed to close moved Notes document:', err);
+    }
+});
+
+EventsOn('notesDocumentMoveCancelled', (event) => {
+    if (event?.sourceWindowID !== String(detachedNotesWindow?.id || 'main')) return;
+    app.inert = false;
+    notifyTerminal(`Document move cancelled: ${event.error || 'destination window failed to load'}`, 'warn');
+});
+
+const MAX_CLOSED_NOTES_TABS = 20;
+const closedNotesTabs = [];
+
+function rememberClosedNotesTab(doc) {
+    const index = closedNotesTabs.findIndex((entry) => entry.key === doc.key);
+    if (index >= 0) {
+        closedNotesTabs.splice(index, 1);
+    }
+    closedNotesTabs.push({ key: doc.key, path: doc.path, project: doc.project, context: doc.context, unavailable: doc.unavailable });
+    if (closedNotesTabs.length > MAX_CLOSED_NOTES_TABS) {
+        closedNotesTabs.shift();
+    }
+}
+
+// Reopens the most recently closed tab whose document is not open again
+// already, as Cmd+Shift+T does in a browser.
+async function reopenClosedNotesTab() {
+    while (closedNotesTabs.length > 0) {
+        const entry = closedNotesTabs.pop();
+        if (!focusedView().tabs.includes(entry.key)) {
+            let doc = entry;
+            if (entry.unavailable) {
+                doc = notesDocuments.open(entry.path, {
+                    ...entry, location: entry.context.remoteLocation,
+                });
+                focusedView().addTab(doc.key);
+                bindUnavailableNotesDocuments(requestedFileContext);
+                if (requestedFileContext?.remoteLocation && requestedFileContext?.remoteIdentity
+                    && requestedFileContext.remoteHost === entry.context.remoteHost
+                    && requestedFileContext?.remoteIdentity === entry.context.remoteIdentity) {
+                    doc = notesDocuments.get(entry.path, entry.project, requestedFileContext.remoteLocation, entry.context) || doc;
+                }
+                renderNotesTabs(focusedView());
+            }
+            await loadFile(entry.path, { document: doc });
+            return;
+        }
+    }
+}
+
+async function cycleNotesDocumentTabs(step) {
+    const view = focusedView();
+    const tabs = view.tabs;
+    if (tabs.length < 2) {
+        return;
+    }
+    const index = tabs.indexOf(activeNotesDocument.key);
+    const next = index < 0 ? 0 : (index + step + tabs.length) % tabs.length;
+    await activateNotesTab(view, tabs[next]);
+}
+
+async function closeActiveNotesTab() {
+    if (focusedView().tabs.includes(activeNotesDocument.key)) {
+        await closeNotesTab(focusedView(), activeNotesDocument.key);
+    }
+}
+
+const NOTES_DOCUMENT_TAB_COMMANDS = {
+    next: () => cycleNotesDocumentTabs(1),
+    previous: () => cycleNotesDocumentTabs(-1),
+    close: closeActiveNotesTab,
+    reopen: reopenClosedNotesTab,
+    'split-right': () => splitNotesView('row'),
+    'split-down': () => splitNotesView('column'),
+    'focus-left': () => focusNeighbourNotesView('left'),
+    'focus-right': () => focusNeighbourNotesView('right'),
+    'focus-up': () => focusNeighbourNotesView('up'),
+    'focus-down': () => focusNeighbourNotesView('down'),
+};
+
+const NOTES_VIEW_FOCUS_KEYS = {
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    ArrowUp: 'up',
+    ArrowDown: 'down',
+};
+
+// Cmd+Option+arrows move focus to the neighbouring view (ADR 0100 question 18).
+async function focusNeighbourNotesView(side) {
+    const view = notesViews.get(neighbourLayoutView(notesLayout, focusedView().id, side));
+    if (view) {
+        await focusNotesView(view);
+        if (state.viewMode === 'editor') {
+            view.editor?.focus();
+        }
+    }
+}
+
+// Cmd+Shift+] and Cmd+Shift+[ step through the document tabs, Cmd+W closes
+// the active one, Cmd+Shift+T reopens the last closed (ADR 0100 question 14),
+// Cmd+\ splits the view to the right (question 17) and Cmd+Option+arrows move
+// between views (question 18). Ctrl+Tab still cycles the Notes mode tabs.
+function notesDocumentTabCommandForKey(event) {
+    if (event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey) {
+        const side = NOTES_VIEW_FOCUS_KEYS[event.key];
+        // Left to Monaco (add cursor above/below) when there is no view there.
+        return side && neighbourLayoutView(notesLayout, focusedView().id, side) ? `focus-${side}` : '';
+    }
+    if (!event.metaKey || event.ctrlKey || event.altKey) {
+        return '';
+    }
+    const key = event.key.toLowerCase();
+    if (event.shiftKey && (event.code === 'BracketRight' || key === ']' || key === '}')) {
+        return 'next';
+    }
+    if (event.shiftKey && (event.code === 'BracketLeft' || key === '[' || key === '{')) {
+        return 'previous';
+    }
+    if (!event.shiftKey && key === 'w') {
+        return 'close';
+    }
+    if (event.shiftKey && key === 't') {
+        return 'reopen';
+    }
+    if (!event.shiftKey && (event.code === 'Backslash' || key === '\\')) {
+        return 'split-right';
+    }
+    return '';
+}
+
+// Closes every tab and every view but the focused one, leaving the active
+// document open but untabbed until another document replaces it, as on
+// switching workspace.
+async function closeBackgroundNotesTabs() {
+    const keys = new Set(notesViewList().flatMap((view) => view.tabs));
+    for (const view of notesViewList()) {
+        if (view !== focusedView()) {
+            removeNotesView(view);
+        }
+    }
+    const docs = [...keys].map(findNotesDocument).filter((doc) => doc && doc !== activeNotesDocument);
+    focusedView().tabs = [];
+    for (const doc of docs) {
+        if (doc.dirty && savesNotesDocumentAutomatically(doc)) {
+            await saveFile(doc);
+        }
+        notesDocuments.close(doc);
+    }
+    renderNotesTabs(focusedView());
+}
+
+// Moves focus, and with it the toolbar and global chrome, to a view, then
+// loads its document (or the given tab) into it. Unsaved edits are kept, as
+// another view may have been editing the same document.
+async function focusNotesView(view, key = view.shownDocumentKey) {
+    if (!notesViews.has(view.id)) {
+        return;
+    }
+    const target = findNotesDocument(key);
+    if (target?.unavailable) {
+        notifyTerminal(`Remote note ${target.path} is unavailable until a connection to ${target.context.remoteHost} is available`, 'warn');
+        return;
+    }
+    const previous = focusedView();
+    if (view !== previous) {
+        rememberShownDocumentState();
+        notesToolbar.replaceWith(previous.parts.toolbarSlot);
+        view.parts.toolbarSlot.replaceWith(notesToolbar);
+        delete previous.root.dataset.focused;
+        view.root.dataset.focused = 'true';
+        notesFocusedView = view;
+        // The view's DOM shows whatever it last rendered, so its document is
+        // loaded afresh below rather than the outgoing view's state recorded
+        // against it.
+        view.shownDocumentKey = '';
+        renderNotesTabs(previous);
+    }
+    const doc = findNotesDocument(key);
+    if (doc) {
+        await loadFile(doc.path, { keepUnsavedEdits: true, document: doc });
+        // Focus moved on before the load finished; the view still shows the document.
+        if (view !== focusedView() && !view.shownDocumentKey && notesViews.has(view.id)) {
+            view.shownDocumentKey = doc.key;
+        }
+    } else {
+        await showNoNotesDocument();
+        renderNotesTabs(view);
+    }
+}
+
+// Removes a view whose last tab has closed, unless it is the only view. A
+// focused view first hands focus to a neighbour, which releases the closed
+// document if no other tab has it.
+async function closeEmptyNotesView(view) {
+    if (view.tabs.length > 0 || notesViews.size < 2 || !notesViews.has(view.id)) {
+        return false;
+    }
+    if (view === focusedView()) {
+        const nextId = ['left', 'up', 'right', 'down']
+            .map((side) => neighbourLayoutView(notesLayout, view.id, side))
+            .find(Boolean) || layoutViewIds(notesLayout).find((id) => id !== view.id);
+        const next = notesViews.get(nextId);
+        const nextDocument = findNotesDocument(next.shownDocumentKey);
+        await focusNotesView(next, nextDocument?.unavailable ? '' : next.shownDocumentKey);
+    }
+    removeNotesView(view);
+    return true;
+}
+
+// Removes an unfocused view from the layout. Its documents stay open; callers
+// close those no other view tabs.
+function removeNotesView(view) {
+    if (view === focusedView() || !notesViews.delete(view.id)) {
+        return;
+    }
+    notesLayout = closeLayoutView(notesLayout, view.id);
+    view.destroy();
+    renderNotesViewsLayout();
+}
+
+function createSplitNotesView(source, direction, options) {
+    const view = createNotesView();
+    notesViews.set(view.id, view);
+    bindNotesView(view);
+    notesLayout = splitLayoutView(notesLayout, source.id, view.id, direction, options);
+    renderNotesViewsLayout();
+    return view;
+}
+
+// Splits the focused view, side by side (row) or stacked (column), opening its
+// document in the new view, which takes focus (ADR 0100 question 17).
+async function splitNotesView(direction) {
+    const source = focusedView();
+    const doc = state.currentFile ? activeNotesDocument : null;
+    rememberShownDocumentState();
+    const view = createSplitNotesView(source, direction);
+    if (doc) {
+        view.addTab(doc.key);
+        const remembered = source.recallDocument(doc.key);
+        if (remembered) {
+            view.rememberDocument(doc.key, remembered);
+        }
+    }
+    renderNotesTabs(view);
+    await focusNotesView(view, doc?.key || '');
+}
+
+// The first click on an unfocused view only focuses it, so it can't act on the
+// focused view's document by mistake. Its tab strip handles its own clicks.
+function bindNotesViewFocus(view) {
+    let swallowing = false;
+    const swallow = (event) => {
+        if (swallowing) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+    view.root.addEventListener('pointerdown', (event) => {
+        swallowing = false;
+        if (view === focusedView() || view.parts.docTabs.contains(event.target)) {
+            return;
+        }
+        swallowing = true;
+        swallow(event);
+        // The swallowed mousedown never reaches #notes-pane, which takes
+        // keyboard focus from the terminal, so take it here.
+        if (window.terminalFocusedState === true) {
+            window.dispatchEvent(new CustomEvent('ttyphoon-focus-notes'));
+        }
+        void focusNotesView(view).then(focusActiveEditorForViewMode);
+    }, true);
+    view.root.addEventListener('mousedown', swallow, true);
+    view.root.addEventListener('mouseup', swallow, true);
+    view.root.addEventListener('click', (event) => {
+        swallow(event);
+        swallowing = false;
+    }, true);
+    view.root.addEventListener('focusin', (event) => {
+        if (view !== focusedView() && !swallowing && !view.parts.docTabs.contains(event.target)) {
+            void focusNotesView(view);
+        }
+    });
+    view.parts.docTabs.addEventListener('contextmenu', (event) => {
+        const tab = event.target.closest('.notes-doc-tab');
+        if (!tab) {
+            return;
+        }
+        event.preventDefault();
+        const key = tab.dataset.docKey;
+        const splitWith = (direction) => async () => {
+            const doc = findNotesDocument(key);
+            if (doc?.unavailable) {
+                notifyTerminal(`Remote note ${doc.path} is unavailable until a connection to ${doc.context.remoteHost} is available`, 'warn');
+                return;
+            }
+            if (view !== focusedView() || activeNotesDocument?.key !== key) {
+                await activateNotesTab(view, key);
+            }
+            await splitNotesView(direction);
+        };
+        showNotesLocalMenu([
+            { title: 'Split right', icon: 0xf101, onSelect: () => void splitWith('row')() },
+            { title: 'Split down', icon: 0xf103, onSelect: () => void splitWith('column')() },
+            { title: '-' },
+            { title: 'Move to new window', icon: 0xf2d0, onSelect: () => void moveNotesDocumentToNewWindow(view, key) },
+            { title: '-' },
+            { title: 'Close tab', icon: 0xf00d, onSelect: () => void closeNotesTab(view, key) },
+        ], event.clientX, event.clientY, 'Document tab');
+    });
+}
+
+async function moveNotesDocumentToNewWindow(view, key) {
+    try {
+        await activateNotesTab(view, key);
+        const doc = findNotesDocument(key);
+        const reason = notesDocumentMoveUnavailableReason(doc, view, key);
+        if (reason) {
+            notifyTerminal(reason, 'warn');
+            return;
+        }
+
+        const pane = app;
+        const viewState = state.viewMode === 'editor' ? view.editor?.saveViewState() : null;
+        if (state.viewMode === 'editor' && !viewState) {
+            notifyTerminal('The editor view state could not be preserved; this document cannot be moved.', 'warn');
+            return;
+        }
+        pane.inert = true;
+        try {
+            const args = [doc.path, doc.project, detachedNotesWindow?.id || 'main',
+                viewState ? JSON.stringify(viewState) : ''];
+            if (doc.context) {
+                await BeginNotesDocumentMoveForContext(...args, doc.context);
+            } else {
+                await BeginNotesDocumentMove(...args);
+            }
+        } catch (err) {
+            pane.inert = false;
+            notifyTerminal(`Failed to move document: ${err instanceof Error ? err.message : err}`, 'error');
+        }
+    } catch (err) {
+        notifyTerminal(`Failed to move document: ${err instanceof Error ? err.message : err}`, 'error');
+    }
+}
+
+function notesDocumentMoveUnavailableReason(doc, view, key) {
+    if (!doc) return 'This Notes document is no longer open.';
+    if (view !== focusedView() || doc !== activeNotesDocument) {
+        return 'The document must be active in its Notes view before it can be moved.';
+    }
+    const isEditMode = ['editor', 'swagger-edit', 'csv-edit'].includes(state.viewMode);
+    const hasUnpreservedEditHistory = isEditMode && doc.buffer.getChangeCount() !== 0;
+    if (doc.dirty || doc.conflicted || doc.deleted || hasUnpreservedEditHistory) {
+        return 'This document has edits or unresolved file changes. Save or resolve them before moving it.';
+    }
+    if (isEditMode && (doc.autosaveTimer || doc.lspChangeTimer || doc.typosChangeTimer)) {
+        return 'A document operation is still pending. Try moving it again when it has finished.';
+    }
+    const showingViews = [...notesViews.values()].filter((notesView) => notesView.tabs.includes(key));
+    if (showingViews.length !== 1) {
+        return 'Documents shown in multiple split views cannot currently be moved.';
+    }
+    if (state.viewMode === 'editor' && (!view.editor || !doc.buffer.hasView())) {
+        return 'The editor view state is not available; this document cannot be moved.';
+    }
+    return '';
+}
+
+// Places `key` in a view's tabs before `beforeKey`, or last. A tab placed
+// before itself stays where it is.
+function placeNotesTab(view, key, beforeKey) {
+    if (beforeKey === key && view.tabs.includes(key)) {
+        return;
+    }
+    const tabs = view.tabs.filter((tabKey) => tabKey !== key);
+    const index = beforeKey ? tabs.indexOf(beforeKey) : -1;
+    tabs.splice(index < 0 ? tabs.length : index, 0, key);
+    view.tabs = tabs;
+}
+
+// Dropping a tab on a tab strip reorders it, or moves it to that view, which
+// takes focus showing it (ADR 0100 question 19). The source view lets the
+// tab go without saving, as the document stays open.
+async function moveNotesTab(from, key, to, beforeKey) {
+    if (!notesViews.has(from.id) || !notesViews.has(to.id) || !from.tabs.includes(key)) {
+        return;
+    }
+    if (from === to) {
+        placeNotesTab(to, key, beforeKey);
+        renderNotesTabs(to);
+        return;
+    }
+    placeNotesTab(to, key, beforeKey);
+    renderNotesTabs(to);
+    await focusNotesView(to, key);
+    await closeNotesTab(from, key, { moving: true });
+}
+
+async function splitAndMoveNotesTab(from, key, target, edge) {
+    if (!notesViews.has(from.id) || !notesViews.has(target.id) || !from.tabs.includes(key)
+        || (from === target && from.tabs.length < 2)) {
+        return;
+    }
+    rememberShownDocumentState();
+    const direction = edge === 'left' || edge === 'right' ? 'row' : 'column';
+    const view = createSplitNotesView(target, direction, { before: edge === 'left' || edge === 'top' });
+    const remembered = from.recallDocument(key);
+    if (remembered) {
+        view.rememberDocument(key, remembered);
+    }
+    await moveNotesTab(from, key, view, '');
+}
+
+let draggedNotesTab = null;
+
+function notesTabSplitEdge(view, event) {
+    if (!draggedNotesTab || view.parts.docTabs.contains(event.target)
+        || (draggedNotesTab.view === view && view.tabs.length < 2)) {
+        return '';
+    }
+    const rect = view.root.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0
+        || event.clientX < rect.left || event.clientX > rect.right
+        || event.clientY < rect.top || event.clientY > rect.bottom) {
+        return '';
+    }
+    const left = (event.clientX - rect.left) / rect.width;
+    const right = (rect.right - event.clientX) / rect.width;
+    const top = (event.clientY - rect.top) / rect.height;
+    const bottom = (rect.bottom - event.clientY) / rect.height;
+    const horizontal = Math.min(left, right);
+    const vertical = Math.min(top, bottom);
+    // The outer quarter activates a half-pane preview; corners use the nearer edge.
+    if (horizontal <= 0.25 && horizontal <= vertical) {
+        return left < right ? 'left' : 'right';
+    }
+    return vertical <= 0.25 ? (top < bottom ? 'top' : 'bottom') : '';
+}
+
+function notesTabDropTarget(event) {
+    const tab = event.target instanceof Element ? event.target.closest('.notes-doc-tab') : null;
+    if (!tab) {
+        return { tab: null, beforeKey: '' };
+    }
+    const rect = tab.getBoundingClientRect();
+    if (event.clientX > rect.left + rect.width / 2) {
+        const next = tab.parentElement?.nextElementSibling?.querySelector('.notes-doc-tab') || null;
+        return { tab: next, beforeKey: next?.dataset.docKey || '' };
+    }
+    return { tab, beforeKey: tab.dataset.docKey };
+}
+
+function clearNotesTabDropMarker() {
+    document.querySelectorAll('.notes-doc-tabs[data-drop-target], .notes-doc-tab[data-drop-before], .notes-view[data-drop-split]').forEach((el) => {
+        delete el.dataset.dropTarget;
+        delete el.dataset.dropBefore;
+        delete el.dataset.dropSplit;
+    });
+}
+
+function bindNotesViewTabs(view) {
+    const strip = view.parts.docTabs;
+    strip.addEventListener('wheel', (event) => {
+        if (strip.scrollWidth <= strip.clientWidth) {
+            return;
+        }
+
+        const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
+        if (delta === 0) {
+            return;
+        }
+
+        strip.scrollLeft += delta;
+        event.preventDefault();
+    }, { passive: false });
+
+    view.root.addEventListener('dragover', (event) => {
+        if (!draggedNotesTab || strip.contains(event.target)) {
+            return;
+        }
+        const edge = notesTabSplitEdge(view, event);
+        clearNotesTabDropMarker();
+        if (edge) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'move';
+            }
+            view.root.dataset.dropSplit = edge;
+        }
+    }, true);
+    view.root.addEventListener('dragleave', (event) => {
+        if (!view.root.contains(event.relatedTarget)) {
+            clearNotesTabDropMarker();
+        }
+    });
+    view.root.addEventListener('drop', (event) => {
+        if (!draggedNotesTab || strip.contains(event.target)) {
+            return;
+        }
+        const dragged = draggedNotesTab;
+        const edge = notesTabSplitEdge(view, event);
+        draggedNotesTab = null;
+        clearNotesTabDropMarker();
+        if (edge) {
+            event.preventDefault();
+            event.stopPropagation();
+            void splitAndMoveNotesTab(dragged.view, dragged.key, view, edge);
+        }
+    }, true);
+    strip.addEventListener('dragstart', (event) => {
+        const tab = event.target instanceof Element ? event.target.closest('.notes-doc-tab') : null;
+        if (!tab) {
+            return;
+        }
+        draggedNotesTab = { view, key: tab.dataset.docKey };
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('application/x-ttyphoon-notes-tab', tab.dataset.docKey);
+            const rect = tab.getBoundingClientRect();
+            const dragImage = tab.cloneNode(true);
+            dragImage.classList.remove('tab');
+            dragImage.classList.add('notes-doc-tab-drag-image');
+            dragImage.removeAttribute('data-drop-before');
+            dragImage.setAttribute('aria-hidden', 'true');
+            dragImage.tabIndex = -1;
+            dragImage.draggable = false;
+            Object.assign(dragImage.style, {
+                left: `${rect.left}px`,
+                top: `${rect.top}px`,
+                width: `${rect.width}px`,
+                height: `${rect.height}px`,
+            });
+            view.root.appendChild(dragImage);
+            event.dataTransfer.setDragImage(dragImage, event.clientX - rect.left, event.clientY - rect.top);
+            // The browser snapshots the drag image before the next paint.
+            requestAnimationFrame(() => dragImage.remove());
+        }
+    });
+    strip.addEventListener('dragover', (event) => {
+        if (!draggedNotesTab) {
+            return;
+        }
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move';
+        }
+        clearNotesTabDropMarker();
+        strip.dataset.dropTarget = 'true';
+        const { tab } = notesTabDropTarget(event);
+        if (tab) {
+            tab.dataset.dropBefore = 'true';
+        }
+    });
+    strip.addEventListener('dragleave', (event) => {
+        if (!strip.contains(event.relatedTarget)) {
+            clearNotesTabDropMarker();
+        }
+    });
+    strip.addEventListener('drop', (event) => {
+        const dragged = draggedNotesTab;
+        draggedNotesTab = null;
+        clearNotesTabDropMarker();
+        if (!dragged) {
+            return;
+        }
+        event.preventDefault();
+        const { beforeKey } = notesTabDropTarget(event);
+        void moveNotesTab(dragged.view, dragged.key, view, beforeKey);
+    });
+    strip.addEventListener('dragend', () => {
+        draggedNotesTab = null;
+        clearNotesTabDropMarker();
+    });
+
+    view.parts.docTabs.addEventListener('click', (event) => {
+        const close = event.target.closest('.notes-doc-tab-close');
+        if (close) {
+            event.preventDefault();
+            event.stopPropagation();
+            void closeNotesTab(view, close.dataset.docKey);
+            return;
+        }
+        const tab = event.target.closest('.notes-doc-tab');
+        if (tab) {
+            void activateNotesTab(view, tab.dataset.docKey);
+        }
+    });
+
+    view.parts.docTabs.addEventListener('auxclick', (event) => {
+        const tab = event.target.closest('.notes-doc-tab');
+        if (tab && event.button === 1) {
+            event.preventDefault();
+            void closeNotesTab(view, tab.dataset.docKey);
+        }
+    });
+
+    view.parts.docNoticeKeep.addEventListener('click', () => {
+        void keepNotesDocumentEdits();
+    });
+
+    view.parts.docNoticeDiscard.addEventListener('click', () => {
+        if (activeNotesDocument.deleted) {
+            void closeNotesTab(view, activeNotesDocument.key, { discard: true });
+        } else {
+            void loadNotesDocumentFromDisk();
+        }
+    });
+}
+
+// The current-file fields read the active document. currentFile and
+// currentFileProject identify it, so they change only by switching document.
+Object.defineProperties(state, {
+    currentFile: { enumerable: true, get: () => activeNotesDocument.path },
+    // The project when the file was opened, so saves after a project switch
+    // still go to the right place.
+    currentFileProject: { enumerable: true, get: () => activeNotesDocument.project },
+    ...Object.fromEntries([
+        ['currentFileUri', 'uri'],
+        // 'markdown' | 'json' | 'html' | 'code' | 'image' | 'csv' | 'binary'
+        ['currentFileType', 'fileType'],
+        ['dirty', 'dirty'],
+        ['autosaveTimer', 'autosaveTimer'],
+        ['lspOpenFile', 'lspOpenFile'],
+        ['lspChangeTimer', 'lspChangeTimer'],
+        ['typosOpenFile', 'typosOpenFile'],
+        ['typosChangeTimer', 'typosChangeTimer'],
+        ['jupyterCodeBlocks', 'jupyterCodeBlocks'],
+        ['jupyterBlockCounter', 'jupyterBlockCounter'],
+        ['findQuery', 'findQuery'],
+        ['findMatches', 'findMatches'],
+        ['findCurrentIndex', 'findCurrentIndex'],
+        ['findDocLastExecutedSignature', 'findDocLastExecutedSignature'],
+    ].map(([name, field]) => [name, {
+        enumerable: true,
+        get: () => activeNotesDocument[field],
+        set: (value) => { activeNotesDocument[field] = value; },
+    }])),
+});
 let latestWindowStyle = null;
 let aiPromptJumpRefreshTimer = null;
 let aiPromptJumpRefreshDeadline = 0;
@@ -789,65 +2498,47 @@ function scheduleAIScrollButtonUpdate() {
     });
 }
 
-function isMonacoPhase0Enabled() {
-    try {
-        const userAgent = String(globalThis?.navigator?.userAgent || '');
-        if (/jsdom/i.test(userAgent)) {
-            return false;
-        }
-
-        const value = window.localStorage.getItem('notes-editor-monaco');
-        return value !== '0';
-    } catch {
-        return true;
-    }
-}
-
+// Monaco is created lazily the first time the editor becomes visible. Until
+// then mainDocument holds the text (e.g. for a file opened in preview).
 function isMonacoActive() {
-    return state.useMonacoEditor && monacoMainEditor !== null;
+    return focusedView().editor !== null;
 }
 
 function isGitDiffActive() {
-    return Boolean(elements.notesPanel?.dataset.gitDiff === 'true' && activeGitDiff && notesGitDiffAdapter);
+    return Boolean(focusedView().root.dataset.gitDiff === 'true' && activeGitDiff && notesGitDiffAdapter);
 }
 
 function getMainEditorValue() {
     if (isGitDiffActive()) {
         return notesGitDiffAdapter.getModifiedValue();
     }
-    if (isMonacoActive()) {
-        return monacoMainEditor.getValue();
-    }
-    return String(elements.editor?.value || '');
+    return mainDocument.getValue();
 }
 
+// Resets the document (e.g. on load); not undoable and not a change. Documents
+// are edited with LF line endings because Run view source offsets assume LF.
 function setMainEditorValue(value) {
-    const text = String(value || '');
-    if (elements.editor) {
-        elements.editor.value = text;
-    }
-
-    if (isMonacoActive()) {
-        suppressMonacoChange = true;
-        monacoMainEditor.setValue(text);
-        suppressMonacoChange = false;
-    }
+    mainDocument.setValue(value);
     if (isGitDiffActive()) {
-        notesGitDiffAdapter.setModifiedValue(text);
+        notesGitDiffAdapter.setModifiedValue(mainDocument.getValue());
     }
+}
+
+// An undoable whole-document edit that keeps the selection unless one is given.
+function replaceMainDocumentText(text, { source = 'notes-document-edit', selectionStart, selectionEnd } = {}) {
+    const selection = mainDocument.getSelection();
+    mainDocument.replaceAll(text, {
+        source,
+        selectionStart: selectionStart ?? selection.start,
+        selectionEnd: selectionEnd ?? selectionStart ?? selection.end,
+    });
 }
 
 function getMainEditorSelectionRange() {
     if (isGitDiffActive()) {
         return notesGitDiffAdapter.getSelectionOffsets();
     }
-    if (isMonacoActive()) {
-        return monacoMainEditor.getSelectionOffsets();
-    }
-
-    const start = Number(elements.editor?.selectionStart) || 0;
-    const end = Number(elements.editor?.selectionEnd) || start;
-    return { start, end };
+    return mainDocument.getSelection();
 }
 
 function lineNumberAtOffset(text, offset) {
@@ -867,31 +2558,28 @@ function scheduleHistoryPosition(file, offset) {
         return;
     }
 
+    const doc = activeNotesDocument;
     const line = lineNumberAtOffset(getMainEditorValue(), offset);
     clearTimeout(state.historyPositionTimer);
     state.historyPositionTimer = setTimeout(() => {
         state.historyPositionTimer = null;
-        if (file !== state.currentFile || !['editor', 'swagger-edit', 'csv-edit'].includes(state.viewMode)) {
+        if (doc !== activeNotesDocument || file !== state.currentFile || !['editor', 'swagger-edit', 'csv-edit'].includes(state.viewMode)) {
             return;
         }
-        NotesHistoryAddPosition(file, line).catch((err) => {
+        notesHistoryApi.addPosition(file, line, doc.context).catch((err) => {
             console.error('Failed to save Notes history position:', err);
         });
     }, 500);
 }
 
 function addHistoryPosition(file, line = 1) {
-    NotesHistoryAddPosition(file, line).catch((err) => {
+    notesHistoryApi.addPosition(file, line).catch((err) => {
         console.error('Failed to save Notes history position:', err);
     });
 }
 
 function scheduleCurrentHistoryPosition() {
-    const selection = getMainEditorSelectionRange();
-    const activeOffset = !isMonacoActive() && elements.editor?.selectionDirection === 'backward'
-        ? selection.start
-        : selection.end;
-    scheduleHistoryPosition(state.currentFile, activeOffset);
+    scheduleHistoryPosition(state.currentFile, getMainEditorSelectionRange().end);
 }
 
 function setMainEditorSelectionRange(start, end) {
@@ -899,22 +2587,13 @@ function setMainEditorSelectionRange(start, end) {
         notesGitDiffAdapter.setSelectionOffsets(start, end);
         return;
     }
-    if (isMonacoActive()) {
-        monacoMainEditor.setSelectionOffsets(start, end);
-        return;
-    }
-
-    elements.editor.setSelectionRange(start, end);
+    mainDocument.setSelection(start, end);
 }
 
 function getMainEditorSelectionText() {
     if (isGitDiffActive()) {
         return notesGitDiffAdapter.getSelectionText();
     }
-    if (isMonacoActive()) {
-        return monacoMainEditor.getSelectionText();
-    }
-
     const range = getMainEditorSelectionRange();
     return getMainEditorValue().slice(range.start, range.end);
 }
@@ -926,16 +2605,7 @@ function replaceMainEditorRange(start, end, text) {
         notesGitDiffAdapter.setSelectionOffsets(nextCursor, nextCursor);
         return;
     }
-    if (isMonacoActive()) {
-        monacoMainEditor.replaceRange(start, end, text, 'notes-main-editor-replace');
-        const nextCursor = Number(start) + String(text || '').length;
-        monacoMainEditor.setSelectionOffsets(nextCursor, nextCursor);
-        return;
-    }
-
-    elements.editor.focus();
-    elements.editor.setSelectionRange(start, end);
-    document.execCommand('insertText', false, String(text || ''));
+    mainDocument.replaceRange(start, end, text, { source: 'notes-main-editor-replace' });
 }
 
 function insertTextInMainEditor(text) {
@@ -951,7 +2621,7 @@ function insertTextAtMainEditorLineStart(text) {
 }
 
 function getMonacoTypographyOptions() {
-    const computed = elements.editor ? getComputedStyle(elements.editor) : null;
+    const computed = elements.monacoEditor ? getComputedStyle(elements.monacoEditor) : null;
     const parsedFontSize = Number.parseFloat(computed?.fontSize || '');
     const parsedLineHeight = Number.parseFloat(computed?.lineHeight || '');
     const fallbackFontSize = Number(latestWindowStyle?.fontSize) || 13;
@@ -966,55 +2636,46 @@ function getMonacoTypographyOptions() {
     };
 }
 
-async function ensureMonacoMainEditor() {
-    if (!state.useMonacoEditor || !elements.monacoEditor || monacoMainEditor) {
+async function ensureMonacoMainEditor(view = focusedView()) {
+    if (!view.parts.monacoEditor || view.editor) {
         return;
     }
 
-    // monacoMainEditor is only assigned after an await, so concurrent callers must
+    // view.editor is only assigned after an await, so concurrent callers must
     // share one creation or Monaco is created twice on the same container.
-    if (!monacoMainEditorInit) {
-        monacoMainEditorInit = createMonacoMainEditor().finally(() => {
-            monacoMainEditorInit = null;
+    if (!view.editorInit) {
+        view.editorInit = createMonacoMainEditor(view).finally(() => {
+            view.editorInit = null;
         });
     }
 
     try {
-        await monacoMainEditorInit;
+        await view.editorInit;
     } catch (err) {
-        // A failed boot leaves monacoMainEditor null and silently degrades every
+        // A failed boot leaves view.editor null and silently degrades every
         // Monaco-dependent path, so surface it rather than reject unhandled.
         console.error('Monaco editor creation failed:', err);
     }
 }
 
-async function createMonacoMainEditor() {
+// Each view has its own editor. Its callbacks act on the active document, so
+// they are ignored while another view is focused.
+async function createMonacoMainEditor(view) {
     const typography = getMonacoTypographyOptions();
+    const focused = () => view === focusedView();
 
-    monacoMainEditor = await createMonacoAdapter(elements.monacoEditor, {
-        value: String(elements.editor?.value || ''),
+    const editor = await createMonacoAdapter(view.parts.monacoEditor, {
+        value: mainDocument.getValue(),
         language: state.editorLanguage || 'plaintext',
         highlightJs: hljs,
         fontSize: typography.fontSize,
         fontFamily: typography.fontFamily,
         lineHeight: typography.lineHeight,
         themeColors: latestWindowStyle?.colors || null,
-        onChange: (nextValue) => {
-            if (suppressMonacoChange) {
-                return;
-            }
-
-            if (elements.editor) {
-                elements.editor.value = String(nextValue || '');
-                elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        },
         onSelectionChange: (start, end, activeOffset) => {
-            if (!elements.editor) {
+            if (!focused()) {
                 return;
             }
-            elements.editor.selectionStart = Number(start) || 0;
-            elements.editor.selectionEnd = Number(end) || Number(start) || 0;
             scheduleHistoryPosition(state.currentFile, activeOffset);
             if (isCurrentFileLspEligible() && state.lspOpenFile === state.currentFile) {
                 state.lspHoverLastKey = '';
@@ -1022,6 +2683,9 @@ async function createMonacoMainEditor() {
             }
         },
         onPointerMove: (x, y) => {
+            if (!focused()) {
+                return;
+            }
             state.lspHoverMouseX = Number(x) || 0;
             state.lspHoverMouseY = Number(y) || 0;
         },
@@ -1029,51 +2693,57 @@ async function createMonacoMainEditor() {
             hideLspHoverTooltip();
         },
         onPaste: (event) => {
-            handleEditorImagePaste(event);
+            if (focused()) {
+                handleEditorImagePaste(event);
+            }
         },
         onPrimaryPaste: () => {
-            if (state.viewMode !== 'editor' || state.currentFileType !== 'markdown') {
+            if (!focused() || state.viewMode !== 'editor' || state.currentFileType !== 'markdown') {
                 return false;
             }
-            void pasteFromGoClipboard(elements.editor, true);
+            void pasteFromGoClipboard(null, true);
             return true;
         },
         onContextMenu: (event) => {
-            openMainEditorContextMenu(event);
+            if (focused()) {
+                openMainEditorContextMenu(event);
+            }
         },
         onCompletionRequest: (payload) => {
-            return handleMonacoCompletionRequest(payload);
+            return focused() ? handleMonacoCompletionRequest(payload) : undefined;
         },
-        onEscape: closeOpenLspTooltips,
+        onEscape: () => (focused() ? closeOpenLspTooltips() : false),
     });
+    if (!notesViews.has(view.id)) {
+        editor.dispose();
+        return;
+    }
+    view.editor = editor;
 
-    monacoMainEditor.setWordWrap(Boolean(state.markdownWrapMode));
+    editor.setWordWrap(Boolean(state.markdownWrapMode));
     if (latestWindowStyle?.colors) {
-        monacoMainEditor.applyTheme(latestWindowStyle.colors);
+        editor.applyTheme(latestWindowStyle.colors);
     }
 
-    // Monaco boot can race against file loading. Always re-sync from the hidden
-    // textarea source-of-truth immediately after adapter creation.
-    const latestText = String(elements.editor?.value || '');
-    if (monacoMainEditor.getValue() !== latestText) {
-        suppressMonacoChange = true;
-        monacoMainEditor.setValue(latestText);
-        suppressMonacoChange = false;
+    // Monaco boot can race against file loading, so the buffer hands over
+    // whatever text it holds now.
+    const doc = notesViewDocument(view);
+    if (doc) {
+        showDocumentInView(view, doc);
     }
 
-    monacoMainEditor.setLanguage(state.editorLanguage || 'plaintext');
-    monacoMainEditor.setTypography(getMonacoTypographyOptions());
+    editor.setLanguage(state.editorLanguage || 'plaintext');
+    editor.setTypography(getMonacoTypographyOptions());
     const spellcheckMisspellings = notesSpellCheckHandle?.getMisspellings?.();
-    if (Array.isArray(spellcheckMisspellings)) {
-        monacoMainEditor.setTyposMisspellings(spellcheckMisspellings);
+    if (focused() && Array.isArray(spellcheckMisspellings)) {
+        editor.setTyposMisspellings(spellcheckMisspellings);
     }
-    monacoMainEditor.layout();
+    editor.layout();
 
     requestAnimationFrame(() => {
-        if (!isMonacoActive()) {
-            return;
+        if (view.editor === editor) {
+            editor.layout();
         }
-        monacoMainEditor.layout();
     });
 }
 
@@ -1082,18 +2752,19 @@ async function createMonacoMainEditor() {
 // maximize/restore) doesn't give Monaco a correct size in the same frame, so a
 // single synchronous layout() can latch a stale/zero viewport (blank editor or
 // content offset with a top shadow). Two deferred measured layouts fix that.
-function scheduleMonacoRelayout() {
-    if (!isMonacoActive()) {
+function scheduleMonacoRelayout(view = focusedView()) {
+    const editor = view.editor;
+    if (!editor) {
         return;
     }
     requestAnimationFrame(() => {
-        if (!isMonacoActive()) {
+        if (view.editor !== editor) {
             return;
         }
-        monacoMainEditor.layout();
+        editor.layout();
         requestAnimationFrame(() => {
-            if (isMonacoActive()) {
-                monacoMainEditor.layout();
+            if (view.editor === editor) {
+                editor.layout();
             }
         });
     });
@@ -1103,58 +2774,41 @@ function scheduleMonacoRelayout() {
 // the current document, language, wrap mode and theme before laying it out. This
 // is the single entry point used whenever the editor tab becomes visible.
 async function ensureMonacoVisibleAndLaidOut() {
-    if (!state.useMonacoEditor) {
-        return;
-    }
-
     await ensureMonacoMainEditor();
     if (!isMonacoActive()) {
         return;
     }
 
-    const latestText = String(elements.editor?.value || '');
-    if (monacoMainEditor.getValue() !== latestText) {
-        suppressMonacoChange = true;
-        monacoMainEditor.setValue(latestText);
-        suppressMonacoChange = false;
-    }
-
-    monacoMainEditor.setLanguage(state.editorLanguage || 'plaintext');
-    monacoMainEditor.setWordWrap(Boolean(state.markdownWrapMode));
-    monacoMainEditor.setTypography(getMonacoTypographyOptions());
+    focusedView().editor.setLanguage(state.editorLanguage || 'plaintext');
+    focusedView().editor.setWordWrap(Boolean(state.markdownWrapMode));
+    focusedView().editor.setTypography(getMonacoTypographyOptions());
     const spellcheckMisspellings = notesSpellCheckHandle?.getMisspellings?.();
     if (Array.isArray(spellcheckMisspellings)) {
-        monacoMainEditor.setTyposMisspellings(spellcheckMisspellings);
+        focusedView().editor.setTyposMisspellings(spellcheckMisspellings);
     }
     if (latestWindowStyle?.colors) {
-        monacoMainEditor.applyTheme(latestWindowStyle.colors);
+        focusedView().editor.applyTheme(latestWindowStyle.colors);
     }
 
-    monacoMainEditor.layout();
+    focusedView().editor.layout();
     scheduleMonacoRelayout();
 }
 
-function syncEditorEngineMode() {
-    if (!elements.editorShell) {
+configureMarked();
+
+// Belt-and-suspenders relayout: any size change to a view's editor box (pane
+// maximize/restore, splitter drag, window resize, splitting a view) triggers a
+// measured Monaco relayout. This complements Monaco's own automaticLayout,
+// which can latch a stale viewport across display:none -> visible transitions.
+function observeNotesViewEditorSize(view) {
+    if (typeof ResizeObserver === 'undefined' || !view.parts.monacoEditor?.parentElement) {
         return;
     }
-
-    elements.editorShell.dataset.monacoEnabled = state.useMonacoEditor ? 'true' : 'false';
-}
-
-configureMarked();
-state.useMonacoEditor = isMonacoPhase0Enabled();
-syncEditorEngineMode();
-
-// Belt-and-suspenders relayout: any size change to the editor box (pane
-// maximize/restore, splitter drag, window resize) triggers a measured Monaco
-// relayout. This complements Monaco's own automaticLayout, which can latch a
-// stale viewport across display:none -> visible transitions.
-if (typeof ResizeObserver !== 'undefined' && elements.monacoEditor?.parentElement) {
     const monacoResizeObserver = new ResizeObserver(() => {
-        scheduleMonacoRelayout();
+        scheduleMonacoRelayout(view);
     });
-    monacoResizeObserver.observe(elements.monacoEditor.parentElement);
+    monacoResizeObserver.observe(view.parts.monacoEditor.parentElement);
+    view.disposers.push(() => monacoResizeObserver.disconnect());
 }
 
 function escapeEditorHtml(text) {
@@ -1204,6 +2858,7 @@ function setHexSource(file, sourceType, sourceValue, options = {}) {
 }
 
 async function ensureHexDumpForCurrentFile() {
+    const targetDocument = activeNotesDocument;
     const targetFile = state.currentFile;
     if (!targetFile) {
         return false;
@@ -1219,14 +2874,14 @@ async function ensureHexDumpForCurrentFile() {
         }
 
         if (!state.hexLoadingPromise) {
-            state.hexLoadingPromise = GetFile(targetFile)
+            const loading = getNotesFile(targetFile, targetDocument.context)
                 .then((result) => {
                     if (!result || result.error) {
                         notifyTerminal(result && result.error ? result.error : 'Failed to load hex data', 'warn');
                         return false;
                     }
 
-                    if (state.currentFile !== targetFile) {
+                    if (activeNotesDocument !== targetDocument) {
                         return false;
                     }
 
@@ -1242,17 +2897,18 @@ async function ensureHexDumpForCurrentFile() {
                     return false;
                 })
                 .finally(() => {
-                    state.hexLoadingPromise = null;
+                    if (state.hexLoadingPromise === loading) state.hexLoadingPromise = null;
                 });
+            state.hexLoadingPromise = loading;
         }
 
         const loaded = await state.hexLoadingPromise;
-        if (!loaded) {
+        if (!loaded || activeNotesDocument !== targetDocument) {
             return false;
         }
     }
 
-    if (state.hexSourceFile !== targetFile || !state.hexSourceType) {
+    if (activeNotesDocument !== targetDocument || state.hexSourceFile !== targetFile || !state.hexSourceType) {
         return false;
     }
 
@@ -1268,7 +2924,6 @@ async function ensureHexDumpForCurrentFile() {
 function inferEditorLanguage(file, content) {
     const fileName = String(file || '').toLowerCase();
     const extension = fileName.includes('.') ? fileName.split('.').pop() : '';
-
 
     //const extensionMap = { foo: 'bar' }
     const extensionMap = {
@@ -1371,24 +3026,18 @@ function inferEditorLanguage(file, content) {
     return 'plaintext';
 }
 
-function syncEditorScrollDecorations() {
-    if (isMonacoActive()) {
-        monacoMainEditor.layout();
-    }
-}
-
 function renderEditorDecorations() {
     if (!isMonacoActive()) {
         return;
     }
     renderLspEditorDecorations();
-    monacoMainEditor.layout();
+    focusedView().editor.layout();
 }
 
 function refreshEditorLanguage(file, content) {
     state.editorLanguage = inferEditorLanguage(file, content);
     if (isMonacoActive()) {
-        monacoMainEditor.setLanguage(state.editorLanguage || 'plaintext');
+        focusedView().editor.setLanguage(state.editorLanguage || 'plaintext');
     }
     renderEditorDecorations();
 }
@@ -1458,11 +3107,6 @@ function applyTextareaEdit(textarea, start, end, text, cursor) {
 
 function maybeHandleSyntaxCompletionKey(event, textarea, options = {}) {
     if (!isSyntaxCompletionKeyEvent(event) || !textarea) {
-        return false;
-    }
-
-    // Monaco mode owns completion for the main Edit surface.
-    if (isMonacoActive() && textarea === elements.editor) {
         return false;
     }
 
@@ -1612,7 +3256,7 @@ function escapeHtml(str) {
 }
 
 function updateCsvCell(rowIndex, columnIndex, value) {
-    const rows = parseCsv(elements.editor?.value || '');
+    const rows = parseCsv(mainDocument.getValue());
     while (rows.length <= rowIndex) {
         rows.push([]);
     }
@@ -1624,16 +3268,9 @@ function updateCsvCell(rowIndex, columnIndex, value) {
 
     row[columnIndex] = String(value ?? '').trim();
 
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: serializeCsvRows(rows),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'csv-table-edit',
-        label: 'Update CSV cell',
-        emit: true,
-    });
+    replaceMainDocumentText(serializeCsvRows(rows), { source: 'csv-table-edit' });
     setDirty(true);
-    renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
+    renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
     scheduleAutoSave();
     saveFile();
 
@@ -1641,46 +3278,32 @@ function updateCsvCell(rowIndex, columnIndex, value) {
 }
 
 function insertCsvRowAfter(rowIndex) {
-    const rows = parseCsv(elements.editor?.value || '');
+    const rows = parseCsv(mainDocument.getValue());
     const colCount = rows.length > 0 ? Math.max(...rows.map(r => r.length)) : 1;
     const newRow = Array(colCount).fill('');
     rows.splice(rowIndex + 1, 0, newRow);
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: serializeCsvRows(rows),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'csv-table-edit',
-        label: 'Insert CSV row',
-        emit: true,
-    });
+    replaceMainDocumentText(serializeCsvRows(rows), { source: 'csv-table-edit' });
     setDirty(true);
-    renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
+    renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
     scheduleAutoSave();
     saveFile();
 }
 
 function insertCsvColumnAfter(columnIndex) {
-    const rows = parseCsv(elements.editor?.value || '');
+    const rows = parseCsv(mainDocument.getValue());
     rows.forEach(row => {
         while (row.length <= columnIndex) row.push('');
         row.splice(columnIndex + 1, 0, '');
     });
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: serializeCsvRows(rows),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'csv-table-edit',
-        label: 'Insert CSV column',
-        emit: true,
-    });
+    replaceMainDocumentText(serializeCsvRows(rows), { source: 'csv-table-edit' });
     setDirty(true);
-    renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
+    renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
     scheduleAutoSave();
     saveFile();
 }
 
 function deleteCsvRow(rowIndex) {
-    const rows = parseCsv(elements.editor?.value || '');
+    const rows = parseCsv(mainDocument.getValue());
     if (rowIndex < 0 || rowIndex >= rows.length) {
         return;
     }
@@ -1691,22 +3314,15 @@ function deleteCsvRow(rowIndex) {
     }
 
     rows.splice(rowIndex, 1);
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: serializeCsvRows(rows),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'csv-table-edit',
-        label: 'Delete CSV row',
-        emit: true,
-    });
+    replaceMainDocumentText(serializeCsvRows(rows), { source: 'csv-table-edit' });
     setDirty(true);
-    renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
+    renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
     scheduleAutoSave();
     saveFile();
 }
 
 function deleteCsvColumn(columnIndex) {
-    const rows = parseCsv(elements.editor?.value || '');
+    const rows = parseCsv(mainDocument.getValue());
     if (rows.length === 0) {
         return;
     }
@@ -1723,16 +3339,9 @@ function deleteCsvColumn(columnIndex) {
         row.splice(columnIndex, 1);
     });
 
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: serializeCsvRows(rows),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'csv-table-edit',
-        label: 'Delete CSV column',
-        emit: true,
-    });
+    replaceMainDocumentText(serializeCsvRows(rows), { source: 'csv-table-edit' });
     setDirty(true);
-    renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
+    renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
     scheduleAutoSave();
     saveFile();
 }
@@ -2019,31 +3628,38 @@ function sortTreeNodes(nodes) {
     });
 }
 
-function buildFileTree(files) {
+function buildFileTree(files, directories = []) {
     const root = [];
+    const folders = new Map();
+    const ensureFolder = (segments) => {
+        let level = root;
+        let folder;
+        segments.forEach((segment, index) => {
+            const path = segments.slice(0, index + 1).join(PRIMARY_PATH_SEPARATOR);
+            folder = folders.get(path);
+            if (!folder) {
+                folder = { type: 'folder', name: segment, path, children: [] };
+                folders.set(path, folder);
+                level.push(folder);
+            }
+            level = folder.children;
+        });
+        return folder;
+    };
 
     files.forEach((file) => {
         const { relativePath } = splitCategoryPath(file);
         const segments = getPathParts(relativePath);
-        let level = root;
-
-        segments.forEach((segment, index) => {
-            const isLeaf = index === segments.length - 1;
-            let node = level.find((entry) => entry.name === segment && entry.type === (isLeaf ? 'file' : 'folder'));
-
-            if (!node) {
-                node = isLeaf
-                    ? { type: 'file', name: segment, file }
-                    : { type: 'folder', name: segment, path: segments.slice(0, index + 1).join(PRIMARY_PATH_SEPARATOR), children: [] };
-                level.push(node);
-            }
-
-            if (!isLeaf) {
-                level = node.children;
-            }
-        });
+        const parent = ensureFolder(segments.slice(0, -1));
+        (parent ? parent.children : root).push({ type: 'file', name: segments.at(-1), file });
     });
-
+    for (const directory of directories) {
+        const folder = ensureFolder(getPathParts(directory.path));
+        if (folder) {
+            folder.state = directory.state;
+            folder.error = directory.error;
+        }
+    }
     sortTreeNodes(root);
     return root;
 }
@@ -2090,10 +3706,20 @@ function renderTreeNodeItem(container, category, node, depth, continueAtLevels, 
         folder.appendChild(label);
 
         const folderKey = `${category}${PRIMARY_PATH_SEPARATOR}${node.path}`;
-        const expanded = state.expandedFolders[folderKey] !== false;
+        const expanded = state.expandedFolders[folderKey]
+            ?? (!node.state || node.state === 'loaded');
         folder.dataset.folderKey = folderKey;
         folder.dataset.expanded = expanded ? 'true' : 'false';
+        folder.dataset.scanState = node.state || 'loaded';
         folder.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        if (node.state && node.state !== 'loaded') {
+            const status = document.createElement('span');
+            status.className = 'notes-tree-scan-state';
+            status.textContent = node.state === 'error' ? '(failed)' : node.state === 'loading' ? '(loading)' : '(pending)';
+            folder.appendChild(status);
+            folder.setAttribute('aria-label', `${node.name}: ${node.error || node.state}`);
+            if (node.error) folder.dataset.tooltip = escapeHtml(node.error);
+        }
         container.appendChild(folder);
 
         // Render children if expanded
@@ -2144,13 +3770,24 @@ function notifyTerminal(message, level = 'info') {
         return;
     }
 
+    if (detachedNotesWindow) {
+        setStatus(message, level === 'error');
+        return;
+    }
+
     SendIpc('terminal-notify', {
         level,
         message,
     }).catch(() => {});
 }
 
+setMermaidCopyErrorHandler(notifyTerminal);
+
 function openStickyProgress(id, message) {
+    if (detachedNotesWindow) {
+        setStatus(message);
+        return Promise.resolve();
+    }
     return SendIpc('terminal-sticky-create', {
         id: String(id),
         message,
@@ -2159,6 +3796,10 @@ function openStickyProgress(id, message) {
 }
 
 function updateStickyProgress(id, message) {
+    if (detachedNotesWindow) {
+        setStatus(message);
+        return;
+    }
     SendIpc('terminal-sticky-update', {
         id: String(id),
         message,
@@ -2166,9 +3807,13 @@ function updateStickyProgress(id, message) {
 }
 
 function closeStickyProgress(id, finalMessage, level = 'info') {
-    SendIpc('terminal-sticky-close', {
-        id: String(id),
-    }).catch(() => {});
+    if (detachedNotesWindow) {
+        setStatus(state.currentFile || 'No file selected');
+    } else {
+        SendIpc('terminal-sticky-close', {
+            id: String(id),
+        }).catch(() => {});
+    }
     if (finalMessage) {
         notifyTerminal(finalMessage, level);
     }
@@ -2251,8 +3896,8 @@ function syncFrontmatterTab() {
 
 // Prepends a caption to a rendered markdown container indicating that the
 // document contains frontmatter, with a button to reveal it in the Tools panel.
-function insertFrontmatterCaption(container) {
-    if (!container || state.currentFileType !== 'markdown' || state.frontmatter == null) {
+function insertFrontmatterCaption(container, present = state.currentFileType === 'markdown' && state.frontmatter != null) {
+    if (!container || !present) {
         return;
     }
 
@@ -2276,34 +3921,74 @@ function insertFrontmatterCaption(container) {
     container.prepend(caption);
 }
 
-async function renderMarkdown() {
-    const markdown = applyDocumentFrontmatter();
-    elements.preview.innerHTML = marked.parse(markdown);
+let markdownRenderSeq = 0;
+
+function setNotesMarkdown(container, markdown, doc) {
+    if (doc?.location) {
+        const renderer = new marked.Renderer();
+        renderer.image = () => '<span class="notes-remote-image-unavailable">Remote image unavailable</span>';
+        // Raw HTML could load img/srcset/CSS/media resources outside the
+        // captured document. Keep ordinary Markdown, but omit embedded HTML.
+        renderer.html = () => '';
+        container.innerHTML = marked.parse(markdown, { renderer });
+        return;
+    }
+    container.innerHTML = marked.parse(markdown);
+}
+
+// Renders a document's markdown body into a viewer container. Returns false
+// once isCurrent() fails after an await, leaving the container to the newer render.
+async function renderMarkdownPreview(container, doc, markdown, isCurrent, hasFrontmatter) {
+    setNotesMarkdown(container, markdown, doc);
 
     // Apply common markdown processing
-    await processMarkdownContainer(elements.preview);
+    if (doc.location) {
+        await processMarkdownContainer(container, { mermaid: false });
+    } else {
+        await processMarkdownContainer(container);
+    }
+    if (!isCurrent()) {
+        return false;
+    }
 
     // Enable context menus on images
-    enableImageContextMenus(elements.preview);
+    enableImageContextMenus(container);
 
     // Keep checkboxes readonly in viewer mode
-    setupInteractiveCheckboxes(elements.preview, false);
+    setupInteractiveCheckboxes(container, false);
 
     // Enable collapsible H1-H6 sections
-    setupCollapsibleHeadings(elements.preview);
+    setupCollapsibleHeadings(container);
 
     // Keep table horizontal scrolling local to each table rather than the whole section.
-    wrapTablesForHorizontalScroll(elements.preview);
+    wrapTablesForHorizontalScroll(container);
 
     // Enable column sorting on all tables
-    setupNotesTableQueries(elements.preview, 'preview', state.currentFile || '');
+    setupNotesTableQueries(container, 'preview', doc.path);
 
     // Apply the word-wrap CSS class and enable resizable table columns with persisted widths.
-    elements.preview.classList.toggle('notes-table-wordwrap-on', state.markdownTableWordWrapMode);
-    await setupTableColumnResizing(elements.preview, state.markdownTableWordWrapMode, state.currentFile);
+    container.classList.toggle('notes-table-wordwrap-on', state.markdownTableWordWrapMode);
+    await setupTableColumnResizing(container, state.markdownTableWordWrapMode, doc.path);
+    if (!isCurrent()) {
+        return false;
+    }
 
     // Surface a caption when the document carries frontmatter.
-    insertFrontmatterCaption(elements.preview);
+    insertFrontmatterCaption(container, hasFrontmatter);
+    return true;
+}
+
+// A render stops after an await once a newer render has started or its
+// document is no longer shown, so it never post-processes another render's DOM.
+async function renderMarkdown() {
+    const renderSeq = ++markdownRenderSeq;
+    const doc = activeNotesDocument;
+    const isCurrent = () => renderSeq === markdownRenderSeq && doc === activeNotesDocument;
+    const markdown = applyDocumentFrontmatter();
+    const hasFrontmatter = state.currentFileType === 'markdown' && state.frontmatter != null;
+    if (!await renderMarkdownPreview(elements.preview, doc, markdown, isCurrent, hasFrontmatter)) {
+        return;
+    }
 
     refreshToolsToC();
 
@@ -2315,13 +4000,57 @@ async function renderMarkdown() {
     }
 }
 
+// Unfocused views keep the DOM they last rendered, so a view showing a
+// document that changes is re-rendered here (ADR 0100 Stage 8). Jupyter views
+// re-render when focused, as their code blocks are bound to the focused view.
+const mirroredNotesViewTimers = new Map();
+const mirroredNotesViewRenders = new WeakMap();
+
+function unfocusedNotesViewsShowing(doc) {
+    return notesViewList().filter((view) => view !== focusedView() && notesViewDocument(view) === doc);
+}
+
+function scheduleMirroredNotesViews(doc) {
+    if (!doc || unfocusedNotesViewsShowing(doc).length === 0) {
+        return;
+    }
+    clearTimeout(mirroredNotesViewTimers.get(doc));
+    mirroredNotesViewTimers.set(doc, setTimeout(() => {
+        mirroredNotesViewTimers.delete(doc);
+        renderMirroredNotesViews(doc);
+    }, 120));
+}
+
+function renderMirroredNotesViews(doc) {
+    for (const view of unfocusedNotesViewsShowing(doc)) {
+        const { parts } = view;
+        if (parts.htmlViewWrap?.dataset.active === 'true' && parts.htmlViewFrame) {
+            parts.htmlViewFrame.srcdoc = prepareNotesHtmlPreview(doc.buffer.getValue(), doc);
+        }
+        if (parts.previewWrap?.dataset.active !== 'true' || !parts.preview) {
+            continue;
+        }
+        const renderSeq = (mirroredNotesViewRenders.get(view) || 0) + 1;
+        mirroredNotesViewRenders.set(view, renderSeq);
+        const isCurrent = () => mirroredNotesViewRenders.get(view) === renderSeq
+            && view !== focusedView() && notesViewDocument(view) === doc;
+        const fm = parseFrontmatter(doc.buffer.getValue());
+        void renderMarkdownPreview(parts.preview, doc, fm.body, isCurrent, fm.present)
+            .catch((err) => console.warn('Notes view render failed:', err));
+    }
+}
+
 function renderHtmlView() {
     if (!elements.htmlViewFrame) {
         return;
     }
-
     // Sandboxed iframe without allow-scripts keeps inline/external JS disabled.
-    elements.htmlViewFrame.srcdoc = String(elements.editor?.value || '');
+    elements.htmlViewFrame.srcdoc = prepareNotesHtmlPreview(mainDocument.getValue(), activeNotesDocument);
+}
+
+function prepareNotesHtmlPreview(html, doc) {
+    if (!doc?.location) return String(html || '');
+    return '<p>Remote HTML previews are unavailable until remote assets can be safely confined.</p>';
 }
 
 function getToCHeadingKey(level, text) {
@@ -2646,9 +4375,18 @@ async function refreshFileMetaMarkdown(file) {
         return;
     }
 
+    const doc = activeNotesDocument;
+    if (doc?.context?.remoteLocation) {
+        state.fileMetaMarkdown = '# Metadata is unavailable for remote Notes';
+        renderMetaView();
+        return;
+    }
     try {
-        state.fileMetaMarkdown = await GetFileMetaMarkdown(file);
+        const markdown = await getNotesFileMetaMarkdown(file);
+        if (doc !== activeNotesDocument) return;
+        state.fileMetaMarkdown = markdown;
     } catch (err) {
+        if (doc !== activeNotesDocument) return;
         state.fileMetaMarkdown = '';
         console.error(err);
     }
@@ -2941,14 +4679,7 @@ function findMarkdownTableBlocks(markdown) {
 }
 
 function commitMarkdownTableEdit(lines, label) {
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: lines.join('\n'),
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'markdown-table-edit',
-        label,
-        emit: true,
-    });
+    replaceMainDocumentText(lines.join('\n'), { source: 'markdown-table-edit' });
     state.viewTainted = true;
     void saveFile();
 }
@@ -3276,7 +5007,13 @@ function getFormulaDependencies(formula, row, col, rowCount, colCount) {
     return refs;
 }
 
-async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, rows, cellId) {
+async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, rows, cellId, file = state.currentFile, doc = activeNotesDocument) {
+    if (doc !== activeNotesDocument) {
+        return '#ERR Notes document changed';
+    }
+    if (doc.context?.remoteLocation) {
+        return '#ERR Code execution is unavailable in remote Notes';
+    }
     const block = findMarkdownFunctionCodeBlock(container, fnName);
     if (!block) {
         return '#ERR';
@@ -3286,7 +5023,7 @@ async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, row
 
     // Create a function executor for nested function calls
     const functionExecutor = async (nestedFnName, nestedFnArgs, nestedRow, nestedCol) => {
-        return runMarkdownTableFunction(container, nestedFnName, nestedFnArgs, nestedRow, nestedCol, rows, currentCellId);
+        return runMarkdownTableFunction(container, nestedFnName, nestedFnArgs, nestedRow, nestedCol, rows, currentCellId, file, doc);
     };
 
     // Resolve arguments with support for nested function calls
@@ -3296,9 +5033,12 @@ async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, row
     const resolvedArgs = resolvedArgArrays.flatMap((arr) => arr);
 
     const runtime = await resolveRuntimeForFunctionLanguage(block.language);
+    if (doc !== activeNotesDocument) {
+        return '#ERR Notes document changed';
+    }
 
     try {
-        const result = await RunFunction(state.currentFile, fnName, currentCellId, block.code, resolvedArgs, runtime);
+        const result = await notesExecutionApi.runFunction(file, fnName, currentCellId, block.code, resolvedArgs, runtime);
 
         // Backward compatibility: support both structured and string responses.
         const isStructured = result && typeof result === 'object';
@@ -3336,6 +5076,8 @@ function unwrapTableCellLinks(cell) {
 }
 
 async function evaluateTableFormulasInPlace(container) {
+    const doc = activeNotesDocument;
+    const file = state.currentFile;
     const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(String(navigator.userAgent || ''));
 
     const flushUiPaint = () => new Promise((resolve) => {
@@ -3348,6 +5090,7 @@ async function evaluateTableFormulasInPlace(container) {
 
     const tables = Array.from(container.querySelectorAll('table'));
     for (const table of tables) {
+        if (doc !== activeNotesDocument) return;
         // Build 2D array from DOM
         const rows = [];
         const headerRow = table.querySelector('thead tr');
@@ -3439,6 +5182,7 @@ async function evaluateTableFormulasInPlace(container) {
             .filter((ref) => (indegree.get(ref) || 0) === 0);
 
         while (ready.length > 0) {
+            if (doc !== activeNotesDocument) return;
             const batchRefs = ready.splice(0, ready.length);
             const batchTasks = batchRefs.map((ref) => formulaTaskMap.get(ref)).filter(Boolean);
 
@@ -3446,9 +5190,10 @@ async function evaluateTableFormulasInPlace(container) {
                 const { cell, row, col, val, ref } = task;
                 const fnCall = parseTableFunctionCall(val);
                 const content = fnCall
-                    ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref)
+                    ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file, doc)
                     : evaluateTableFormula(val, row, col, rows);
 
+                if (doc !== activeNotesDocument) return;
                 rows[row][col] = String(content ?? '');
                 cell.dataset.formula = val;
                 cell.innerHTML = `<span class="notes-table-cell-wrap"><span>${renderMarkdownTableCell(content)}</span><span class="notes-cellref">${ref}</span></span>`;
@@ -3479,11 +5224,13 @@ async function evaluateTableFormulasInPlace(container) {
         // Circular or unresolved dependencies fallback: evaluate remaining formulas best-effort.
         const remaining = formulaTasks.filter((task) => !computedRefs.has(task.ref));
         for (const task of remaining) {
+            if (doc !== activeNotesDocument) return;
             const { cell, row, col, val, ref } = task;
             const fnCall = parseTableFunctionCall(val);
             const content = fnCall
-                ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref)
+                ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file, doc)
                 : evaluateTableFormula(val, row, col, rows);
+            if (doc !== activeNotesDocument) return;
             rows[row][col] = String(content ?? '');
             cell.dataset.formula = val;
             cell.innerHTML = `<span class="notes-table-cell-wrap"><span>${renderMarkdownTableCell(content)}</span><span class="notes-cellref">${ref}</span></span>`;
@@ -3671,6 +5418,15 @@ async function setupTableColumnResizing(container, wrapped, filename = state.cur
         return;
     }
 
+    const doc = activeNotesDocument;
+    const remoteContext = !viewNameOverride && filename === doc?.path ? doc.context : null;
+    if (remoteContext?.remoteLocation && !remoteContext.remoteIdentity) {
+        console.error('Cannot save remote table widths without a stable destination identity');
+        return;
+    }
+    const scopedFilename = remoteContext?.remoteLocation
+        ? `remote:${JSON.stringify([remoteContext.remoteIdentity, remoteContext.projectRoot || '', filename])}`
+        : filename;
     const viewName = viewNameOverride || (container === elements.preview
         ? 'view'
         : container === elements.jupyter
@@ -3699,7 +5455,7 @@ async function setupTableColumnResizing(container, wrapped, filename = state.cur
 
         const aiIdentity = getAITableIdentity(table);
         if (elements.aiOutput?.contains(table) && !aiIdentity) continue;
-        const widthFilename = aiIdentity?.document ?? filename;
+        const widthFilename = aiIdentity?.document ?? scopedFilename;
         const widthViewName = aiIdentity ? 'ai-panel' : viewName;
         const storedWidths = await GetNotesColumnWidths(widthFilename, widthViewName, headings, wrapped).catch(() => []);
         if (Array.isArray(storedWidths) && storedWidths.length > 0) {
@@ -3801,15 +5557,20 @@ function notesTableSourceRows(table) {
 }
 
 function notesTableSeed(table) {
-    return {
-        headings: Array.from(table.querySelectorAll('thead th')).map((th) => getTableCellTextContent(th)),
-        rows: notesTableSourceRows(table).map((row) =>
-            Array.from(row.querySelectorAll('td, th')).map((cell) => getTableCellTextContent(cell))),
-    };
+    const history = table.dataset.tableSurface?.startsWith('history:');
+    const headings = Array.from(table.querySelectorAll('thead th')).map((th) => getTableCellTextContent(th));
+    if (history) headings.push('Email');
+    const rows = notesTableSourceRows(table).map((row) => {
+        const cells = Array.from(row.querySelectorAll('td, th')).map((cell) => getTableCellTextContent(cell));
+        if (history) cells.push(row.dataset.committerEmail || '');
+        return cells;
+    });
+    return { headings, rows };
 }
 
 function notesTableIsSmall(table) {
-    const columns = table.querySelectorAll('thead th').length;
+    const columns = table.querySelectorAll('thead th').length
+        + (table.dataset.tableSurface?.startsWith('history:') ? 1 : 0);
     const rows = table.querySelectorAll('tbody tr').length;
     return columns * (rows + 1) <= NOTES_TABLE_EPHEMERAL_CELLS;
 }
@@ -4572,7 +6333,7 @@ async function restoreNotesTableState(table) {
 }
 
 function toggleCheckboxInMarkdown(checkboxIndex, isChecked) {
-    const lines = elements.editor.value.split('\n');
+    const lines = mainDocument.getValue().split('\n');
     let currentCheckboxIndex = 0;
     let modified = false;
 
@@ -4592,14 +6353,7 @@ function toggleCheckboxInMarkdown(checkboxIndex, isChecked) {
     }
 
     if (modified) {
-        notesMutationAdapter.replaceDocumentText(elements.editor, {
-            text: lines.join('\n'),
-            selectionStart: Number(elements.editor.selectionStart) || 0,
-            selectionEnd: Number(elements.editor.selectionEnd) || 0,
-            source: 'markdown-checkbox',
-            label: 'Toggle markdown checkbox',
-            emit: true,
-        });
+        replaceMainDocumentText(lines.join('\n'), { source: 'markdown-checkbox' });
         saveFile();
         // Keep viewer in sync when changes are made from jupyter mode
         if (state.viewMode === 'jupyter') {
@@ -4614,32 +6368,21 @@ function updateMarkdownTableOfContents() {
         return;
     }
 
-    const source = String(elements.editor.value || '');
+    const source = mainDocument.getValue();
     const result = updateMarkdownTableOfContentsText(source);
     if (!result.updated) {
         notifyTerminal('No headings found to generate a table of contents.', 'info');
         return;
     }
 
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: result.text,
-        selectionStart: 0,
-        selectionEnd: 0,
-        source: 'markdown-toc',
-        label: 'Update markdown table of contents',
-        emit: true,
-    });
+    replaceMainDocumentText(result.text, { source: 'markdown-toc', selectionStart: 0, selectionEnd: 0 });
     if (usesCodeEditorDecorations()) {
-        refreshEditorLanguage(state.currentFile, elements.editor.value);
+        refreshEditorLanguage(state.currentFile, mainDocument.getValue());
     }
     hideLspHoverTooltip();
     hideLspCompletion();
-    elements.editor.focus();
-    elements.editor.setSelectionRange(0, 0);
-    elements.editor.scrollTop = 0;
-    elements.editor.scrollLeft = 0;
-    if (usesCodeEditorDecorations()) {
-        syncEditorScrollDecorations();
+    if (isMonacoActive()) {
+        focusedView().editor.revealOffset(0);
     }
     setDirty(true);
     scheduleRender();
@@ -4649,7 +6392,7 @@ function updateMarkdownTableOfContents() {
 }
 
 function updateMarkdownCodeBlock(blockIndex, newContent) {
-    const markdown = elements.editor.value;
+    const markdown = mainDocument.getValue();
     const rxCodeBlock = /```[^\n]*\n[\s\S]*?\n```/g;
     let match;
     let index = 0;
@@ -4684,14 +6427,7 @@ function updateMarkdownCodeBlock(blockIndex, newContent) {
     }
 
     result += markdown.slice(lastIndex);
-    notesMutationAdapter.replaceDocumentText(elements.editor, {
-        text: result,
-        selectionStart: Number(elements.editor.selectionStart) || 0,
-        selectionEnd: Number(elements.editor.selectionEnd) || 0,
-        source: 'markdown-code-block',
-        label: 'Update markdown code block',
-        emit: true,
-    });
+    replaceMainDocumentText(result, { source: 'markdown-code-block' });
     return true;
 }
 
@@ -4710,339 +6446,19 @@ function scheduleRender() {
 }
 
 function scheduleAutoSave() {
-    if (state.autosaveTimer) {
-        clearTimeout(state.autosaveTimer);
+    const doc = activeNotesDocument;
+    if (doc.autosaveTimer) {
+        clearTimeout(doc.autosaveTimer);
     }
-    state.autosaveTimer = setTimeout(() => {
-        state.autosaveTimer = null;
-        saveFile();
+    if (!savesNotesDocumentAutomatically(doc)) {
+        return;
+    }
+    doc.autosaveTimer = setTimeout(() => {
+        doc.autosaveTimer = null;
+        if (doc === activeNotesDocument && savesNotesDocumentAutomatically(doc)) {
+            saveFile();
+        }
     }, 1000);
-}
-
-function isCurrentFileLspEligible() {
-    if (isSvgFile(state.currentFile)) {
-        return false;
-    }
-    return state.currentFileType === 'code' || state.currentFileType === 'json' || state.currentFileType === 'markdown' || state.currentFileType === 'html';
-}
-
-// Returns the active Jupyter code block LSP context, or null when the main editor is active.
-function getActiveLspTarget() {
-    if (!state.lspActiveBlockId || !state.lspActiveBlockEditor) {
-        return null;
-    }
-    const block = state.jupyterCodeBlocks[state.lspActiveBlockId];
-    if (!block || !block.lspMode || !block.lspFilePath) {
-        return null;
-    }
-    return { filePath: block.lspFilePath, editor: state.lspActiveBlockEditor };
-}
-
-function clearLspChangeTimer() {
-    if (state.lspChangeTimer) {
-        clearTimeout(state.lspChangeTimer);
-        state.lspChangeTimer = null;
-    }
-}
-
-function clearLspHoverTimer() {
-    if (state.lspHoverTimer) {
-        clearTimeout(state.lspHoverTimer);
-        state.lspHoverTimer = null;
-    }
-}
-
-function hideLspHoverTooltip() {
-    if (lspHoverTooltipEl) {
-        lspHoverTooltipEl.style.display = 'none';
-        lspHoverTooltipEl.innerHTML = '';
-    }
-}
-
-function hideLspCompletion() {
-    state.lspCompletionVisible = false;
-    state.lspCompletionItems = [];
-    state.lspCompletionIndex = 0;
-    if (lspCompletionEl) {
-        lspCompletionEl.style.display = 'none';
-        lspCompletionEl.innerHTML = '';
-    }
-}
-
-function closeOpenLspTooltips() {
-    let closedAny = false;
-
-    if (lspTooltipEl && lspTooltipEl.style.display !== 'none' && lspTooltipEl.style.display !== '') {
-        lspTooltipEl.style.display = 'none';
-        closedAny = true;
-    }
-
-    if (lspHoverTooltipEl && lspHoverTooltipEl.style.display !== 'none' && lspHoverTooltipEl.style.display !== '') {
-        hideLspHoverTooltip();
-        closedAny = true;
-    }
-
-    if (closedAny) {
-        return true;
-    }
-
-    if (lspCompletionEl && lspCompletionEl.style.display !== 'none' && lspCompletionEl.style.display !== '') {
-        hideLspCompletion();
-        closedAny = true;
-    }
-
-    return closedAny;
-}
-
-function lspCompletionKindMeta(kind) {
-    switch (Number(kind || 0)) {
-    case 2:
-        return { iconClass: 'codicon codicon-symbol-method', badge: 'method', title: 'Method' };
-    case 3:
-        return { iconClass: 'codicon codicon-symbol-function', badge: 'function', title: 'Function' };
-    case 4:
-        return { iconClass: 'codicon codicon-symbol-constructor', badge: 'constructor', title: 'Constructor' };
-    case 5:
-        return { iconClass: 'codicon codicon-symbol-field', badge: 'field', title: 'Field' };
-    case 6:
-        return { iconClass: 'codicon codicon-symbol-variable', badge: 'variable', title: 'Variable' };
-    case 7:
-        return { iconClass: 'codicon codicon-symbol-class', badge: 'class', title: 'Class' };
-    case 8:
-        return { iconClass: 'codicon codicon-symbol-interface', badge: 'interface', title: 'Interface' };
-    case 9:
-        return { iconClass: 'codicon codicon-symbol-module', badge: 'module', title: 'Module' };
-    case 10:
-        return { iconClass: 'codicon codicon-symbol-property', badge: 'property', title: 'Property' };
-    case 11:
-        return { iconClass: 'codicon codicon-symbol-unit', badge: 'unit', title: 'Unit' };
-    case 12:
-        return { iconClass: 'codicon codicon-symbol-value', badge: 'value', title: 'Value' };
-    case 13:
-        return { iconClass: 'codicon codicon-symbol-enum', badge: 'enum', title: 'Enum' };
-    case 14:
-        return { iconClass: 'codicon codicon-symbol-keyword', badge: 'keyword', title: 'Keyword' };
-    case 15:
-        return { iconClass: 'codicon codicon-symbol-snippet', badge: 'snippet', title: 'Snippet' };
-    case 17:
-        return { iconClass: 'codicon codicon-symbol-file', badge: 'file', title: 'File' };
-    case 18:
-        return { iconClass: 'codicon codicon-symbol-reference', badge: 'reference', title: 'Reference' };
-    case 19:
-        return { iconClass: 'codicon codicon-folder', badge: 'folder', title: 'Folder' };
-    case 21:
-        return { iconClass: 'codicon codicon-symbol-constant', badge: 'constant', title: 'Constant' };
-    case 22:
-        return { iconClass: 'codicon codicon-symbol-struct', badge: 'struct', title: 'Struct' };
-    case 24:
-        return { iconClass: 'codicon codicon-symbol-event', badge: 'event', title: 'Event' };
-    case 25:
-        return { iconClass: 'codicon codicon-symbol-operator', badge: 'operator', title: 'Operator' };
-    case 26:
-        return { iconClass: 'codicon codicon-symbol-type-parameter', badge: 'type', title: 'Type parameter' };
-    default:
-        return { iconClass: 'codicon codicon-symbol-misc', badge: '', title: 'Symbol' };
-    }
-}
-
-function replaceCurrentIdentifierWithCompletion(text) {
-    const target = getActiveLspTarget();
-
-    if (!target && isMonacoActive()) {
-        const source = monacoMainEditor.getValue() || '';
-        const selection = monacoMainEditor.getSelectionOffsets();
-        const cursor = selection.start || 0;
-        const left = source.slice(0, cursor);
-        const match = left.match(/[A-Za-z0-9_-]+$/);
-        const start = match ? cursor - match[0].length : cursor;
-        const insertText = String(text || '');
-
-        hideLspCompletion();
-        monacoMainEditor.replaceRange(start, cursor, insertText, 'lsp-completion');
-        const next = start + insertText.length;
-        monacoMainEditor.setSelectionOffsets(next, next);
-        monacoMainEditor.focus();
-        return;
-    }
-
-    const editor = target ? target.editor : elements.editor;
-    if (!editor) {
-        return;
-    }
-
-    const source = editor.value || '';
-    const cursor = editor.selectionStart || 0;
-    const left = source.slice(0, cursor);
-    const match = left.match(/[A-Za-z0-9_-]+$/);
-    const start = match ? cursor - match[0].length : cursor;
-    // Hide completion BEFORE dispatching input event so the input handler doesn't try to filter.
-    hideLspCompletion();
-    notesMutationAdapter.replaceRange(editor, {
-        start,
-        end: cursor,
-        text,
-        source: 'lsp-completion',
-        label: 'Apply completion item',
-        emit: true,
-    });
-}
-
-function commitActiveLspCompletion() {
-    if (!state.lspCompletionVisible || state.lspCompletionItems.length === 0) {
-        return false;
-    }
-
-    const index = Math.max(0, Math.min(state.lspCompletionIndex, state.lspCompletionItems.length - 1));
-    const item = state.lspCompletionItems[index];
-    if (!item) {
-        return false;
-    }
-
-    replaceCurrentIdentifierWithCompletion(item.insertText || item.label);
-    hideLspCompletion();
-    return true;
-}
-
-function renderLspCompletionPopup() {
-    if (!lspCompletionEl) {
-        return;
-    }
-
-    if (!state.lspCompletionVisible || state.lspCompletionItems.length === 0) {
-        hideLspCompletion();
-        return;
-    }
-
-    const activeIndex = Math.max(0, Math.min(state.lspCompletionIndex, state.lspCompletionItems.length - 1));
-    state.lspCompletionIndex = activeIndex;
-
-    const fragment = document.createDocumentFragment();
-    state.lspCompletionItems.forEach((item, idx) => {
-        const row = document.createElement('div');
-        row.className = 'tty-menu-row notes-lsp-completion-item';
-        row.dataset.active = idx === activeIndex ? 'true' : 'false';
-        row.dataset.deprecated = item.deprecated === true ? 'true' : 'false';
-        row.classList.toggle('is-active', idx === activeIndex);
-        row.classList.toggle('is-deprecated', item.deprecated === true);
-
-        const kind = lspCompletionKindMeta(item.kind);
-
-        const icon = document.createElement('span');
-        icon.className = `tty-menu-row-icon notes-lsp-completion-icon ${kind.iconClass}`;
-        icon.title = kind.title;
-        icon.setAttribute('aria-label', kind.title);
-        row.appendChild(icon);
-
-        const label = document.createElement('span');
-        label.className = 'tty-menu-row-label notes-lsp-completion-label';
-        label.textContent = String(item.label || '');
-        row.appendChild(label);
-
-        if (item.detail) {
-            const detail = document.createElement('span');
-            detail.className = 'notes-lsp-completion-detail';
-            detail.textContent = String(item.detail);
-            row.appendChild(detail);
-        }
-
-        if (kind.badge) {
-            const badge = document.createElement('span');
-            badge.className = 'notes-lsp-completion-kind';
-            badge.textContent = kind.badge;
-            badge.title = kind.title;
-            row.appendChild(badge);
-        }
-
-        row.addEventListener('mousedown', (event) => {
-            event.preventDefault();
-            state.lspCompletionIndex = idx;
-            commitActiveLspCompletion();
-        });
-
-        fragment.appendChild(row);
-    });
-
-    lspCompletionEl.innerHTML = '';
-    lspCompletionEl.appendChild(fragment);
-    lspCompletionEl.style.display = 'block';
-
-    const anchor = (isMonacoActive() && !state.lspActiveBlockId)
-        ? getMonacoCompletionMenuAnchor()
-        : getLspAnchorViewportPoint();
-    const rawX = anchor.x;
-    const rawY = anchor.y;
-    const x = Math.min(rawX + 14, window.innerWidth - lspCompletionEl.offsetWidth - 8);
-    const y = Math.min(rawY + 18, window.innerHeight - lspCompletionEl.offsetHeight - 8);
-    lspCompletionEl.style.left = `${Math.max(8, x)}px`;
-    lspCompletionEl.style.top = `${Math.max(8, y)}px`;
-}
-
-function moveLspCompletionSelection(delta) {
-    if (!state.lspCompletionVisible || state.lspCompletionItems.length === 0) {
-        return false;
-    }
-
-    const count = state.lspCompletionItems.length;
-    const current = Math.max(0, Math.min(state.lspCompletionIndex, count - 1));
-    const next = (current + delta + count) % count;
-    state.lspCompletionIndex = next;
-    renderLspCompletionPopup();
-
-    if (lspCompletionEl) {
-        const activeRow = lspCompletionEl.querySelector('.notes-lsp-completion-item.is-active');
-        if (activeRow && typeof activeRow.scrollIntoView === 'function') {
-            activeRow.scrollIntoView({ block: 'nearest' });
-        }
-    }
-
-    return true;
-}
-
-async function requestLspCompletion(triggerKind = 1, triggerChar = '') {
-    const blockTarget = getActiveLspTarget();
-    if (!blockTarget && (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible())) {
-        hideLspCompletion();
-        return;
-    }
-
-    const completionFile = blockTarget ? blockTarget.filePath : state.currentFile;
-    const completionSource = blockTarget ? (blockTarget.editor.value || '') : getMainEditorValue();
-    const completionSelection = blockTarget
-        ? { start: blockTarget.editor.selectionStart || 0 }
-        : getMainEditorSelectionRange();
-    const pos = offsetToLspPosition(completionSource, completionSelection.start || 0);
-    try {
-        const items = await NotesLspCompletion(completionFile, pos.line, pos.character, triggerKind, triggerChar);
-        const list = Array.isArray(items) ? items : [];
-        if (list.length === 0) {
-            hideLspCompletion();
-            return;
-        }
-
-        state.lspCompletionItems = list;
-        state.lspCompletionIndex = 0;
-        state.lspCompletionVisible = true;
-        renderLspCompletionPopup();
-    } catch {
-        hideLspCompletion();
-    }
-}
-
-function getMonacoCompletionMenuAnchor() {
-    const caretPoint = monacoMainEditor?.getCursorViewportPoint?.();
-    if (caretPoint && Number.isFinite(caretPoint.x) && Number.isFinite(caretPoint.y)) {
-        return caretPoint;
-    }
-
-    const rect = elements.monacoEditor?.getBoundingClientRect?.();
-    if (rect) {
-        return {
-            x: rect.left + 24,
-            y: rect.top + 24,
-        };
-    }
-
-    return getLspAnchorViewportPoint();
 }
 
 function buildLineIndentationEdit(source, start, end, indentation, outdent = false) {
@@ -5092,7 +6508,7 @@ function buildLineIndentationEdit(source, start, end, indentation, outdent = fal
 }
 
 function shouldMonacoTabIndent() {
-    const selection = monacoMainEditor?.getSelectionOffsets?.();
+    const selection = focusedView().editor?.getSelectionOffsets?.();
     const cursor = Number(selection?.start) || 0;
     const source = getMainEditorValue();
     const lineStart = source.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
@@ -5105,16 +6521,16 @@ async function applyMonacoTabIndent() {
         return;
     }
 
-    const selection = monacoMainEditor.getSelectionOffsets();
+    const selection = focusedView().editor.getSelectionOffsets();
     const start = Number(selection?.start) || 0;
     const end = Number(selection?.end) || start;
     const indentation = await getIndentationString();
 
     hideLspCompletion();
-    monacoMainEditor.replaceRange(start, end, indentation, 'notes-monaco-tab-indent');
+    focusedView().editor.replaceRange(start, end, indentation, 'notes-monaco-tab-indent');
     const next = start + indentation.length;
-    monacoMainEditor.setSelectionOffsets(next, next);
-    monacoMainEditor.focus();
+    focusedView().editor.setSelectionOffsets(next, next);
+    focusedView().editor.focus();
 }
 
 async function applyMonacoLineIndentationForSelection(outdent = false) {
@@ -5122,7 +6538,7 @@ async function applyMonacoLineIndentationForSelection(outdent = false) {
         return false;
     }
 
-    const selection = monacoMainEditor.getSelectionOffsets();
+    const selection = focusedView().editor.getSelectionOffsets();
     const start = Number(selection?.start) || 0;
     const end = Number(selection?.end) || start;
     if (end <= start) {
@@ -5136,112 +6552,10 @@ async function applyMonacoLineIndentationForSelection(outdent = false) {
     }
 
     hideLspCompletion();
-    monacoMainEditor.replaceRange(edit.start, edit.end, edit.text, outdent ? 'notes-monaco-shift-tab-outdent' : 'notes-monaco-tab-indent-lines');
-    monacoMainEditor.setSelectionOffsets(edit.selectionStart, edit.selectionEnd);
-    monacoMainEditor.focus();
+    focusedView().editor.replaceRange(edit.start, edit.end, edit.text, outdent ? 'notes-monaco-shift-tab-outdent' : 'notes-monaco-tab-indent-lines');
+    focusedView().editor.setSelectionOffsets(edit.selectionStart, edit.selectionEnd);
+    focusedView().editor.focus();
     return true;
-}
-
-function handleMonacoCompletionRequest(payload = {}) {
-    if (!isMonacoActive() || state.lspActiveBlockId) {
-        return false;
-    }
-
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return false;
-    }
-
-    const source = String(payload.source || '');
-    const key = String(payload.key || '');
-    const ctrlKey = payload.ctrlKey === true;
-    const metaKey = payload.metaKey === true;
-    const altKey = payload.altKey === true;
-    const shiftKey = payload.shiftKey === true;
-
-    if (source === 'keydown' && !ctrlKey && !metaKey && !altKey && key === 'Tab') {
-        const selection = monacoMainEditor?.getSelectionOffsets?.();
-        const start = Number(selection?.start) || 0;
-        const end = Number(selection?.end) || start;
-        if (end > start) {
-            void applyMonacoLineIndentationForSelection(shiftKey);
-            return true;
-        }
-    }
-
-    if (source === 'keydown' && state.lspCompletionVisible) {
-        if (key === 'Escape') {
-            hideLspCompletion();
-            return true;
-        }
-
-        if (!ctrlKey && !metaKey && !altKey && key === 'ArrowDown') {
-            return moveLspCompletionSelection(1);
-        }
-
-        if (!ctrlKey && !metaKey && !altKey && key === 'ArrowUp') {
-            return moveLspCompletionSelection(-1);
-        }
-
-        if (!ctrlKey && !metaKey && !altKey && (key === 'Enter' || key === 'Tab')) {
-            return commitActiveLspCompletion();
-        }
-
-        if (!ctrlKey && !metaKey && !altKey && (key === 'Backspace' || key === 'Delete')) {
-            requestAnimationFrame(() => {
-                void requestLspCompletionAfterSync(getMainEditorValue(), '', 1);
-            });
-        }
-    }
-
-    if (source === 'type' && (key === '.' || key === ':' || key === '>')) {
-        void requestLspCompletionAfterSync(getMainEditorValue(), key, 2);
-        return true;
-    }
-
-    if (source === 'type' && state.lspCompletionVisible) {
-        if (/^[-_A-Za-z0-9]$/.test(key)) {
-            return false;
-        }
-
-        if (!/^\s$/.test(key)) {
-            hideLspCompletion();
-        }
-    }
-
-    if (source === 'keydown') {
-        const isTab = key === 'Tab' && !ctrlKey && !metaKey && !altKey;
-        const isCtrlSpace = (key === ' ' || key === 'Space' || key === 'Spacebar')
-            && (ctrlKey || metaKey)
-            && !altKey;
-
-        if (isTab && shouldMonacoTabIndent()) {
-            void applyMonacoTabIndent();
-            return true;
-        }
-
-        if (isTab || isCtrlSpace) {
-            void requestLspCompletionAfterSync(getMainEditorValue(), '', 1);
-            return true;
-        }
-    }
-
-    return false;
-}
-
-async function requestLspCompletionAfterSync(content, triggerChar = '', triggerKind = 2) {
-    const blockTarget = getActiveLspTarget();
-    if (!blockTarget && (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible())) {
-        return;
-    }
-
-    const syncFile = blockTarget ? blockTarget.filePath : state.currentFile;
-    try {
-        await NotesLspChangeDocument(syncFile, String(content || ''));
-    } catch {
-        // Fall through to completion request even when fast sync fails.
-    }
-
-    await requestLspCompletion(triggerKind, triggerChar);
 }
 
 function fileUriToPath(uri) {
@@ -5274,106 +6588,6 @@ function normalizePathForMatch(path) {
     return source.endsWith('/') ? source.slice(0, -1) : source;
 }
 
-function lspPositionToEditorOffset(content, line, character) {
-    const source = String(content || '');
-    const lines = source.split('\n');
-    const safeLine = Math.max(0, Math.min(Number(line) || 0, Math.max(lines.length - 1, 0)));
-    const lineContent = lines[safeLine] || '';
-    const safeCharacter = Math.max(0, Math.min(Number(character) || 0, lineContent.length));
-
-    let offset = 0;
-    for (let i = 0; i < safeLine; i += 1) {
-        offset += (lines[i] || '').length + 1;
-    }
-
-    return offset + safeCharacter;
-}
-
-// typos-lsp encodes the misspelt word and its correction(s) in the diagnostic
-// message using backticks, e.g. "`teh` should be `the`" or, for multiple
-// corrections, "`recieve` should be `receive`, `relieve`". The first quoted
-// token is the misspelt word; the remainder are suggestions.
-function parseTyposDiagnosticMessage(message) {
-    const matches = String(message || '').match(/`([^`]+)`/g);
-    if (!matches || matches.length === 0) {
-        return { word: '', suggestions: [] };
-    }
-    const unquote = (s) => s.slice(1, -1);
-    return {
-        word: unquote(matches[0]),
-        suggestions: matches.slice(1).map(unquote),
-    };
-}
-
-// Convert typos-lsp diagnostics into the misspelling shape consumed by the
-// spellcheck canvas overlay (absolute character offsets into `text`).
-function typosDiagnosticsToMisspellings(diagnostics, text) {
-    const source = String(text || '');
-    const list = [];
-    for (const diag of Array.isArray(diagnostics) ? diagnostics : []) {
-        if (!diag || !diag.range || !diag.range.start || !diag.range.end) {
-            continue;
-        }
-        const start = lspPositionToEditorOffset(source, diag.range.start.line, diag.range.start.character);
-        const end = lspPositionToEditorOffset(source, diag.range.end.line, diag.range.end.character);
-        if (end <= start) {
-            continue;
-        }
-        const parsed = parseTyposDiagnosticMessage(diag.message);
-        list.push({
-            misspeltWord: parsed.word || source.slice(start, end),
-            wordStart: start,
-            wordLength: end - start,
-            suggestions: parsed.suggestions,
-        });
-    }
-    return list;
-}
-
-function getLspSpellCheckExclusionSet() {
-    return new Set([
-        ...lspSpellCheckExclusions.symbols,
-        ...lspSpellCheckExclusions.tokens,
-        ...lspSpellCheckExclusions.keywords,
-    ].map((entry) => String(entry || '').toLowerCase()));
-}
-
-// Route an incoming typos-lsp diagnostics payload to the spellcheck overlay of
-// whichever editor owns the document (the main editor or a Jupyter code block).
-function routeTyposDiagnostics(uri, diagnostics) {
-    const targetPath = normalizePathForMatch(fileUriToPath(uri));
-    if (!targetPath) {
-        return;
-    }
-
-    // Main editor.
-    if (state.typosOpenFile && notesSpellCheckHandle
-        && normalizePathForMatch(fileUriToPath(state.currentFileUri)) === targetPath) {
-        notesSpellCheckHandle.setMisspellings(
-            typosDiagnosticsToMisspellings(diagnostics, getMainEditorValue()));
-        return;
-    }
-
-    // Jupyter code blocks.
-    for (const blockId of Object.keys(state.jupyterCodeBlocks || {})) {
-        const block = state.jupyterCodeBlocks[blockId];
-        if (!block || !block.typosFilePath) {
-            continue;
-        }
-        if (normalizePathForMatch(block.typosFilePath) !== targetPath) {
-            continue;
-        }
-        const handle = jupyterSpellCheckHandles[blockId];
-        if (!handle) {
-            return;
-        }
-        const editable = elements.jupyter?.querySelector(`[data-block-id="${blockId}"] .jupyter-code-editable`);
-        const text = editable ? (editable.value || '') : (block.currentContent || '');
-        handle.setMisspellings(typosDiagnosticsToMisspellings(diagnostics, text));
-        return;
-    }
-}
-
 async function resolveNotesFileFromAbsolutePath(absPath) {
     const normalizedTarget = normalizePathForMatch(absPath);
     if (!normalizedTarget) {
@@ -5382,7 +6596,7 @@ async function resolveNotesFileFromAbsolutePath(absPath) {
 
     if (state.currentFile) {
         try {
-            const currentResolved = normalizePathForMatch(await ResolveFilePath(state.currentFile));
+            const currentResolved = normalizePathForMatch(await resolveNotesFilePath(state.currentFile));
             if (currentResolved === normalizedTarget) {
                 return state.currentFile;
             }
@@ -5393,7 +6607,7 @@ async function resolveNotesFileFromAbsolutePath(absPath) {
 
     for (const file of state.files) {
         try {
-            const resolved = normalizePathForMatch(await ResolveFilePath(file));
+            const resolved = normalizePathForMatch(await resolveNotesFilePath(file));
             if (resolved === normalizedTarget) {
                 return file;
             }
@@ -5403,583 +6617,6 @@ async function resolveNotesFileFromAbsolutePath(absPath) {
     }
 
     return '';
-}
-
-async function requestLspInlayHints() {
-    if (isMonacoActive()) {
-        monacoMainEditor.refreshInlayHints();
-    }
-}
-
-async function requestLspDefinition() {
-    if (!state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    const selection = getMainEditorSelectionRange();
-    const pos = offsetToLspPosition(getMainEditorValue(), selection.start || 0);
-
-    try {
-        const locations = await NotesLspDefinition(state.currentFile, pos.line, pos.character);
-        const target = Array.isArray(locations) && locations.length > 0 ? locations[0] : null;
-        if (!target) {
-            notifyTerminal('Definition not found', 'info');
-            return;
-        }
-
-        const targetAbsPath = normalizePathForMatch(target.filePath || fileUriToPath(target.uri));
-        if (!targetAbsPath) {
-            notifyTerminal('Definition target is not a local file', 'warn');
-            return;
-        }
-
-        const targetNotesFile = await resolveNotesFileFromAbsolutePath(targetAbsPath);
-        if (!targetNotesFile) {
-            notifyTerminal('Definition target is outside indexed Notes files', 'warn');
-            return;
-        }
-
-        addHistoryPosition(targetNotesFile, Math.max(0, Number(target.line) || 0) + 1);
-        await loadFile(targetNotesFile);
-
-        const targetLine = Math.max(0, Number(target.line) || 0);
-        const targetChar = Math.max(0, Number(target.character) || 0);
-        const offset = lspPositionToEditorOffset(getMainEditorValue(), targetLine, targetChar);
-        setMainEditorSelectionRange(offset, offset);
-        if (isMonacoActive()) {
-            monacoMainEditor.focus();
-            monacoMainEditor.revealOffset(offset);
-        } else {
-            elements.editor.focus();
-            const lineHeight = parseFloat(getComputedStyle(elements.editor).lineHeight) || 18;
-            elements.editor.scrollTop = Math.max(0, (targetLine - 2) * lineHeight);
-            syncEditorScrollDecorations();
-        }
-
-        state.lspHoverLastKey = '';
-        scheduleLspHover();
-    } catch {
-        notifyTerminal('Failed to resolve definition', 'error');
-    }
-}
-
-async function formatCurrentLspDocument(options = {}) {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    const preferSelection = options.preferSelection !== false;
-    const notifyOnError = options.notifyOnError !== false;
-
-    try {
-        const selection = getMainEditorSelectionRange();
-        const selectionStart = Number(selection.start) || 0;
-        const selectionEnd = Number(selection.end) || selectionStart;
-        const currentText = getMainEditorValue();
-
-        let result;
-        if (preferSelection && selectionEnd > selectionStart) {
-            const startPos = offsetToLspPosition(currentText, selectionStart);
-            const endPos = offsetToLspPosition(currentText, selectionEnd);
-
-            result = await NotesLspFormatRange(
-                state.currentFile,
-                startPos.line,
-                startPos.character,
-                endPos.line,
-                endPos.character,
-            );
-        } else {
-            result = await NotesLspFormat(state.currentFile);
-        }
-
-        if (!result || !result.changed) {
-            return;
-        }
-
-        const nextContent = String(result.content || '');
-        if (nextContent === String(currentText || '')) {
-            return;
-        }
-
-        const prevContent = String(currentText || '');
-        const prevLen = prevContent.length;
-        const nextLen = nextContent.length;
-        const ratio = prevLen > 0 ? nextLen / prevLen : 1;
-        const nextSelectionStart = Math.min(Math.round(selectionStart * ratio), nextLen);
-        const nextSelectionEnd = Math.min(Math.round(selectionEnd * ratio), nextLen);
-
-        if (isMonacoActive()) {
-            setMainEditorValue(nextContent);
-            setMainEditorSelectionRange(nextSelectionStart, nextSelectionEnd);
-        } else {
-            notesMutationAdapter.replaceDocumentText(elements.editor, {
-                text: nextContent,
-                selectionStart: nextSelectionStart,
-                selectionEnd: nextSelectionEnd,
-                source: preferSelection && selectionEnd > selectionStart ? 'lsp-format-range' : 'lsp-format',
-                label: preferSelection && selectionEnd > selectionStart ? 'Format selected range' : 'Format document',
-                emit: true,
-            });
-        }
-    } catch {
-        if (notifyOnError) {
-            notifyTerminal('Failed to format document', 'error');
-        }
-    }
-}
-
-function symbolDisplayLabel(item) {
-    const name = String(item?.name || '').trim();
-    const detail = String(item?.detail || '').trim();
-    const container = String(item?.containerName || '').trim();
-
-    let label = name;
-    if (detail) {
-        label += ` - ${detail}`;
-    }
-    if (container) {
-        label += ` (${container})`;
-    }
-
-    return label;
-}
-
-function workspaceSymbolDisplayLabel(item) {
-    const base = symbolDisplayLabel(item);
-    const filePath = normalizePathForMatch(item?.filePath || fileUriToPath(item?.uri || ''));
-    if (!filePath) {
-        return base;
-    }
-
-    const shortPath = filePath.split('/').slice(-2).join('/');
-    return `${base} - ${shortPath}`;
-}
-
-function codeLensDisplayLabel(item) {
-    const title = String(item?.title || '').trim() || 'Code lens';
-    const line = Math.max(0, Number(item?.line) || 0);
-    return `${title} (line ${line + 1})`;
-}
-
-async function goToCurrentLspSymbol() {
-    if (!state.currentFile || !isCurrentFileLspEligible()) {
-        notifyTerminal('No Language Server Protocol (LSP) has been defined for this file type', 'warn');
-        return;
-    }
-
-    if (state.lspOpenFile !== state.currentFile) {
-        await openCurrentLspDocument(getMainEditorValue());
-    }
-
-    if (state.lspOpenFile !== state.currentFile) {
-        notifyTerminal('Language server is not active for the current file', 'warn');
-        return;
-    }
-
-    let symbols = [];
-    try {
-        symbols = await NotesLspDocumentSymbols(state.currentFile);
-    } catch {
-        notifyTerminal('Failed to fetch document symbols', 'error');
-        return;
-    }
-
-    const entries = Array.isArray(symbols)
-        ? symbols.filter((item) => item && String(item.name || '').trim() !== '')
-        : [];
-
-    if (entries.length === 0) {
-        notifyTerminal('No symbols found', 'info');
-        return;
-    }
-
-    const options = entries.map((item) => symbolDisplayLabel(item));
-    const icons = options.map(() => CONTEXT_ICON_CODE);
-    showLocalMenu({
-        title: 'Go to symbol',
-        options,
-        icons,
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-        showNextToMouseCursor: true,
-        onSelect: (index) => {
-            const picked = entries[index];
-            if (!picked) {
-                return;
-            }
-
-            const line = Math.max(0, Number(picked.line) || 0);
-            const character = Math.max(0, Number(picked.character) || 0);
-            const offset = lspPositionToEditorOffset(getMainEditorValue(), line, character);
-
-            jumpEditorToOffset(offset);
-
-            state.lspHoverLastKey = '';
-            scheduleLspHover();
-        },
-    });
-}
-
-async function goToWorkspaceLspSymbol() {
-    if (!state.currentFile || !isCurrentFileLspEligible()) {
-        notifyTerminal('No Language Server Protocol (LSP) has been defined for this file type', 'warn');
-        return;
-    }
-
-    if (state.lspOpenFile !== state.currentFile) {
-        await openCurrentLspDocument(getMainEditorValue());
-    }
-
-    if (state.lspOpenFile !== state.currentFile) {
-        notifyTerminal('Language server is not active for the current file', 'warn');
-        return;
-    }
-
-    // Servers match symbols against the query and return nothing for an empty
-    // one (and cap results), so search server-side on each keystroke.
-    let entries = [];
-
-    const queryWorkspaceSymbols = async (rawQuery) => {
-        const query = String(rawQuery || '').trim();
-        entries = [];
-        if (!query) {
-            return { options: [], icons: [] };
-        }
-
-        let symbols = [];
-        try {
-            symbols = await NotesLspWorkspaceSymbols(state.currentFile, query);
-        } catch {
-            notifyTerminal('Failed to fetch workspace symbols', 'error');
-            return { options: [], icons: [] };
-        }
-
-        entries = Array.isArray(symbols)
-            ? symbols.filter((item) => item && String(item.name || '').trim() !== '')
-            : [];
-
-        const options = entries.map((item) => workspaceSymbolDisplayLabel(item));
-        return { options, icons: options.map(() => CONTEXT_ICON_CODE) };
-    };
-
-    showLocalMenu({
-        title: 'Go to workspace symbol',
-        options: [],
-        icons: [],
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-        showSearch: true,
-        hideItemsUntilQuery: true,
-        onQuery: queryWorkspaceSymbols,
-        showNextToMouseCursor: true,
-        onSelect: async (index) => {
-            try {
-                const picked = entries[index];
-                if (!picked) {
-                    return;
-                }
-
-                const targetAbsPath = normalizePathForMatch(picked.filePath || fileUriToPath(picked.uri));
-                if (!targetAbsPath) {
-                    notifyTerminal('Workspace symbol target is not a local file', 'warn');
-                    return;
-                }
-
-                const targetNotesFile = await resolveNotesFileFromAbsolutePath(targetAbsPath);
-                if (!targetNotesFile) {
-                    notifyTerminal('Workspace symbol target is outside indexed Notes files', 'warn');
-                    return;
-                }
-
-                addHistoryPosition(targetNotesFile, Math.max(0, Number(picked.line) || 0) + 1);
-                await loadFile(targetNotesFile);
-
-                const line = Math.max(0, Number(picked.line) || 0);
-                const character = Math.max(0, Number(picked.character) || 0);
-                const offset = lspPositionToEditorOffset(getMainEditorValue(), line, character);
-                jumpEditorToOffset(offset);
-
-                state.lspHoverLastKey = '';
-                scheduleLspHover();
-            } catch (err) {
-                console.error('Workspace symbol navigation failed:', err);
-                notifyTerminal('Failed to navigate to workspace symbol', 'error');
-            }
-        },
-    });
-}
-
-async function runCurrentLspCodeLens() {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    let lenses = [];
-    try {
-        lenses = await NotesLspCodeLens(state.currentFile);
-    } catch {
-        notifyTerminal('Failed to fetch code lens actions', 'error');
-        return;
-    }
-
-    const entries = Array.isArray(lenses)
-        ? lenses.filter((item) => item && Number.isFinite(Number(item.index)))
-        : [];
-    if (entries.length === 0) {
-        notifyTerminal('No code lens actions found', 'info');
-        return;
-    }
-
-    const options = entries.map((item) => codeLensDisplayLabel(item));
-    const icons = options.map(() => CONTEXT_ICON_CODE);
-    showLocalMenu({
-        title: 'Code lens',
-        options,
-        icons,
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-        showNextToMouseCursor: true,
-        onSelect: async (index) => {
-            const picked = entries[index];
-            if (!picked) {
-                return;
-            }
-
-            try {
-                const applied = await NotesLspExecuteCodeLens(state.currentFile, Number(picked.index) || 0);
-                if (!applied) {
-                    notifyTerminal('Code lens had no executable command', 'info');
-                }
-            } catch {
-                notifyTerminal('Failed to run code lens', 'error');
-            }
-        },
-    });
-}
-
-function isPositionWithinRange(line, character, range) {
-    if (!range || !range.start || !range.end) {
-        return false;
-    }
-
-    const startLine = Number(range.start.line) || 0;
-    const startChar = Number(range.start.character) || 0;
-    const endLine = Number(range.end.line) || startLine;
-    const endChar = Number(range.end.character) || startChar;
-
-    if (line < startLine || line > endLine) {
-        return false;
-    }
-    if (line === startLine && character < startChar) {
-        return false;
-    }
-    if (line === endLine && character > endChar) {
-        return false;
-    }
-
-    return true;
-}
-
-function lspDiagnosticsAtPosition(line, character) {
-    const uri = state.currentFileUri;
-    if (!uri) {
-        return [];
-    }
-
-    const diagnostics = lspDiagnosticsStore.get(uri) || [];
-    return diagnostics.filter((diag) => isPositionWithinRange(line, character, diag.range));
-}
-
-function formatLspDiagnosticsForHover(diagnostics) {
-    const list = Array.isArray(diagnostics) ? diagnostics : [];
-    if (list.length === 0) {
-        return '';
-    }
-
-    const severityLabel = (value) => {
-        switch (Number(value) || 0) {
-        case 1: return 'Error';
-        case 2: return 'Warning';
-        case 3: return 'Info';
-        case 4: return 'Hint';
-        default: return 'Info';
-        }
-    };
-
-    const lines = ['Diagnostics:'];
-    for (const diag of list) {
-        const message = String(diag?.message || '').trim();
-        if (!message) {
-            continue;
-        }
-        const severity = severityLabel(diag?.severity);
-        const source = String(diag?.source || '').trim();
-        const prefix = source ? `${severity} (${source})` : severity;
-        lines.push(`- ${prefix}: ${message}`);
-    }
-
-    return lines.length > 1 ? lines.join('\n') : '';
-}
-
-async function getLspCodeActionsForCursor() {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return { line: 0, character: 0, diagnostics: [], actions: [] };
-    }
-
-    const selection = getMainEditorSelectionRange();
-    const pos = offsetToLspPosition(getMainEditorValue(), selection.start || 0);
-    const diagnostics = lspDiagnosticsAtPosition(pos.line, pos.character);
-
-    try {
-        const actions = await NotesLspCodeActions(state.currentFile, pos.line, pos.character, diagnostics);
-        return {
-            line: pos.line,
-            character: pos.character,
-            diagnostics,
-            actions: Array.isArray(actions) ? actions : [],
-        };
-    } catch {
-        return {
-            line: pos.line,
-            character: pos.character,
-            diagnostics,
-            actions: [],
-        };
-    }
-}
-
-function lspCodeActionMenuSection(kind) {
-    const value = String(kind || '').trim().toLowerCase();
-    if (value === 'quickfix' || value.startsWith('quickfix.')) {
-        return { key: 'quickfix', label: 'Quick fix', rank: 0 };
-    }
-    if (value === 'refactor' || value.startsWith('refactor.')) {
-        return { key: 'refactor', label: 'Refactor', rank: 1 };
-    }
-    if (value === 'source' || value.startsWith('source.')) {
-        return { key: 'source', label: 'Source action', rank: 2 };
-    }
-
-    return { key: 'other', label: 'Code action', rank: 3 };
-}
-
-function buildLspCodeActionMenuItems(actions, line, character, diagnostics) {
-    const grouped = new Map();
-
-    (Array.isArray(actions) ? actions : []).forEach((action, index) => {
-        const title = String(action?.title || '').trim();
-        if (!title) {
-            return;
-        }
-
-        const section = lspCodeActionMenuSection(action?.kind);
-        const entry = {
-            title: `${section.label}: ${title}`,
-            icon: CONTEXT_ICON_CODE,
-            rank: section.rank,
-            onSelect: () => {
-                void applyLspCodeActionFromCursor(index, line, character, diagnostics);
-            },
-        };
-
-        if (!grouped.has(section.key)) {
-            grouped.set(section.key, []);
-        }
-        grouped.get(section.key).push(entry);
-    });
-
-    const sections = Array.from(grouped.values())
-        .filter((items) => items.length > 0)
-        .sort((left, right) => (left[0]?.rank || 0) - (right[0]?.rank || 0));
-
-    const menuItems = [];
-    sections.forEach((items, index) => {
-        if (index > 0) {
-            menuItems.push({ title: '-' });
-        }
-        menuItems.push(...items);
-    });
-
-    return menuItems;
-}
-
-async function showEditorLspOptionsMenu(x, y) {
-    const menuItems = [];
-    if (isCurrentFileLspEligible()) {
-        menuItems.push(
-        {
-            title: 'Format document',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void formatCurrentLspDocument();
-            },
-        },
-        {
-            title: 'Go to symbol...',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void goToCurrentLspSymbol();
-            },
-        },
-        {
-            title: 'Go to workspace symbol...',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void goToWorkspaceLspSymbol();
-            },
-        },
-        {
-            title: 'Signature help',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void requestLspSignatureHelpFromCursor(1, '');
-            },
-        },
-        {
-            title: 'Code lens...',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void runCurrentLspCodeLens();
-            },
-        },
-        {
-            title: 'Rename symbol...',
-            icon: CONTEXT_ICON_CODE,
-            onSelect: () => {
-                void renameCurrentLspSymbol();
-            },
-        },
-        );
-    }
-
-    menuItems.push({
-        title: 'Find references',
-        icon: CONTEXT_ICON_FIND,
-        onSelect: () => {
-            void findReferencesFromEditor();
-        },
-    });
-
-    if (!isCurrentFileLspEligible()) {
-        showNotesLocalMenu(menuItems, x, y, 'Find references');
-        return;
-    }
-
-    const codeActionData = await getLspCodeActionsForCursor();
-    if (codeActionData.actions.length > 0) {
-        menuItems.push({ title: '-' });
-        menuItems.push(
-            ...buildLspCodeActionMenuItems(
-                codeActionData.actions,
-                codeActionData.line,
-                codeActionData.character,
-                codeActionData.diagnostics,
-            ),
-        );
-    }
-
-    showNotesLocalMenu(menuItems, x, y, 'LSP options');
 }
 
 function currentEditorToken() {
@@ -6015,678 +6652,11 @@ function setProjectReferencesResults(symbol, source, results) {
     renderFileList();
 }
 
-function formatLspReferencePath(filePath) {
-    const path = String(filePath || '').replace(/\\/g, '/');
-    const root = String(state.currentProjectRoot || '').replace(/\\/g, '/').replace(/\/+$/, '');
-    if (root && (path === root || path.startsWith(`${root}/`))) {
-        return `$LSP/${path.slice(root.length).replace(/^\/+/, '')}`;
-    }
-    return `$LSP/${path.split('/').pop() || path}`;
-}
-
-async function findReferencesFromEditor() {
-    const token = currentEditorToken();
-    if (!token || !state.currentFile) {
-        notifyTerminal('Place the cursor on a symbol to find references', 'info');
-        return;
-    }
-
-    const pos = offsetToLspPosition(getMainEditorValue(), token.start);
-    if (isCurrentFileLspEligible()) {
-        try {
-            const locations = await NotesLspReferences(state.currentFile, pos.line, pos.character);
-            if (Array.isArray(locations) && locations.length > 0) {
-                setProjectReferencesResults(token.symbol, 'LSP', locations.map((item) => ({
-                    fileName: String(item?.filePath || item?.uri || '').split('/').pop() || token.symbol,
-                    path: String(item?.filePath || item?.uri || ''),
-                    displayPath: formatLspReferencePath(item?.filePath || item?.uri || ''),
-                    line: (Number(item?.line) || 0) + 1,
-                    source: 'LSP',
-                    context: Array.isArray(item?.context) ? item.context.map((line) => String(line)) : [],
-                })));
-                return;
-            }
-        } catch (err) {
-            console.warn('LSP references unavailable; using text search fallback', err);
-        }
-    }
-
-    state.findFilesMode = 'references';
-    state.findFilesSource = 'Text search fallback';
-    state.findFilesReferenceSymbol = token.symbol;
-    elements.findFilesInput.value = token.symbol;
-    state.findOptions.wholeWord = true;
-    updateFindOptionButtons();
-    setToolsPanelCollapsed(false);
-    setToolsTab('find');
-    runProjectFindSearch(token.symbol);
-}
-
-async function applyLspCodeActionFromCursor(index, line, character, diagnostics) {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    try {
-        const result = await NotesLspApplyCodeAction(state.currentFile, line, character, index, diagnostics || []);
-        if (!result || !result.changed) {
-            return;
-        }
-
-        const nextContent = String(result.content || '');
-        const currentText = getMainEditorValue();
-        if (nextContent === String(currentText || '')) {
-            return;
-        }
-
-        const selection = getMainEditorSelectionRange();
-        const selectionStart = Number(selection.start) || 0;
-        const selectionEnd = Number(selection.end) || selectionStart;
-        const nextLen = nextContent.length;
-        if (isMonacoActive()) {
-            setMainEditorValue(nextContent);
-            setMainEditorSelectionRange(Math.min(selectionStart, nextLen), Math.min(selectionEnd, nextLen));
-        } else {
-            notesMutationAdapter.replaceDocumentText(elements.editor, {
-                text: nextContent,
-                selectionStart: Math.min(selectionStart, nextLen),
-                selectionEnd: Math.min(selectionEnd, nextLen),
-                source: 'lsp-code-action',
-                label: 'Apply code action',
-                emit: true,
-            });
-        }
-    } catch {
-        notifyTerminal('Failed to apply code action', 'error');
-    }
-}
-
-async function renameCurrentLspSymbol() {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    const selection = getMainEditorSelectionRange();
-    const selectionStart = Number(selection.start) || 0;
-    const selectionEnd = Number(selection.end) || selectionStart;
-    const currentSelection = selectionEnd > selectionStart
-        ? String(getMainEditorValue() || '').slice(selectionStart, selectionEnd)
-        : '';
-
-    const pos = offsetToLspPosition(getMainEditorValue(), selectionStart);
-
-    let prepare;
-    try {
-        prepare = await NotesLspPrepareRename(state.currentFile, pos.line, pos.character);
-    } catch {
-        notifyTerminal('Failed to prepare symbol rename', 'error');
-        return;
-    }
-
-    if (!prepare || !prepare.canRename) {
-        notifyTerminal('Rename not available at this cursor position', 'info');
-        return;
-    }
-
-    const suggested = String(prepare.placeholder || currentSelection || '').trim();
-    const nextName = await openTextPrompt({ title: 'Rename symbol', value: suggested, confirmLabel: 'Rename' });
-    if (nextName === null) {
-        return;
-    }
-
-    const trimmedName = String(nextName).trim();
-    if (!trimmedName) {
-        notifyTerminal('Rename cancelled: new name is empty', 'warn');
-        return;
-    }
-
-    try {
-        const result = await NotesLspRename(state.currentFile, pos.line, pos.character, trimmedName);
-        if (!result || !result.changed) {
-            notifyTerminal('No rename edits applied', 'info');
-            return;
-        }
-
-        const nextContent = String(result.content || '');
-        if (nextContent === String(getMainEditorValue() || '')) {
-            return;
-        }
-
-        const nextLen = nextContent.length;
-        if (isMonacoActive()) {
-            setMainEditorValue(nextContent);
-            setMainEditorSelectionRange(Math.min(selectionStart, nextLen), Math.min(selectionEnd, nextLen));
-        } else {
-            notesMutationAdapter.replaceDocumentText(elements.editor, {
-                text: nextContent,
-                selectionStart: Math.min(selectionStart, nextLen),
-                selectionEnd: Math.min(selectionEnd, nextLen),
-                source: 'lsp-rename',
-                label: 'Rename symbol',
-                emit: true,
-            });
-        }
-    } catch {
-        notifyTerminal('Failed to rename symbol', 'error');
-    }
-}
-
-function offsetToLspPosition(content, offset) {
-    const source = String(content || '');
-    const clampedOffset = Math.max(0, Math.min(Number(offset) || 0, source.length));
-    const before = source.slice(0, clampedOffset);
-    const lines = before.split('\n');
-    return {
-        line: Math.max(0, lines.length - 1),
-        character: lines[lines.length - 1]?.length || 0,
-    };
-}
-
-function getEditorCaretViewportPoint() {
-    const editor = elements.editor;
-    if (!editor || typeof editor.selectionStart !== 'number') {
-        return null;
-    }
-
-    const editorRect = editor.getBoundingClientRect();
-    if (!editorRect || editorRect.width <= 0 || editorRect.height <= 0) {
-        return null;
-    }
-
-    const computed = window.getComputedStyle(editor);
-    const mirror = document.createElement('div');
-    const marker = document.createElement('span');
-    const source = String(editor.value || '');
-    const caretOffset = Math.max(0, Math.min(Number(editor.selectionStart) || 0, source.length));
-    const beforeCaret = source.slice(0, caretOffset);
-    const afterCaret = source.slice(caretOffset);
-    const isWrapModeEnabled = elements.editorShell?.dataset?.wrapMode === 'true';
-
-    mirror.style.position = 'absolute';
-    mirror.style.left = '-10000px';
-    mirror.style.top = '-10000px';
-    mirror.style.visibility = 'hidden';
-    mirror.style.pointerEvents = 'none';
-    mirror.style.whiteSpace = isWrapModeEnabled ? 'pre-wrap' : 'pre';
-    mirror.style.wordBreak = isWrapModeEnabled ? 'break-word' : 'normal';
-    mirror.style.overflowWrap = isWrapModeEnabled ? 'break-word' : 'normal';
-    mirror.style.wordWrap = isWrapModeEnabled ? 'break-word' : 'normal';
-    mirror.style.tabSize = computed.tabSize;
-    mirror.style.fontFamily = computed.fontFamily;
-    mirror.style.fontSize = computed.fontSize;
-    mirror.style.fontWeight = computed.fontWeight;
-    mirror.style.fontStyle = computed.fontStyle;
-    mirror.style.fontVariant = computed.fontVariant;
-    mirror.style.letterSpacing = computed.letterSpacing;
-    mirror.style.lineHeight = computed.lineHeight;
-    mirror.style.textTransform = computed.textTransform;
-    mirror.style.textIndent = computed.textIndent;
-    mirror.style.textRendering = computed.textRendering;
-    mirror.style.paddingTop = computed.paddingTop;
-    mirror.style.paddingRight = computed.paddingRight;
-    mirror.style.paddingBottom = computed.paddingBottom;
-    mirror.style.paddingLeft = computed.paddingLeft;
-    mirror.style.borderTopWidth = computed.borderTopWidth;
-    mirror.style.borderRightWidth = computed.borderRightWidth;
-    mirror.style.borderBottomWidth = computed.borderBottomWidth;
-    mirror.style.borderLeftWidth = computed.borderLeftWidth;
-    mirror.style.borderStyle = computed.borderStyle;
-    mirror.style.boxSizing = computed.boxSizing;
-    mirror.style.width = `${editor.clientWidth}px`;
-
-    mirror.textContent = beforeCaret;
-    marker.textContent = afterCaret.length > 0 ? afterCaret[0] : ' ';
-    mirror.appendChild(marker);
-    document.body.appendChild(mirror);
-
-    const markerOffsetLeft = marker.offsetLeft;
-    const markerOffsetTop = marker.offsetTop;
-    mirror.remove();
-
-    if (!Number.isFinite(markerOffsetLeft) || !Number.isFinite(markerOffsetTop)) {
-        return null;
-    }
-
-    return {
-        x: editorRect.left + markerOffsetLeft - editor.scrollLeft,
-        y: editorRect.top + markerOffsetTop - editor.scrollTop,
-    };
-}
-
-function getLspAnchorViewportPoint() {
-    const caretPoint = getEditorCaretViewportPoint();
-    if (caretPoint) {
-        return caretPoint;
-    }
-
-    if (Number.isFinite(state.lspHoverMouseX) && Number.isFinite(state.lspHoverMouseY)
-        && (state.lspHoverMouseX !== 0 || state.lspHoverMouseY !== 0)) {
-        return {
-            x: state.lspHoverMouseX,
-            y: state.lspHoverMouseY,
-        };
-    }
-
-    const fallbackRect = elements.editor?.getBoundingClientRect();
-    if (fallbackRect) {
-        return {
-            x: fallbackRect.left + 20,
-            y: fallbackRect.top + 20,
-        };
-    }
-
-    return { x: 20, y: 20 };
-}
-
-function scheduleLspHover() {
-    if (state.lspCompletionVisible) {
-        clearLspHoverTimer();
-        hideLspHoverTooltip();
-        return;
-    }
-
-    const blockTarget = getActiveLspTarget();
-    if (!blockTarget && (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible())) {
-        hideLspHoverTooltip();
-        return;
-    }
-
-    const hoverFilePath = blockTarget ? blockTarget.filePath : state.currentFile;
-    const hoverEditor = blockTarget ? blockTarget.editor : elements.editor;
-
-    clearLspHoverTimer();
-    state.lspHoverTimer = setTimeout(async () => {
-        state.lspHoverTimer = null;
-
-        const pos = offsetToLspPosition(hoverEditor.value || '', hoverEditor.selectionStart || 0);
-        const key = `${hoverFilePath}:${pos.line}:${pos.character}`;
-        if (key === state.lspHoverLastKey) {
-            return;
-        }
-        state.lspHoverLastKey = key;
-
-        try {
-            const hoverText = await NotesLspHover(hoverFilePath, pos.line, pos.character);
-            const diagnosticsText = (!blockTarget && hoverFilePath === state.currentFile)
-                ? formatLspDiagnosticsForHover(lspDiagnosticsAtPosition(pos.line, pos.character))
-                : '';
-
-            const sections = [];
-            if (hoverText) {
-                sections.push(String(hoverText));
-            }
-            if (diagnosticsText) {
-                sections.push(diagnosticsText);
-            }
-
-            if (sections.length === 0) {
-                hideLspHoverTooltip();
-                return;
-            }
-
-            await renderLspHoverTooltipText(sections.join('\n\n'));
-            lspHoverTooltipEl.style.display = 'block';
-
-            const anchor = getLspAnchorViewportPoint();
-            const rawX = anchor.x;
-            const rawY = anchor.y;
-            const x = Math.min(rawX + 14, window.innerWidth - lspHoverTooltipEl.offsetWidth - 8);
-            const y = Math.min(rawY + 14, window.innerHeight - lspHoverTooltipEl.offsetHeight - 8);
-            lspHoverTooltipEl.style.left = `${Math.max(8, x)}px`;
-            lspHoverTooltipEl.style.top = `${Math.max(8, y)}px`;
-        } catch {
-            hideLspHoverTooltip();
-        }
-    }, LSP_HOVER_DEBOUNCE_MS);
-}
-
-async function renderLspHoverTooltipText(text) {
-    lspHoverTooltipEl.innerHTML = marked.parse(escapeHtml(text));
-    await processMarkdownContainer(lspHoverTooltipEl);
-}
-
-async function requestLspSignatureHelpFromCursor(triggerKind = 1, triggerChar = '') {
-    if (state.lspCompletionVisible) {
-        hideLspHoverTooltip();
-        return;
-    }
-
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    const pos = offsetToLspPosition(elements.editor.value || '', elements.editor.selectionStart || 0);
-
-    try {
-        const text = await NotesLspSignatureHelp(state.currentFile, pos.line, pos.character, triggerKind, triggerChar);
-        if (!text) {
-            notifyTerminal('No signature help available', 'info');
-            return;
-        }
-
-        await renderLspHoverTooltipText(text);
-        lspHoverTooltipEl.style.display = 'block';
-
-        const anchor = getLspAnchorViewportPoint();
-        const rawX = anchor.x;
-        const rawY = anchor.y;
-        const x = Math.min(rawX + 14, window.innerWidth - lspHoverTooltipEl.offsetWidth - 8);
-        const y = Math.min(rawY + 14, window.innerHeight - lspHoverTooltipEl.offsetHeight - 8);
-        lspHoverTooltipEl.style.left = `${Math.max(8, x)}px`;
-        lspHoverTooltipEl.style.top = `${Math.max(8, y)}px`;
-    } catch {
-        notifyTerminal('Failed to fetch signature help', 'error');
-    }
-}
-
-async function closeOpenLspDocument() {
-    clearLspChangeTimer();
-    clearLspHoverTimer();
-    hideLspHoverTooltip();
-    hideLspCompletion();
-
-    const openFile = state.lspOpenFile;
-    if (!openFile) {
-        return;
-    }
-
-    try {
-        await NotesLspCloseDocument(openFile);
-    } catch (err) {
-        console.error('notes lsp close failed:', err);
-    } finally {
-        state.lspOpenFile = '';
-        state.lspHoverLastKey = '';
-    }
-}
-
-async function openCurrentLspDocument(content) {
-    if (!state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    try {
-        const languageID = await ResolveNotesLspLanguage(state.currentFile);
-        if (!languageID) {
-            return;
-        }
-
-        await NotesLspOpenDocument(state.currentFile, languageID, String(content || ''));
-        state.lspOpenFile = state.currentFile;
-
-        if (isMonacoActive()) {
-            monacoMainEditor.configureLsp({
-                completion: async ({ line, character }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return [];
-                    }
-                    try {
-                        await NotesLspChangeDocument(state.currentFile, getMainEditorValue());
-                    } catch {
-                        // Completion can still work with last synced state.
-                    }
-                    const items = await NotesLspCompletion(state.currentFile, line, character, 1, '');
-                    return Array.isArray(items) ? items : [];
-                },
-                signature: async ({ line, character }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return '';
-                    }
-                    return await NotesLspSignatureHelp(state.currentFile, line, character, 1, '');
-                },
-                semanticTokens: async ({ previousResultId } = {}) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return null;
-                    }
-                    try {
-                        await NotesLspChangeDocument(state.currentFile, getMainEditorValue());
-                    } catch {
-                        // Semantic tokens can still use the last synced state.
-                    }
-                    if (previousResultId) {
-                        return await NotesLspSemanticTokensDelta(state.currentFile, previousResultId);
-                    }
-                    return await NotesLspSemanticTokens(state.currentFile);
-                },
-                inlayHints: async () => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return [];
-                    }
-                    const hints = await NotesLspInlayHints(state.currentFile);
-                    return Array.isArray(hints)
-                        ? hints.filter((item) => item && String(item.label || '') !== '')
-                        : [];
-                },
-                formatDocument: async () => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return null;
-                    }
-                    return await NotesLspFormat(state.currentFile);
-                },
-                formatRange: async ({ start, end }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return null;
-                    }
-                    return await NotesLspFormatRange(
-                        state.currentFile,
-                        Number(start?.line) || 0,
-                        Number(start?.character) || 0,
-                        Number(end?.line) || 0,
-                        Number(end?.character) || 0,
-                    );
-                },
-                definition: async ({ line, character }) => {
-                    if (!state.currentFile || !isCurrentFileLspEligible()) {
-                        return [];
-                    }
-
-                    const locations = await NotesLspDefinition(state.currentFile, line, character);
-                    return Array.isArray(locations) ? locations : [];
-                },
-                prepareRename: async ({ line, character }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return { canRename: false };
-                    }
-                    return await NotesLspPrepareRename(state.currentFile, line, character);
-                },
-                rename: async ({ line, character, newName }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return null;
-                    }
-                    return await NotesLspRename(state.currentFile, line, character, String(newName || ''));
-                },
-                codeActions: async ({ line, character }) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return [];
-                    }
-                    const diagnostics = lspDiagnosticsAtPosition(line, character);
-                    const actions = await NotesLspCodeActions(state.currentFile, line, character, diagnostics);
-                    return Array.isArray(actions) ? actions : [];
-                },
-                applyCodeAction: async (action) => {
-                    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-                        return null;
-                    }
-
-                    const selection = getMainEditorSelectionRange();
-                    const pos = offsetToLspPosition(getMainEditorValue(), selection.start || 0);
-                    const diagnostics = lspDiagnosticsAtPosition(pos.line, pos.character);
-                    const actionIndex = Number(action?.index);
-                    if (!Number.isFinite(actionIndex)) {
-                        return null;
-                    }
-                    return await NotesLspApplyCodeAction(
-                        state.currentFile,
-                        pos.line,
-                        pos.character,
-                        actionIndex,
-                        diagnostics,
-                    );
-                },
-            });
-        }
-
-        await requestLspInlayHints();
-        void updateSpellCheckExclusionsFromDocSymbols();
-    } catch (err) {
-        console.error('notes lsp open failed:', err);
-    }
-}
-
-/**
- * Fetch document symbols from the LSP server and use their names as
- * spell-check exclusions. Document symbols are available immediately after
- * didOpen, making them
- * a reliable exclusion source on file open.
- */
-async function updateSpellCheckExclusionsFromDocSymbols() {
-    const fileAtCall = state.currentFile;
-    if (!notesSpellCheckHandle || !fileAtCall || state.lspOpenFile !== fileAtCall || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    function extractNames(symbols) {
-        const names = [];
-        function walk(syms) {
-            if (!Array.isArray(syms)) return;
-            for (const s of syms) {
-                if (s && s.name) names.push(String(s.name));
-                if (s && s.children) walk(s.children);
-            }
-        }
-        walk(symbols);
-        return names;
-    }
-
-    // First attempt — may return empty if gopls hasn't analysed the file yet.
-    try {
-        const symbols = await NotesLspDocumentSymbols(fileAtCall);
-        if (state.currentFile !== fileAtCall) return;
-        const names = extractNames(symbols);
-        if (names.length > 0) {
-            lspSpellCheckExclusions.symbols = names;
-            applyLspSpellCheckExclusions();
-            return;
-        }
-    } catch {
-        // fall through to retry
-    }
-
-    // Retry after a short delay to give gopls time to finish analysing.
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    if (state.currentFile !== fileAtCall || state.lspOpenFile !== fileAtCall) return;
-
-    try {
-        const symbols = await NotesLspDocumentSymbols(fileAtCall);
-        if (state.currentFile !== fileAtCall) return;
-        const names = extractNames(symbols);
-        if (names.length > 0) {
-            lspSpellCheckExclusions.symbols = names;
-            applyLspSpellCheckExclusions();
-        }
-    } catch {
-        // LSP not available or request failed — degrade silently.
-    }
-}
-
-function scheduleLspDidChange() {
-    if (!state.currentFile || state.lspOpenFile !== state.currentFile || !isCurrentFileLspEligible()) {
-        return;
-    }
-
-    clearLspChangeTimer();
-    state.lspChangeTimer = setTimeout(async () => {
-        state.lspChangeTimer = null;
-        try {
-            await NotesLspChangeDocument(state.currentFile, elements.editor.value || '');
-            await requestLspInlayHints();
-        } catch (err) {
-            console.error('notes lsp change failed:', err);
-        }
-    }, LSP_CHANGE_DEBOUNCE_MS);
-}
-
 // ── typos-lsp spellchecking (main editor) ──────────────────────────────────
 //
 // When typos-lsp is available, eligible project files are spellchecked by it
 // instead of aspell, rendering with the same red wavy-underline chrome. aspell
 // remains the fallback (and is always used for form fields like the input box).
-
-async function openCurrentTyposDocument(content) {
-    if (!notesSpellCheckHandle) {
-        return;
-    }
-    if (!state.currentFile || !isCurrentFileLspEligible()) {
-        // Non-eligible files keep aspell.
-        notesSpellCheckHandle.setMode('aspell');
-        if (isMonacoActive()) {
-            monacoMainEditor.setTyposMisspellings([]);
-        }
-        return;
-    }
-
-    try {
-        const languageID = await ResolveNotesLspLanguage(state.currentFile);
-        const ok = await NotesTyposOpenDocument(state.currentFile, languageID || '', String(content || ''));
-        if (ok) {
-            state.typosOpenFile = state.currentFile;
-            notesSpellCheckHandle.setMode('external');
-            const diagnostics = state.currentFileUri ? (typosDiagnosticsStore.get(state.currentFileUri) || []) : [];
-            notesSpellCheckHandle.setMisspellings(typosDiagnosticsToMisspellings(diagnostics, getMainEditorValue()));
-        } else {
-            state.typosOpenFile = '';
-            notesSpellCheckHandle.setMode('aspell');
-            if (isMonacoActive()) {
-                monacoMainEditor.setTyposMisspellings([]);
-            }
-        }
-    } catch (err) {
-        state.typosOpenFile = '';
-        notesSpellCheckHandle.setMode('aspell');
-        if (isMonacoActive()) {
-            monacoMainEditor.setTyposMisspellings([]);
-        }
-        console.error('notes typos open failed:', err);
-    }
-}
-
-async function closeCurrentTyposDocument() {
-    if (state.typosChangeTimer) {
-        clearTimeout(state.typosChangeTimer);
-        state.typosChangeTimer = null;
-    }
-    const openFile = state.typosOpenFile;
-    state.typosOpenFile = '';
-    notesSpellCheckHandle?.setMode('aspell');
-    if (isMonacoActive()) {
-        monacoMainEditor.setTyposMisspellings([]);
-    }
-    if (!openFile) {
-        return;
-    }
-    try {
-        await NotesTyposCloseDocument(openFile);
-    } catch (err) {
-        console.error('notes typos close failed:', err);
-    }
-}
-
-function scheduleTyposDidChange() {
-    if (!state.typosOpenFile || state.typosOpenFile !== state.currentFile) {
-        return;
-    }
-    if (state.typosChangeTimer) {
-        clearTimeout(state.typosChangeTimer);
-    }
-    state.typosChangeTimer = setTimeout(async () => {
-        state.typosChangeTimer = null;
-        try {
-            await NotesTyposChangeDocument(state.currentFile, elements.editor.value || '');
-        } catch (err) {
-            console.error('notes typos change failed:', err);
-        }
-    }, LSP_CHANGE_DEBOUNCE_MS);
-}
 
 // Replace a textarea's value with formatted text, preserving the caret/selection
 // proportionally. Returns false when nothing changed.
@@ -6717,25 +6687,46 @@ function applyFormattedText(textarea, formatted, options = {}) {
     return true;
 }
 
+// Keeps the caret at the same proportional position in the formatted text.
+function applyFormattedMainDocument(formatted, source) {
+    const current = mainDocument.getValue();
+    if (typeof formatted !== 'string' || formatted.length === 0 || formatted === current) {
+        return;
+    }
+    const { start, end } = mainDocument.getSelection();
+    const ratio = current.length > 0 ? formatted.length / current.length : 1;
+    replaceMainDocumentText(formatted, {
+        source,
+        selectionStart: Math.min(Math.round(start * ratio), formatted.length),
+        selectionEnd: Math.min(Math.round(end * ratio), formatted.length),
+    });
+}
+
 // Unified formatter for the main editor: try the configured format command
 // (e.g. goimports) first, then fall back to LSP formatting. Invoked explicitly
 // by cmd/ctrl+s "save and format" and editor context menu actions.
 async function formatMainEditor({ notifyOnError = false } = {}) {
+    const doc = activeNotesDocument;
     if (!state.currentFile) {
         return;
     }
     if (state.viewMode !== 'editor' && state.viewMode !== 'swagger-edit') {
         return;
     }
+    if (activeNotesDocument?.context?.remoteLocation) {
+        if (notifyOnError) notifyTerminal('Formatting is unavailable in remote Notes', 'warn');
+        return;
+    }
     if (!isCurrentFileLspEligible()) {
         return;
     }
 
-    const content = elements.editor.value || '';
+    const content = mainDocument.getValue();
 
     // 1. Configured format command (e.g. goimports / ruff).
     try {
-        const result = await FormatNotesContent(state.currentFile, content, state.editorLanguage || '');
+        const result = await notesExecutionApi.formatNotesContent(state.currentFile, content, state.editorLanguage || '');
+        if (doc !== activeNotesDocument) return;
         if (result && result.HasFormatter) {
             const err = typeof result.Err === 'string' ? result.Err : '';
             if (err) {
@@ -6745,12 +6736,7 @@ async function formatMainEditor({ notifyOnError = false } = {}) {
                 return;
             }
             const formatted = typeof result.Code === 'string' ? result.Code : '';
-            if (applyFormattedText(elements.editor, formatted, {
-                source: 'format-command',
-                label: 'Format main editor (command)',
-            })) {
-                elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            applyFormattedMainDocument(formatted, 'format-command');
             return;
         }
     } catch (err) {
@@ -6768,6 +6754,11 @@ async function formatMainEditor({ notifyOnError = false } = {}) {
 // (e.g. goimports) first, then fall back to LSP formatting. Invoked explicitly
 // by cmd/ctrl+s "save and format" and LSP-mode toggle flows.
 async function formatJupyterBlock(blockId, { notifyOnError = false } = {}) {
+    const doc = activeNotesDocument;
+    if (activeNotesDocument?.context?.remoteLocation) {
+        if (notifyOnError) notifyTerminal('Formatting is unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) {
         return;
@@ -6781,7 +6772,8 @@ async function formatJupyterBlock(blockId, { notifyOnError = false } = {}) {
 
     // 1. Configured format command (snippet-aware, e.g. goimports / ruff).
     try {
-        const result = await FormatCodeBlock(state.currentFile, blockId, content, block.runtime);
+        const result = await notesExecutionApi.formatCodeBlock(state.currentFile, blockId, content, block.runtime);
+        if (doc !== activeNotesDocument) return;
         if (result && result.HasFormatter) {
             const goErr = typeof result.Err === 'string' ? result.Err : '';
             if (goErr) {
@@ -6809,7 +6801,7 @@ async function formatJupyterBlock(blockId, { notifyOnError = false } = {}) {
     // 2. Fall back to LSP formatting when no format command is configured.
     if (block.lspMode && block.lspFilePath) {
         try {
-            const result = await NotesLspFormat(block.lspFilePath);
+            const result = await notesLspApi.NotesLspFormat(block.lspFilePath);
             if (result && result.changed) {
                 const nextContent = String(result.content || '');
                 if (applyFormattedText(editableCode, nextContent, {
@@ -6843,7 +6835,7 @@ function scheduleTyposBlockChange(blockId, editableCode) {
     block.typosChangeTimer = setTimeout(async () => {
         block.typosChangeTimer = null;
         try {
-            await NotesTyposChangeDocument(block.typosFilePath, editableCode.value || '');
+            await notesLspApi.NotesTyposChangeDocument(block.typosFilePath, editableCode.value || '');
         } catch (err) {
             console.error('block typos change failed:', err);
         }
@@ -6852,15 +6844,12 @@ function scheduleTyposBlockChange(blockId, editableCode) {
 
 function setDirty(isDirty) {
     state.dirty = isDirty;
+    markActiveNotesTabDirty();
     const label = state.currentFile ? state.currentFile : 'No file selected';
     elements.status.textContent = isDirty ? `${label} (unsaved)` : label;
 }
 
 function focusActiveEditorForViewMode() {
-    if (!elements.editor && !isMonacoActive()) {
-        return;
-    }
-
     // Keep terminal ownership on app startup; ttyphoon.js will hand off when Notes is explicitly focused.
     if (window.terminalFocusedState === true) {
         return;
@@ -6895,30 +6884,23 @@ function focusActiveEditorForViewMode() {
         }
 
         if (isMonacoActive()) {
-            monacoMainEditor.focus();
-            return;
+            focusedView().editor.focus();
         }
-
-        if (!elements.editor) {
-            return;
-        }
-
-        elements.editor.focus({ preventScroll: true });
     }, 0);
 }
 
 function emitCurrentFileName() {
     const fileName = state.currentFile ? getPathFileName(state.currentFile) : '';
     app.dataset.currentFileName = fileName;
-    elements.currentFileTitle.textContent = fileName;
-    elements.currentFileTitle.hidden = !fileName;
     window.dispatchEvent(new CustomEvent('notes-current-file', {
         detail: { fileName }
     }));
     updateGitDiffTabForCurrentFile();
+    updateGitHistoryForCurrentFile();
 }
 
 function currentProjectRelativeGitPath() {
+    if (activeNotesDocument?.context?.remoteLocation) return '';
     const currentFile = String(state.currentFile || '').replaceAll('\\', '/');
     if (currentFile.startsWith('$PROJECT/')) {
         return currentFile.slice('$PROJECT/'.length);
@@ -6956,12 +6938,137 @@ function updateGitDiffTabForCurrentFile(status, projectRoot) {
     }
 }
 
+function updateGitHistoryForCurrentFile(status, projectRoot, force = false) {
+    const view = focusedView();
+    const doc = activeNotesDocument;
+    const root = state.currentFileProject || state.currentProjectRoot || projectRoot || notesGitPanel?.getCurrentRoot() || '';
+    const path = currentProjectRelativeGitPath();
+    const normalizeRoot = (value) => String(value || '').replaceAll('\\', '/').replace(/\/+$/, '');
+    if (projectRoot && root && normalizeRoot(projectRoot) !== normalizeRoot(root)) return;
+    const snapshot = status === undefined ? notesGitPanel?.getCachedStatus(root) : status;
+    if (detachedNotesWindow || !doc || !root || !path || (!snapshot && (state.viewMode !== 'history' || status === null))) {
+        view.gitFileHistory = null;
+        view.parts.tabHistory.style.display = 'none';
+        view.parts.history.replaceChildren();
+        if (state.viewMode === 'history' && (detachedNotesWindow || !doc || !root || !path || status === null)) {
+            setViewMode('viewer');
+        }
+        return;
+    }
+
+    const key = `${root}\0${path}`;
+    const previous = view.gitFileHistory?.key === key && view.gitFileHistory.doc === doc ? view.gitFileHistory : null;
+    const includeCommits = state.viewMode === 'history';
+    if (!force && previous && (!includeCommits || previous.includeCommits)) return;
+    const request = { key, doc, root, path, includeCommits, result: previous?.result };
+    view.gitFileHistory = request;
+    view.parts.tabHistory.style.display = previous?.result?.tracked ? '' : 'none';
+    if (!previous?.result?.tracked || includeCommits) {
+        view.parts.history.textContent = 'Loading history...';
+    }
+    const isCurrent = () => {
+        if (view.gitFileHistory !== request || !notesViews.has(view.id)) return false;
+        const stillShown = view === focusedView() ? doc === activeNotesDocument : view.shownDocumentKey === doc.key;
+        if (!stillShown) view.gitFileHistory = null;
+        return stillShown;
+    };
+    void GetGitFileHistory(root, path, includeCommits).then((history) => {
+        if (!isCurrent()) return;
+        request.result = history;
+        view.parts.tabHistory.style.display = history?.tracked ? '' : 'none';
+        if (includeCommits) renderGitFileHistory(view, request);
+        if (!history?.tracked && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            setViewMode('viewer');
+        } else if (history?.tracked && !includeCommits && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            updateGitHistoryForCurrentFile(undefined, undefined, true);
+        }
+    }).catch((error) => {
+        if (!isCurrent()) return;
+        view.parts.history.textContent = `Failed to load history: ${error?.message || error}`;
+        notifyTerminal(`Failed to load Git history: ${error?.message || error}`, 'error');
+        if (!previous?.result?.tracked && view === focusedView() && doc === activeNotesDocument && state.viewMode === 'history') {
+            setViewMode('viewer');
+        }
+    });
+}
+
+function renderGitFileHistory(view, request) {
+    const commits = request.result?.commits || [];
+    if (!commits.length) {
+        view.parts.history.textContent = 'No commits for this file';
+        return;
+    }
+    const table = document.createElement('table');
+    const head = table.createTHead().insertRow();
+    for (const label of ['Date', 'Time', 'Commit', 'Message', 'User']) {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = label;
+        head.appendChild(cell);
+    }
+    const body = table.createTBody();
+    for (const commit of commits) {
+        const row = body.insertRow();
+        row.dataset.committerEmail = commit.committerEmail || '';
+        const [dateText, timeText] = (commit.date || '').split(' ', 2);
+        const date = row.insertCell();
+        date.className = 'notes-history-date';
+        date.textContent = dateText;
+        const time = row.insertCell();
+        time.className = 'notes-history-time';
+        time.textContent = timeText || '';
+        const hash = document.createElement('button');
+        hash.type = 'button';
+        hash.className = 'notes-history-hash';
+        hash.textContent = commit.hash;
+        const compare = () => {
+            void (async () => {
+                if (notesGitPanel?.getCurrentRoot() !== request.root) {
+                    await notesGitPanel?.setProjectRoot(request.root);
+                }
+                await notesGitPanel?.setCompareBranch(commit.fullHash || commit.hash, commit.hash);
+            })().catch((error) => notifyTerminal(String(error?.message || error), 'error'));
+        };
+        hash.addEventListener('click', compare);
+        hash.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            showNotesGitCommitMenu({ root: request.root, commit, x: event.clientX, y: event.clientY, compare });
+        });
+        row.insertCell().appendChild(hash);
+        const message = row.insertCell();
+        message.className = 'notes-history-message';
+        message.textContent = commit.message || commit.subject || '';
+        const committer = row.insertCell();
+        committer.className = 'notes-history-committer';
+        committer.textContent = commit.committer || '';
+        if (commit.committerEmail) {
+            committer.addEventListener('mouseenter', (event) => {
+                updateSharedTooltipPointer(event.clientX, event.clientY);
+                void showSharedTooltip(escapeHtml(commit.committerEmail));
+            });
+            committer.addEventListener('mousemove', (event) => updateSharedTooltipPointer(event.clientX, event.clientY));
+            committer.addEventListener('mouseleave', closeSharedTooltip);
+        }
+    }
+    view.parts.history.replaceChildren(table);
+    const surface = `history:${view.id}`;
+    const documentPath = JSON.stringify(['git-file-history', request.root, request.path]);
+    void (async () => {
+        await NotesTableReconcile(surface, documentPath, []);
+        if (view.gitFileHistory !== request || !notesViews.has(view.id) || !view.parts.history.contains(table)) return;
+        setupNotesTableQueries(view.parts.history, surface, documentPath);
+    })().catch((error) => notifyTerminal(`Failed to initialize Git history queries: ${error?.message || error}`, 'error'));
+}
+
 function setViewMode(mode) {
-    if (activeGitDiff && elements.notesPanel.dataset.gitDiff === 'true') {
+    if (activeGitDiff && focusedView().root.dataset.gitDiff === 'true') {
         void closeNotesGitDiff();
     }
     // Determine the mode based on current file type.
-    if (mode === 'meta') {
+    if (mode === 'history') {
+        state.viewMode = 'history';
+    } else if (mode === 'meta') {
         state.viewMode = 'meta';
     } else if (mode === 'hex') {
         state.viewMode = 'hex';
@@ -6999,12 +7106,14 @@ function setViewMode(mode) {
     const isViewer = state.viewMode === 'viewer';
     const isHtmlView = state.viewMode === 'html-view';
     const isMeta = state.viewMode === 'meta';
+    const isHistory = state.viewMode === 'history';
     
     elements.tabEditor.setAttribute('aria-selected', isEditor ? 'true' : 'false');
     elements.tabHex.setAttribute('aria-selected', isHex ? 'true' : 'false');
     elements.tabViewer.setAttribute('aria-selected', (isViewer || isHtmlView) ? 'true' : 'false');
     elements.tabJupyter.setAttribute('aria-selected', isJupyter ? 'true' : 'false');
     elements.tabMeta.setAttribute('aria-selected', isMeta ? 'true' : 'false');
+    elements.tabHistory.setAttribute('aria-selected', isHistory ? 'true' : 'false');
     elements.tabDiff.setAttribute('aria-selected', 'false');
     
     const isStructuredEdit = state.currentFileType === 'json' && state.viewMode === 'swagger-edit';
@@ -7014,6 +7123,7 @@ function setViewMode(mode) {
     elements.htmlViewWrap.dataset.active = isHtmlView ? 'true' : 'false';
     elements.jupyterWrap.dataset.active = isJupyter ? 'true' : 'false';
     elements.metaWrap.dataset.active = isMeta ? 'true' : 'false';
+    elements.historyWrap.dataset.active = isHistory ? 'true' : 'false';
     elements.gitDiffWrap.dataset.active = 'false';
     
     // Swagger tabs
@@ -7045,16 +7155,15 @@ function setViewMode(mode) {
     if (state.currentFileType === 'csv') {
         elements.editorWrap.dataset.active = isCsvEdit ? 'true' : 'false';
         if (isCsvView || isCsvRun) {
-            renderCsvView(elements.editor.value, { interactive: isCsvRun });
+            renderCsvView(mainDocument.getValue(), { interactive: isCsvRun });
         }
     }
 
     // The main editor wrap is shared by code/markdown/json edit and csv edit.
     // Whenever it becomes visible, (lazily) create Monaco and lay it out against
-    // its now-visible box. Fall back to legacy decorations only when Monaco is
-    // disabled.
+    // its now-visible box.
     const editorWrapActive = elements.editorWrap.dataset.active === 'true';
-    if (state.useMonacoEditor && editorWrapActive) {
+    if (editorWrapActive) {
         void ensureMonacoVisibleAndLaidOut();
     } else if ((isEditor && usesCodeEditorDecorations()) || isStructuredEdit) {
         renderEditorDecorations();
@@ -7092,7 +7201,7 @@ function setEditorWrapMode(enabled) {
     state.markdownWrapMode = wrapEnabled;
     elements.editorShell.dataset.wrapMode = wrapEnabled ? 'true' : 'false';
     if (isMonacoActive()) {
-        monacoMainEditor.setWordWrap(wrapEnabled);
+        focusedView().editor.setWordWrap(wrapEnabled);
     }
     if (isGitDiffActive()) {
         notesGitDiffAdapter.setWordWrap(wrapEnabled);
@@ -7184,20 +7293,59 @@ function markMarkdownRunSourceBlocks(container, markdown, sourceOffset, source) 
     }
 }
 
+// The backend reference-counts LSP and typos opens, so block documents must be
+// released before their blocks are discarded; restored blocks reopen them.
+async function releaseJupyterBlockLspDocuments(blocks) {
+    const closes = [];
+    for (const block of Object.values(blocks || {})) {
+        if (block?.typosChangeTimer) {
+            clearTimeout(block.typosChangeTimer);
+            block.typosChangeTimer = null;
+        }
+        if (block?.lspFilePath) {
+            closes.push(notesLspApi.NotesLspCloseDocument(block.lspFilePath));
+        }
+        if (block?.typosFilePath) {
+            closes.push(notesLspApi.NotesTyposCloseDocument(block.typosFilePath));
+        }
+    }
+    await settleLspDocumentCloses(closes);
+}
+
+async function settleLspDocumentCloses(closes) {
+    const results = await Promise.allSettled(closes);
+    for (const result of results) {
+        if (result.status === 'rejected') {
+            console.error('Error closing LSP document:', result.reason);
+        }
+    }
+}
+
+let jupyterRenderSeq = 0;
+
 async function renderJupyterView() {
+    const renderSeq = ++jupyterRenderSeq;
+    const doc = activeNotesDocument;
+    const isCurrent = () => renderSeq === jupyterRenderSeq && doc === activeNotesDocument;
+
     // Reset jupyter state for the new render
+    const previousBlocks = state.jupyterCodeBlocks;
     state.jupyterCodeBlocks = {};
+    void releaseJupyterBlockLspDocuments(previousBlocks);
     state.jupyterBlockCounter = 0;
     
     const source = getMainEditorValue();
     const markdown = applyDocumentFrontmatter();
-    elements.jupyter.innerHTML = marked.parse(markdown);
+    setNotesMarkdown(elements.jupyter, markdown, doc);
     if (state.currentFileType === 'markdown') {
         markMarkdownRunSourceBlocks(elements.jupyter, markdown, source.length - markdown.length, source);
     }
     
     // Apply common markdown processing
     await processMarkdownContainer(elements.jupyter);
+    if (!isCurrent()) {
+        return;
+    }
 
     // Enable context menus on images
     enableImageContextMenus(elements.jupyter);
@@ -7219,16 +7367,19 @@ async function renderJupyterView() {
             console.warn('Table formula evaluation failed:', err);
         })
         .finally(() => {
+            if (!isCurrent()) {
+                return;
+            }
             setupInteractiveMarkdownTables(elements.jupyter, true);
 
             // Keep table horizontal scrolling local to each table rather than the whole section.
             wrapTablesForHorizontalScroll(elements.jupyter);
 
             // Enable column sorting on all tables
-            setupNotesTableQueries(elements.jupyter, 'jupyter', state.currentFile || '');
+            setupNotesTableQueries(elements.jupyter, 'jupyter', doc.path);
 
             elements.jupyter.classList.toggle('notes-table-wordwrap-on', state.markdownTableWordWrapMode);
-            void setupTableColumnResizing(elements.jupyter, state.markdownTableWordWrapMode, state.currentFile);
+            void setupTableColumnResizing(elements.jupyter, state.markdownTableWordWrapMode, doc.path);
 
             // Re-apply find highlights when Find tab is active in jupyter mode.
             if (elements.toolsTabFind?.getAttribute('aria-selected') === 'true' && state.findQuery && state.viewMode === 'jupyter') {
@@ -7313,11 +7464,13 @@ async function beginMarkdownRunBlockEdit(container, block) {
             return;
         }
         if (sourceApplied) {
+            // Restore through an edit, not a reset, so LSP and spellcheck see
+            // the original text again; then undo the edit's side effects.
+            replaceMainDocumentText(source, { source: 'notes-run-markdown-cancel' });
             if (state.autosaveTimer) {
                 clearTimeout(state.autosaveTimer);
                 state.autosaveTimer = null;
             }
-            setMainEditorValue(source);
             setDirty(wasDirty);
             state.viewTainted = wasViewTainted;
         }
@@ -7348,19 +7501,10 @@ async function beginMarkdownRunBlockEdit(container, block) {
         const nextText = textarea.value;
         if (nextText !== appliedText || !sourceApplied) {
             const rangeEnd = sourceApplied ? start + appliedText.length : end;
-            if (isMonacoActive()) {
-                suppressMonacoChange = true;
-                try {
-                    monacoMainEditor.replaceRange(start, rangeEnd, nextText, 'notes-run-markdown-edit');
-                } finally {
-                    suppressMonacoChange = false;
-                }
-                if (elements.editor) {
-                    elements.editor.value = monacoMainEditor.getValue();
-                }
-            } else {
-                setMainEditorValue(currentSource.slice(0, start) + nextText + currentSource.slice(rangeEnd));
-            }
+            mainDocument.replaceRange(start, rangeEnd, nextText, {
+                source: 'notes-run-markdown-edit',
+                preserveSelection: true,
+            });
             appliedText = nextText;
             sourceApplied = true;
             state.viewTainted = true;
@@ -7464,11 +7608,14 @@ function convertToJupyterCodeBlocks() {
             }
         });
         
-        const runTerminalBtn = document.createElement('button');
-        runTerminalBtn.type = 'button';
-        runTerminalBtn.className = 'jupyter-btn jupyter-run-terminal';
-        runTerminalBtn.textContent = 'Send to terminal';
-        runTerminalBtn.addEventListener('click', () => runCodeBlockInTerminal(blockId));
+        let runTerminalBtn = null;
+        if (!detachedNotesWindow) {
+            runTerminalBtn = document.createElement('button');
+            runTerminalBtn.type = 'button';
+            runTerminalBtn.className = 'jupyter-btn jupyter-run-terminal';
+            runTerminalBtn.textContent = 'Send to terminal';
+            runTerminalBtn.addEventListener('click', () => runCodeBlockInTerminal(blockId));
+        }
         
         const lspBtn = document.createElement('button');
         lspBtn.type = 'button';
@@ -7579,7 +7726,7 @@ function convertToJupyterCodeBlocks() {
         toolbar.appendChild(stopNotesBtn);
         toolbar.appendChild(lspBtn);
         toolbar.appendChild(copyBtn);
-        toolbar.appendChild(runTerminalBtn);
+        if (runTerminalBtn) toolbar.appendChild(runTerminalBtn);
         toolbar.appendChild(runtimeLink);
         
         const editableCode = document.createElement('textarea');
@@ -7902,6 +8049,7 @@ function convertToJupyterCodeBlocks() {
         codeEditor.appendChild(codeArea);
         wrapper.appendChild(codeEditor);
         wrapper.appendChild(outputWrapper);
+        restoreJupyterBlockRun(blockId, { runButton: runNotesBtn, stopButton: stopNotesBtn, outputWrapper, outputBlock });
 
         attachVimMode(editableCode, {
             mutationAdapter: notesMutationAdapter,
@@ -7925,6 +8073,10 @@ function convertToJupyterCodeBlocks() {
 }
 
 async function runCodeBlockInNotes(blockId) {
+    if (activeNotesDocument?.context?.remoteLocation) {
+        notifyTerminal('Code execution is unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
     
@@ -7951,9 +8103,13 @@ async function runCodeBlockInNotes(blockId) {
         outputBlock.textContent = '';
     }
     
+    const doc = activeNotesDocument;
+    doc.jupyterOutputs.set(blockId, []);
+    const runId = startJupyterRun(doc, blockId);
     try {
-        await RunNote(state.currentFile, blockId, block.currentContent, block.runtime);
+        await notesExecutionApi.runNote(doc.path, blockId, runId, block.currentContent, block.runtime);
     } catch (err) {
+        finishJupyterRun(runId);
         console.error('Error running code:', err);
         const outputBlock = elements.jupyter.querySelector(`[data-block-id="${blockId}"] .jupyter-output`);
         if (outputBlock) {
@@ -7974,10 +8130,13 @@ function scrollJupyterOutputToBottom(outputBlock) {
 }
 
 async function stopCodeBlockInNotes(blockId) {
-    try {
-        await StopNote(blockId);
-    } catch (err) {
-        console.error('Error stopping code:', err);
+    const runId = activeNotesDocument.runningJupyterBlocks.get(blockId);
+    if (runId) {
+        try {
+            await notesExecutionApi.stopNote(runId);
+        } catch (err) {
+            console.error('Error stopping code:', err);
+        }
     }
     
     // Toggle buttons back
@@ -7997,7 +8156,7 @@ async function runCodeBlockInTerminal(blockId) {
     }
     
     try {
-        await SendToTerminal(block.currentContent, block.runtime);
+        await notesExecutionApi.sendToTerminal(block.currentContent, block.runtime);
         window.dispatchEvent(new CustomEvent('ttyphoon-focus-terminal'));
     } catch (err) {
         console.error('Error sending to terminal:', err);
@@ -8006,6 +8165,11 @@ async function runCodeBlockInTerminal(blockId) {
 }
 
 async function toggleLspModeForBlock(blockId) {
+    const doc = activeNotesDocument;
+    if (activeNotesDocument?.context?.remoteLocation) {
+        notifyTerminal('Language services are unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
 
@@ -8023,7 +8187,8 @@ async function toggleLspModeForBlock(blockId) {
         block.currentContent = editableElement.value;
         
         try {
-            const result = await FormatCodeBlock(state.currentFile, blockId, block.currentContent, block.runtime);
+            const result = await notesExecutionApi.formatCodeBlock(state.currentFile, blockId, block.currentContent, block.runtime);
+            if (doc !== activeNotesDocument) return;
             const goErr = typeof result?.Err === 'string' ? result.Err : '';
 
             if (goErr) {
@@ -8050,12 +8215,12 @@ async function toggleLspModeForBlock(blockId) {
 
             if (formattedFilePath.length > 0) {
                 block.lspFilePath = formattedFilePath;
-                await NotesLspOpenDocument(formattedFilePath, '', block.currentContent);
+                await notesLspApi.NotesLspOpenDocument(formattedFilePath, '', block.currentContent);
 
                 // Enable typos-lsp spellchecking for this block, rendering with
                 // the same red wavy underline as aspell. Falls back to aspell.
                 try {
-                    const typosOk = await NotesTyposOpenDocument(formattedFilePath, '', block.currentContent);
+                    const typosOk = await notesLspApi.NotesTyposOpenDocument(formattedFilePath, '', block.currentContent);
                     const handle = jupyterSpellCheckHandles[blockId];
                     if (typosOk) {
                         block.typosFilePath = formattedFilePath;
@@ -8085,13 +8250,13 @@ async function toggleLspModeForBlock(blockId) {
         }
     } else if (block.lspFilePath) {
         try {
-            await NotesLspCloseDocument(block.lspFilePath);
+            await notesLspApi.NotesLspCloseDocument(block.lspFilePath);
         } catch (err) {
             console.error('Error closing LSP document for code block:', err);
         }
         if (block.typosFilePath) {
             try {
-                await NotesTyposCloseDocument(block.typosFilePath);
+                await notesLspApi.NotesTyposCloseDocument(block.typosFilePath);
             } catch (err) {
                 console.error('Error closing typos document for code block:', err);
             }
@@ -8113,9 +8278,10 @@ async function toggleLspModeForBlock(blockId) {
 }
 
 async function persistJupyterBlockState(blockId) {
+    const doc = activeNotesDocument;
     try {
-        const docCache = await GetDocumentCache(state.currentFile);
-        if (!docCache) return;
+        const docCache = await notesCacheApi.getDocument(doc.path, doc.context);
+        if (!docCache || doc !== activeNotesDocument) return;
 
         if (!docCache.jupyterBlockState) {
             docCache.jupyterBlockState = {};
@@ -8129,13 +8295,14 @@ async function persistJupyterBlockState(blockId) {
             };
         }
 
-        await SetDocumentCache(state.currentFile, docCache);
+        await notesCacheApi.setDocument(doc.path, docCache, doc.context);
     } catch (err) {
         console.error('Error persisting code block state:', err);
     }
 }
 
 async function restoreJupyterBlockState(blockId) {
+    const doc = activeNotesDocument;
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
 
@@ -8146,7 +8313,8 @@ async function restoreJupyterBlockState(blockId) {
     // saved state means we fall back to the LSP-availability default below.
     let savedLspMode = null;
     try {
-        const docCache = await GetDocumentCache(state.currentFile);
+        const docCache = await notesCacheApi.getDocument(doc.path, doc.context);
+        if (doc !== activeNotesDocument) return;
         const savedState = docCache?.jupyterBlockState?.[blockId];
         if (savedState) {
             if (typeof savedState.lspMode === 'boolean') {
@@ -8163,6 +8331,11 @@ async function restoreJupyterBlockState(blockId) {
     } catch (err) {
         console.error('Error restoring code block state:', err);
     }
+    if (doc !== activeNotesDocument) return;
+    if (doc.context?.remoteLocation) {
+        if (lspBtn) lspBtn.style.display = 'none';
+        return;
+    }
 
     // Determine whether an LSP server is available for this runtime. When none
     // is available, hide the LSP button entirely. When one is available, enable
@@ -8174,7 +8347,7 @@ async function restoreJupyterBlockState(blockId) {
         console.error('LSP availability check failed:', err);
     }
 
-    if (!lspBtn) return;
+    if (!lspBtn || doc !== activeNotesDocument) return;
 
     if (!lspAvailable) {
         lspBtn.style.display = 'none';
@@ -8196,7 +8369,12 @@ let fileIndexRefreshQueued = false;
 let fileIndexRoots = new Map();
 
 function normalizeFileIndexRoot(path) {
-    return String(path || '').replaceAll('\\', '/').replace(/\/+$/, '');
+    const root = String(path || '').replaceAll('\\', '/');
+    return root === '/' ? root : root.replace(/\/+$/, '');
+}
+
+function fileIndexRootKey(root, location = '') {
+    return `${location}\0${normalizeFileIndexRoot(root)}`;
 }
 
 function indexedFileList(context, roots) {
@@ -8204,13 +8382,59 @@ function indexedFileList(context, roots) {
     for (const [field, prefix, recursive] of [
         ['globalNotes', '$GLOBAL', false], ['userNotes', '$NOTES', false], ['projectRoot', '$PROJECT', true],
     ]) {
-        const snapshot = roots.get(normalizeFileIndexRoot(context[field]));
+        const location = field === 'projectRoot' ? context.remoteLocation || '' : '';
+        const snapshot = roots.get(fileIndexRootKey(context[field], location));
         if (!snapshot) continue;
-        for (const path of snapshot.files || []) {
+        const paths = new Set(snapshot.files || []);
+        for (const listing of snapshot.progress?.listings || []) {
+            for (const path of listing.files || []) paths.add(path);
+        }
+        for (const path of paths) {
             if (recursive || !/[\\/]/.test(path)) files.push(`${prefix}/${path}`);
         }
     }
     return files;
+}
+
+function indexedDirectories(category) {
+    if (category !== '$PROJECT' || !requestedFileContext) return [];
+    const snapshot = fileIndexRoots.get(fileIndexRootKey(
+        requestedFileContext.projectRoot, requestedFileContext.remoteLocation || '',
+    ));
+    if (!snapshot) return [];
+    const directories = new Map((snapshot.directories || []).map((directory) => [directory.path, directory]));
+    for (const listing of snapshot.progress?.listings || []) {
+        for (const path of listing.directories || []) {
+            if (!directories.has(path)) directories.set(path, { path, state: 'pending' });
+        }
+    }
+    for (const listing of snapshot.progress?.listings || []) {
+        if (listing.path) directories.set(listing.path, {
+            path: listing.path, state: listing.state, error: listing.error,
+        });
+    }
+    return Array.from(directories.values());
+}
+
+function mergeIndexProgress(previous, incoming) {
+    if (!incoming) return undefined;
+    const listings = new Map((!incoming.full && previous?.generation === incoming.generation ? previous.listings || [] : [])
+        .map((listing) => [listing.path, listing]));
+    for (const listing of incoming.listings || []) listings.set(listing.path, listing);
+    return { ...incoming, listings: Array.from(listings.values()) };
+}
+
+let fileIndexRenderQueued = false;
+function queueFileIndexRender() {
+    if (fileIndexRenderQueued) return;
+    fileIndexRenderQueued = true;
+    const context = requestedFileContext;
+    queueMicrotask(() => {
+        fileIndexRenderQueued = false;
+        if (!requestedFileContext || requestedFileContext !== context) return;
+        state.files = indexedFileList(requestedFileContext, fileIndexRoots);
+        void applyFileFilter();
+    });
 }
 
 function indexedFileStatus(roots) {
@@ -8232,7 +8456,16 @@ function renderFileIndexStatus(snapshot) {
     status.hidden = !busy && !problem;
     const label = busy ? 'Refreshing files'
         : snapshot.error || (snapshot.truncated ? 'File list truncated at the filesystem entry limit' : '');
-    status.title = label;
+    if (label) {
+        status.dataset.tooltip = label.split(/\r?\n/).filter((line) => line.trim())
+            .map((line) => `- ${escapeHtml(line).replace(
+                /[\\`*_[\]{}()#+.!|~-]/g,
+                (character) => `&#${character.charCodeAt(0)};`,
+            )}`).join('\n');
+    } else if (status.dataset.tooltip) {
+        delete status.dataset.tooltip;
+        closeSharedTooltip();
+    }
     status.setAttribute('aria-label', label);
     elements.list.setAttribute('aria-busy', busy ? 'true' : 'false');
 }
@@ -8255,12 +8488,12 @@ async function refreshFiles(options = {}) {
     try {
         const skipHistoryRestore = Boolean(options?.skipHistoryRestore);
         const previousWorkspaceKey = String(state.currentWorkspaceKey || '');
-        const context = options.context || await GetNotesContext();
+        const context = options.context || detachedNotesWindow?.context || await GetNotesContext();
         if (sequence !== fileListRefreshSequence) return;
         requestedFileContext = context;
         state.currentProjectRoot = context.projectRoot || '';
         const workspaceName = context.groupName || '';
-        const workspaceKey = `${String(state.currentProjectRoot || '')}::${String(workspaceName || '')}`;
+        const workspaceKey = `${String(context.remoteIdentity || '')}::${String(state.currentProjectRoot || '')}::${String(workspaceName || '')}`;
         const workspaceChanged = previousWorkspaceKey !== '' && previousWorkspaceKey !== workspaceKey;
         const workspaceScopedRefresh = previousWorkspaceKey === '' || workspaceChanged;
 
@@ -8268,7 +8501,11 @@ async function refreshFiles(options = {}) {
             clearTimeout(state.historyPositionTimer);
             state.historyPositionTimer = null;
             notesGitPanel?.setCommitsActive(false);
+            notesTabsWorkspace = null;
+            await closeBackgroundNotesTabs();
+            if (sequence !== fileListRefreshSequence) return;
         }
+        bindUnavailableNotesDocuments(context);
 
         state.currentWorkspaceName = String(workspaceName || '');
         state.currentWorkspaceKey = workspaceKey;
@@ -8285,15 +8522,31 @@ async function refreshFiles(options = {}) {
         const snapshot = await GetNotesFilesSnapshot(context, Boolean(options.refresh));
         if (sequence !== fileListRefreshSequence) return;
         renderFileIndexStatus(snapshot);
-        fileIndexRoots = new Map((snapshot.roots || []).map((root) => [normalizeFileIndexRoot(root.root), root]));
-        state.files = Array.isArray(snapshot.files) ? snapshot.files : [];
+        fileIndexRoots = new Map((snapshot.roots || []).map((root) => [fileIndexRootKey(root.root, root.location), root]));
+        state.files = fileIndexRoots.size > 0
+            ? indexedFileList(context, fileIndexRoots) : Array.isArray(snapshot.files) ? snapshot.files : [];
         state.filteredFiles = null;
         renderFileList();
+        const isCurrent = () => sequence === fileListRefreshSequence;
+        // A workspace's remembered tabs take the place of its history
+        // position.
+        const savedTabs = workspaceScopedRefresh && !detachedNotesWindow ? await GetNotesOpenTabs() : null;
+        if (!isCurrent()) return;
+        const hasSavedTabs = savedTabs?.workspace === state.currentWorkspaceName
+            && hasSavedNotesTabs(savedTabs);
         await loadProjectCache({
-            skipHistoryRestore: skipHistoryRestore || !workspaceScopedRefresh,
-            isCurrent: () => sequence === fileListRefreshSequence,
+            skipHistoryRestore: skipHistoryRestore || !workspaceScopedRefresh || hasSavedTabs,
+            isCurrent,
         });
-        if (sequence !== fileListRefreshSequence) return;
+        if (!isCurrent()) return;
+        if (workspaceScopedRefresh) {
+            if (hasSavedTabs) {
+                await restoreNotesOpenTabs(savedTabs, { loadActive: !skipHistoryRestore, isCurrent });
+                if (!isCurrent()) return;
+            }
+            notesTabsWorkspace = state.currentWorkspaceName;
+            saveNotesOpenTabs();
+        }
         await applyFileFilter();
 
         if (sequence !== fileListRefreshSequence) return;
@@ -8335,9 +8588,10 @@ function openWorkspaceWindowMenu(event) {
 elements.title.addEventListener('click', openWorkspaceWindowMenu);
 
 async function loadProjectCache(options = {}) {
+    const context = requestedFileContext;
     try {
         const skipHistoryRestore = Boolean(options?.skipHistoryRestore);
-        const cache = await GetProjectCache();
+        const cache = await notesCacheApi.getProject(context);
         if (options.isCurrent && !options.isCurrent()) return;
         const collapsed = cache?.FileListCollapsed?.[state.currentProjectRoot] || [];
         state.expandedFolders = {};
@@ -8347,40 +8601,55 @@ async function loadProjectCache(options = {}) {
         if (skipHistoryRestore) {
             return;
         }
-        const historyPosition = await NotesHistoryCurrentPosition();
+        const historyPosition = await notesHistoryApi.currentPosition(context);
         if (options.isCurrent && !options.isCurrent()) return;
         const historyDoc = historyPosition?.file || '';
         if (historyDoc) {
-            await loadFile(historyDoc);
+            await loadFile(historyDoc, { context });
             if (options.isCurrent && !options.isCurrent()) return;
             if (historyPosition.line > 1 && state.viewMode === editViewModeForCurrentFileType()) {
                 await ensureMonacoVisibleAndLaidOut();
                 jumpEditorToLine(historyPosition.line);
             }
         } else if (state.currentFile) {
-            await closeOpenLspDocument();
-            await closeCurrentTyposDocument();
             if (options.isCurrent && !options.isCurrent()) return;
-            state.currentFile = '';
-            state.currentFileUri = '';
-            state.currentFileProject = '';
-            state.currentFileType = 'markdown';
-            state.swaggerSpec = null;
-            state.swaggerRunAvailable = false;
-            emitCurrentFileName();
-            setMainEditorValue('');
-            clearHexSource();
-            clearVisibleLspDiagnostics();
-            hideLspHoverTooltip();
-            updateTabVisibility('markdown');
-            setViewMode('viewer');
-            await renderMarkdown();
-            await renderJupyterView();
-            setDirty(false);
+            await showNoNotesDocument();
         }
     } catch (err) {
         console.error('Failed to load project cache:', err);
     }
+}
+
+// Closes the active document and shows an empty editor.
+async function showNoNotesDocument() {
+    resetNotesLspViewState();
+    closeActiveNotesDocument();
+    state.swaggerSpec = null;
+    state.swaggerRunAvailable = false;
+    emitCurrentFileName();
+    setMainEditorValue('');
+    clearHexSource();
+    clearVisibleLspDiagnostics();
+    hideLspHoverTooltip();
+    updateTabVisibility('markdown');
+    setViewMode('viewer');
+    await renderMarkdown();
+    await renderJupyterView();
+    setDirty(false);
+}
+
+// Records what the view shows for the current document, so returning to the
+// document restores it. Skipped while a load has not yet put the document's
+// content in the editor, as the editor state would belong to another file.
+function rememberShownDocumentState() {
+    const key = activeNotesDocument?.key;
+    if (!state.currentFile || !key || focusedView().shownDocumentKey !== key) {
+        return;
+    }
+    focusedView().rememberDocument(key, {
+        viewMode: state.viewMode,
+        editorState: focusedView().editor?.saveViewState() ?? null,
+    });
 }
 
 function applyDocumentCache(documentCache, defaultMode) {
@@ -8388,7 +8657,12 @@ function applyDocumentCache(documentCache, defaultMode) {
         setEditorWrapMode(documentCache.WordWrap === true);
     }
 
-    setViewMode(documentCache?.DocumentTab || defaultMode);
+    const cachedMode = documentCache?.DocumentTab;
+    const history = focusedView().gitFileHistory;
+    setViewMode(cachedMode === 'history' && (detachedNotesWindow || !currentProjectRelativeGitPath()
+        || (history?.result && !history.result.tracked))
+        ? defaultMode : cachedMode || defaultMode);
+    if (state.viewMode === 'history') updateGitHistoryForCurrentFile();
     // The Tools panel open/closed state and selected tab are intentionally not
     // restored from cache. The panel keeps whatever state it already had; if the
     // active tab isn't available for the newly loaded document, select Find
@@ -8396,16 +8670,18 @@ function applyDocumentCache(documentCache, defaultMode) {
 }
 
 function saveProjectCache() {
+    const context = requestedFileContext;
+    const projectRoot = state.currentProjectRoot;
     const collapsed = Object.entries(state.expandedFolders)
         .filter(([, expanded]) => expanded === false)
         .map(([key]) => key);
-    GetProjectCache().then((cache) => {
+    notesCacheApi.getProject(context).then((cache) => {
         const updated = cache || { FileListCollapsed: {} };
         if (!updated.FileListCollapsed) {
             updated.FileListCollapsed = {};
         }
-        updated.FileListCollapsed[state.currentProjectRoot] = collapsed;
-        return SetProjectCache(updated);
+        updated.FileListCollapsed[projectRoot] = collapsed;
+        return notesCacheApi.setProject(updated, context);
     }).catch((err) => {
         console.error('Failed to save project cache:', err);
     });
@@ -8662,8 +8938,9 @@ function renderFileList() {
 
     const filteredFiles = getFilteredFiles();
     const hasActiveFilter = state.fileFilterQuery.trim() !== '';
+    const projectDirectories = hasActiveFilter ? [] : indexedDirectories('$PROJECT');
 
-    if (state.files.length === 0) {
+    if (state.files.length === 0 && projectDirectories.length === 0) {
         const empty = document.createElement('div');
         empty.id = 'notes-empty';
         empty.textContent = 'No notes found.';
@@ -8674,7 +8951,7 @@ function renderFileList() {
         return;
     }
 
-    if (filteredFiles.length === 0) {
+    if (filteredFiles.length === 0 && projectDirectories.length === 0) {
         const empty = document.createElement('div');
         empty.id = 'notes-empty';
         empty.textContent = 'No matching files.';
@@ -8710,11 +8987,12 @@ function renderFileList() {
     // Render each category
     Object.keys(categories).forEach((category) => {
         const files = categories[category];
-        if (files.length === 0) {
+        const directories = category === '$PROJECT' ? projectDirectories : [];
+        if (files.length === 0 && directories.length === 0) {
             return;
         }
 
-        const categoryTree = buildFileTree(files);
+        const categoryTree = buildFileTree(files, directories);
 
         const categoryExpanded = hasActiveFilter ? true : state.expandedCategories[category];
 
@@ -8774,8 +9052,15 @@ function toggleCategory(category) {
     renderFileList();
 }
 
-function toggleFolder(folderKey) {
-    state.expandedFolders[folderKey] = !(state.expandedFolders[folderKey] !== false);
+function toggleFolder(folderKey, currentlyExpanded, scanState) {
+    state.expandedFolders[folderKey] = !currentlyExpanded;
+    if (!currentlyExpanded && (scanState === 'pending' || scanState === 'loading') && requestedFileContext) {
+        const [category, ...parts] = getPathParts(folderKey);
+        void PrioritizeNotesDirectory(requestedFileContext, category, parts.join('/')).catch((err) => {
+            console.error('Failed to prioritize Notes directory:', err);
+            notifyTerminal('Unable to prioritize directory: ' + String(err), 'error');
+        });
+    }
     saveProjectCache();
     renderFileList();
 }
@@ -8805,7 +9090,7 @@ function collectFolderKeys(category, nodes) {
 // handler, which no longer keeps per-node tree references around after render).
 function getCategoryTreeNodes(category) {
     const files = getFilteredFiles().filter((file) => splitCategoryPath(file).category === category);
-    return buildFileTree(files);
+    return buildFileTree(files, state.fileFilterQuery.trim() ? [] : indexedDirectories(category));
 }
 
 function findFolderNodeByPath(nodes, path) {
@@ -8825,6 +9110,7 @@ function findFolderNodeByPath(nodes, path) {
 }
 
 async function openFileParentFolderContextMenu(file, x, y) {
+    const context = requestedFileContext;
     const { category, relativePath } = splitCategoryPath(file);
     if (!category) {
         return;
@@ -8836,23 +9122,34 @@ async function openFileParentFolderContextMenu(file, x, y) {
     const folderNode = folderPath ? findFolderNodeByPath(categoryNodes, folderPath) : null;
     const folderKey = folderPath ? `${category}${PRIMARY_PATH_SEPARATOR}${folderPath}` : category;
     const folderName = folderNode?.name || `${category} folders`;
-    const fileItems = [];
+    const fileItems = [{
+        title: 'Open in new window',
+        icon: 0xf2d0,
+        onSelect: () => void openNotesFileInNewWindow(file),
+    }];
     try {
-        const resolvedPath = await ResolveFilePath(file);
+        const resolvedPath = context?.remoteLocation ? '' : await resolveNotesFilePath(file);
+        if (context !== requestedFileContext) return;
         if (resolvedPath) {
             const fileUrl = `file://${String(resolvedPath).replaceAll('\\', '/')}`;
             const label = getPathFileName(file);
-            const actions = await GetHyperlinkMenuActions(fileUrl, label);
-            for (const action of actions || []) {
-                fileItems.push({
-                    title: String(action.title || ''),
-                    icon: Number(action.icon) || 0,
-                    onSelect: () => {
-                        RunHyperlinkMenuAction(fileUrl, label, String(action.action || '')).catch((err) => {
-                            notifyTerminal(`Failed to execute file action: ${err}`, 'error');
-                        });
-                    },
-                });
+            if (detachedNotesWindow) {
+                fileItems.push(...detachedNotesHyperlinkMenuItems(fileUrl, label, file));
+            } else {
+                const actions = await GetHyperlinkMenuActions(fileUrl, label);
+                if (context !== requestedFileContext) return;
+                for (const action of actions || []) {
+                    fileItems.push({
+                        title: String(action.title || ''),
+                        icon: Number(action.icon) || 0,
+                        onSelect: () => {
+                            if (context !== requestedFileContext) return;
+                            RunHyperlinkMenuAction(fileUrl, label, String(action.action || '')).catch((err) => {
+                                notifyTerminal(`Failed to execute file action: ${err}`, 'error');
+                            });
+                        },
+                    });
+                }
             }
         }
     } catch (err) {
@@ -8868,6 +9165,19 @@ async function openFileParentFolderContextMenu(file, x, y) {
         folderKey,
         fileItems,
     );
+}
+
+async function openNotesFileInNewWindow(file) {
+    try {
+        if (detachedNotesWindow) {
+            await OpenNotesDocumentWindowForWindow(file, detachedNotesWindow.id);
+        } else {
+            const context = requestedFileContext || await GetNotesContext();
+            await OpenNotesDocumentWindow(file, context);
+        }
+    } catch (err) {
+        notifyTerminal(`Failed to open document in a new window: ${err instanceof Error ? err.message : err}`, 'error');
+    }
 }
 
 function findFolderContextRowAbove(clientY) {
@@ -9008,6 +9318,7 @@ function openFolderTreeContextMenu(category, nodes, x, y, title = 'Folder action
 function updateTabVisibility(fileType) {
     updateToolsTabVisibility(fileType);
     updateGitDiffTabForCurrentFile();
+    updateGitHistoryForCurrentFile();
 
     if (fileType === 'error') {
         elements.tabMeta.style.display = '';
@@ -9151,7 +9462,7 @@ function renderStructViewTooLargeMessage() {
 }
 
 function renderSwaggerJsonView() {
-    if (!elements.swaggerView || !elements.editor) {
+    if (!elements.swaggerView) {
         return;
     }
 
@@ -9162,7 +9473,7 @@ function renderSwaggerJsonView() {
     }
 
     attachJsonViewerEditHandler(elements.swaggerView, commitStructuredViewerEdit);
-    renderJsonViewer(elements.swaggerView, state.swaggerSpec ?? (elements.editor.value || '{}'));
+    renderJsonViewer(elements.swaggerView, state.swaggerSpec ?? (mainDocument.getValue() || '{}'));
     state.swaggerViewCurrent = true;
 }
 
@@ -9209,7 +9520,7 @@ function isJsonStructuredFile(fileName) {
 }
 
 function formatStructuredEditorJson(pretty) {
-    const source = String(elements.editor?.value || '');
+    const source = mainDocument.getValue();
 
     try {
         const parsed = JSON.parse(source);
@@ -9217,14 +9528,7 @@ function formatStructuredEditorJson(pretty) {
             ? JSON.stringify(parsed, null, 2)
             : JSON.stringify(parsed);
 
-        notesMutationAdapter.replaceDocumentText(elements.editor, {
-            text: nextText,
-            selectionStart: Number(elements.editor.selectionStart) || 0,
-            selectionEnd: Number(elements.editor.selectionEnd) || 0,
-            source: 'structured-json-format',
-            label: pretty ? 'Format JSON (expand)' : 'Format JSON (minify)',
-            emit: true,
-        });
+        replaceMainDocumentText(nextText, { source: 'structured-json-format' });
     } catch {
         notifyTerminal('Cannot format invalid JSON content', 'warn');
     }
@@ -9391,7 +9695,7 @@ function validateKeyRename(root, path, nextKey) {
 
 async function commitStructuredViewerEdit({ editType, path, text }) {
     try {
-        const source = state.swaggerSpec ?? parseStructuredDocument(state.currentFile, elements.editor.value);
+        const source = state.swaggerSpec ?? parseStructuredDocument(state.currentFile, mainDocument.getValue());
         if (!source || !Array.isArray(path)) {
             return;
         }
@@ -9400,7 +9704,7 @@ async function commitStructuredViewerEdit({ editType, path, text }) {
         // is rewritten, preserving comments and formatting (and therefore git
         // diffs). Fall back to a whole-document re-serialise for any format
         // without a registered editor.
-        const originalText = elements.editor.value;
+        const originalText = mainDocument.getValue();
         const editor = getStructuredEditor(state.currentFile, originalText);
         let nextText;
 
@@ -9441,15 +9745,8 @@ async function commitStructuredViewerEdit({ editType, path, text }) {
             return;
         }
 
-        notesMutationAdapter.replaceDocumentText(elements.editor, {
-            text: nextText,
-            selectionStart: Number(elements.editor.selectionStart) || 0,
-            selectionEnd: Number(elements.editor.selectionEnd) || 0,
-            source: 'structured-edit',
-            label: 'Apply structured edit',
-            emit: true,
-        });
-        state.swaggerSpec = parseStructuredDocument(state.currentFile, elements.editor.value);
+        replaceMainDocumentText(nextText, { source: 'structured-edit' });
+        state.swaggerSpec = parseStructuredDocument(state.currentFile, mainDocument.getValue());
 
         state.swaggerRunAvailable = hasSwaggerKey(state.swaggerSpec);
         updateTabVisibility('json');
@@ -9505,7 +9802,7 @@ async function commitFrontmatterEdit({ editType, path, text }) {
             return;
         }
 
-        const raw = elements.editor?.value || '';
+        const raw = mainDocument.getValue();
         const match = raw.match(FRONTMATTER_RX);
         if (!match) {
             return;
@@ -9542,14 +9839,7 @@ async function commitFrontmatterEdit({ editType, path, text }) {
             return;
         }
 
-        notesMutationAdapter.replaceDocumentText(elements.editor, {
-            text: nextRaw,
-            selectionStart: Number(elements.editor.selectionStart) || 0,
-            selectionEnd: Number(elements.editor.selectionEnd) || 0,
-            source: 'frontmatter-edit',
-            label: 'Apply frontmatter edit',
-            emit: true,
-        });
+        replaceMainDocumentText(nextRaw, { source: 'frontmatter-edit' });
         // Re-parse the frontmatter and re-render the panel (this also clears the
         // inline editor that the viewer left in place after commit).
         applyDocumentFrontmatter();
@@ -9560,7 +9850,6 @@ async function commitFrontmatterEdit({ editType, path, text }) {
         console.error(err);
     }
 }
-
 
 function safeSwaggerInfoUrl(value) {
     if (typeof value !== 'string') {
@@ -9671,7 +9960,7 @@ function renderSwaggerUI() {
         return;
     }
 
-    const swaggerInfoEl = document.getElementById('notes-swagger-info');
+    const swaggerInfoEl = focusedView().parts.swaggerInfo;
     if (swaggerInfoEl) {
         const info = state.swaggerSpec.info || {};
         const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : '';
@@ -9899,6 +10188,7 @@ async function sendSwaggerRequest() {
     });
 
     const url = buildRequestUrl(state.swaggerSpec, state.swaggerSelectedEndpoint, parameters);
+    const doc = activeNotesDocument;
 
     try {
         const response = await SwaggerRequest({
@@ -9907,10 +10197,16 @@ async function sendSwaggerRequest() {
             headers,
             body,
         });
+        if (doc !== activeNotesDocument) {
+            return;
+        }
 
         elements.swaggerResponse.innerHTML = generateLiveResponseHTML(response);
         setupSwaggerResponseTabs();
     } catch (err) {
+        if (doc !== activeNotesDocument) {
+            return;
+        }
         elements.swaggerResponse.innerHTML = generateLiveResponseHTML({
             error: String(err?.message || err),
         });
@@ -10023,8 +10319,22 @@ function setupSwaggerTabSwitching() {
     });
 }
 
+let notesLoadSeq = 0;
+
+// Puts loaded text in the active document. Unchanged text is left alone, so a
+// document reopened from a background tab keeps its undo history.
+function loadDocumentText(text) {
+    if (mainDocument.getValue() !== normaliseLineEndings(text)) {
+        setMainEditorValue(text);
+    }
+}
+
 async function loadFile(file, options = {}) {
     if (!file) {
+        return;
+    }
+    if (options.document?.unavailable) {
+        notifyTerminal(`Remote note ${file} is unavailable until a connection to ${options.document.context.remoteHost} is available`, 'warn');
         return;
     }
 
@@ -10032,24 +10342,61 @@ async function loadFile(file, options = {}) {
         return;
     }
 
-    if (state.currentFile && state.currentFile !== file) {
+    // A newer load supersedes this one, and once this load has activated its
+    // document it stops if that document is no longer the active one.
+    const loadSeq = ++notesLoadSeq;
+    let loadedDocument = null;
+    const isStale = () => loadSeq !== notesLoadSeq
+        || (loadedDocument !== null && loadedDocument !== activeNotesDocument);
+
+    let context;
+    let project;
+    try {
+        context = options.document?.context || options.context || detachedNotesWindow?.context || await GetNotesContext();
+        project = options.document?.project ?? (detachedNotesWindow
+            ? await getNotesCurrentProject()
+            : context.projectRoot || '');
+    } catch (error) {
+        notifyTerminal(`Failed to load ${file}`, 'error');
+        console.error('Failed to capture Notes context:', error);
+        return;
+    }
+    if (isStale()) return;
+    const location = context.remoteLocation || '';
+    const nextKey = notesDocumentKey(file, project, location, context);
+
+    rememberShownDocumentState();
+
+    const previousDocument = activeNotesDocument;
+    if (state.currentFile && previousDocument.key !== nextKey) {
         saveDocumentCache();
+        // Background tabs are kept saved, so save pending edits now. A
+        // conflicted or deleted document keeps its edits until the user
+        // chooses.
+        if (state.dirty && savesNotesDocumentAutomatically(previousDocument)) {
+            clearTimeout(state.autosaveTimer);
+            state.autosaveTimer = null;
+            await saveFile();
+            if (isStale()) {
+                return;
+            }
+        }
+        flushDocumentChanges(previousDocument);
     }
 
     const skipDocumentCacheRestore = Boolean(options?.skipDocumentCacheRestore);
-    const keepFindTabOpen = Boolean(options?.keepFindTabOpen);
 
     state.suspendDocumentCacheSave = true;
 
-    if (state.currentFile && state.currentFile !== file) {
-        await closeOpenLspDocument();
-        await closeCurrentTyposDocument();
+    if (state.currentFile && previousDocument.key !== nextKey) {
+        // The previous document's LSP and typos registrations are released
+        // when it closes, on switching below.
+        resetNotesLspViewState();
         lspSpellCheckExclusions.symbols = [];
         lspSpellCheckExclusions.tokens = [];
         lspSpellCheckExclusions.keywords = [];
         notesSpellCheckHandle?.setExclusions([]);
         // Clear rendered diagnostics immediately while the new file loads.
-        state.currentFileUri = '';
         clearVisibleLspDiagnostics();
     }
 
@@ -10059,14 +10406,19 @@ async function loadFile(file, options = {}) {
     try {
         clearHexSource();
 
-        // Capture the current project context to prevent autosave issues if user switches projects
-        state.currentFileProject = await GetCurrentProject();
-        const documentCachePromise = skipDocumentCacheRestore
+        // The view's own memory of this document takes priority over the
+        // persisted cache, which records the mode last used in any view.
+        const rememberedView = skipDocumentCacheRestore
+            ? null
+            : focusedView().recallDocument(nextKey);
+        const documentCachePromise = (skipDocumentCacheRestore
             ? Promise.resolve(null)
-            : GetDocumentCache(file).catch((error) => {
+            : notesCacheApi.getDocument(file, context).catch((error) => {
                 console.error('Failed to load document cache:', error);
                 return null;
-            });
+            })).then((cache) => (rememberedView?.viewMode
+            ? { ...cache, DocumentTab: rememberedView.viewMode }
+            : cache));
 
         const loadingJsonByExtension = isStructuredDataFile(file);
         const loadingMarkdown = isMarkdownNotesFile(file);
@@ -10083,9 +10435,15 @@ async function loadFile(file, options = {}) {
 
         if (loadingImage) {
             const documentCache = await documentCachePromise;
-            state.currentFile = file;
+            if (isStale()) {
+                return;
+            }
+            loadedDocument = activateNotesDocument(file, { project, location, context });
             emitCurrentFileName();
             await refreshFileMetaMarkdown(file);
+            if (isStale()) {
+                return;
+            }
             state.currentFileType = 'image';
             setCodeEditorMode(false);
             elements.editorShell.dataset.fileType = 'image';
@@ -10095,14 +10453,15 @@ async function loadFile(file, options = {}) {
             applyDocumentCache(documentCache, 'image-view');
 
             await configureImagePreview(file, fileName);
+            if (isStale()) {
+                return;
+            }
 
             state.suspendDocumentCacheSave = false;
             saveDocumentCache();
             setDirty(false);
             renderFileList();
-            if (!keepFindTabOpen && elements.toolsTabFind?.getAttribute('aria-selected') === 'true') {
-                closeFindBar();
-            }
+            showDocumentFindState();
             return;
         }
 
@@ -10110,14 +10469,31 @@ async function loadFile(file, options = {}) {
             openStickyProgress(stickyId, `Loading ${fileName}… reading file`);
         }*/
 
-        const result = await GetFile(file);
-    const documentCache = await documentCachePromise;
+        const result = await getNotesFile(file, context);
+        const documentCache = await documentCachePromise;
+        if (isStale()) {
+            return;
+        }
 
-        state.currentFile = file;
-        state.currentFileUri = await resolveNotesFileUri(file);
+        const reopenedDocument = notesDocuments.get(file, project, location, context);
+        // A background tab whose save failed keeps its unsaved edits, as does
+        // the active document when reloaded after a rename.
+        const keepsUnsavedEdits = Boolean(reopenedDocument?.dirty)
+            && (reopenedDocument !== previousDocument || Boolean(options?.keepUnsavedEdits));
+        loadedDocument = activateNotesDocument(file, { project, location, context });
+        const fileUri = loadedDocument.location
+            ? `ttyphoon-remote://${encodeURIComponent(loadedDocument.location)}/${encodeURIComponent(file)}`
+            : await resolveNotesFileUri(file);
+        if (isStale()) {
+            return;
+        }
+        state.currentFileUri = fileUri;
         clearCurrentFileLspDiagnosticsCache();
         emitCurrentFileName();
         await refreshFileMetaMarkdown(file);
+        if (isStale()) {
+            return;
+        }
 
         if (result.error !== '') {
             if (stickyId) {
@@ -10132,8 +10508,14 @@ async function loadFile(file, options = {}) {
             return;
         }
 
-        const doc = result.contents;
         const isBinaryFile = Boolean(result.binary ?? result.text);
+        const doc = keepsUnsavedEdits && !isBinaryFile ? mainDocument.getValue() : result.contents;
+        // Edits that match the file on disk are no longer unsaved.
+        const diskMatchesEdits = keepsUnsavedEdits && !isBinaryFile
+            && normaliseLineEndings(result.contents) === doc;
+        if (diskMatchesEdits) {
+            loadedDocument.conflicted = false;
+        }
 
         if (isBinaryFile) {
             state.currentFileType = 'binary';
@@ -10154,11 +10536,10 @@ async function loadFile(file, options = {}) {
             }
 
             setDirty(false);
+            focusedView().shownDocumentKey = activeNotesDocument.key;
             renderFileList();
 
-            if (!keepFindTabOpen && elements.toolsTabFind?.getAttribute('aria-selected') === 'true') {
-                closeFindBar();
-            }
+            showDocumentFindState();
             return;
         }
 
@@ -10178,6 +10559,10 @@ async function loadFile(file, options = {}) {
             state.swaggerViewTooLarge = isStructViewTooLarge(doc);
             updateStickyProgress(stickyId, `Loading ${fileName}… parsing json`);
             await yieldToUI();
+            if (isStale()) {
+                closeStickyProgress(stickyId);
+                return;
+            }
             state.swaggerSpec = parseStructuredDocument(file, doc);
             state.swaggerRunAvailable = hasSwaggerKey(state.swaggerSpec);
 
@@ -10192,13 +10577,17 @@ async function loadFile(file, options = {}) {
             updateTabVisibility('json');
             
             // Set editor content (use regular editor with line numbers for JSON/YAML)
-            setMainEditorValue(doc || '');
+            loadDocumentText(doc || '');
             refreshEditorLanguage(file, doc || '');
             applyDocumentCache(documentCache, 'swagger-edit');
 
             // Render JSON tree view
             updateStickyProgress(stickyId, `Loading ${fileName}… rendering viewer`);
             await yieldToUI();
+            if (isStale()) {
+                closeStickyProgress(stickyId);
+                return;
+            }
             // Defer JSON/YAML tree render until the View tab is clicked; loadFile no longer eagerly renders it.
             state.swaggerViewCurrent = false;
             
@@ -10206,6 +10595,10 @@ async function loadFile(file, options = {}) {
             if (state.swaggerRunAvailable) {
                 updateStickyProgress(stickyId, `Loading ${fileName}… rendering run view`);
                 await yieldToUI();
+                if (isStale()) {
+                    closeStickyProgress(stickyId);
+                    return;
+                }
                 renderSwaggerUI();
             } else {
                 elements.swaggerResponse.innerHTML = '';
@@ -10229,13 +10622,19 @@ async function loadFile(file, options = {}) {
             updateTabVisibility('markdown');
 
             // Set editor content
-            setMainEditorValue(doc || '');
+            loadDocumentText(doc || '');
             refreshEditorLanguage(file, doc || '');
             applyDocumentCache(documentCache, 'viewer');
 
             // Render markdown views
             await renderMarkdown();
+            if (isStale()) {
+                return;
+            }
             await renderJupyterView();
+            if (isStale()) {
+                return;
+            }
         } else if (loadingHtml) {
             state.currentFileType = 'html';
             setCodeEditorMode(true);
@@ -10247,7 +10646,7 @@ async function loadFile(file, options = {}) {
             updateTabVisibility('html');
 
             // Set editor content
-            setMainEditorValue(doc || '');
+            loadDocumentText(doc || '');
             refreshEditorLanguage(file, doc || '');
             applyDocumentCache(documentCache, 'viewer');
 
@@ -10263,7 +10662,7 @@ async function loadFile(file, options = {}) {
             updateTabVisibility('csv');
 
             // Set editor content (raw text for Edit tab)
-            setMainEditorValue(doc || '');
+            loadDocumentText(doc || '');
             applyDocumentCache(documentCache, 'csv-view');
         } else {
             state.currentFileType = 'code';
@@ -10276,31 +10675,42 @@ async function loadFile(file, options = {}) {
             updateTabVisibility('code');
             
             // Set editor content
-            setMainEditorValue(doc || '');
+            loadDocumentText(doc || '');
             refreshEditorLanguage(file, doc || '');
             if (loadingSvg) {
                 await configureImagePreview(file, fileName);
+                if (isStale()) {
+                    return;
+                }
             }
             applyDocumentCache(documentCache, loadingSvg ? 'image-view' : 'editor');
         }
         
-        setDirty(false);
+        setDirty(keepsUnsavedEdits && !diskMatchesEdits);
+        focusedView().shownDocumentKey = activeNotesDocument.key;
+        focusedView().editor?.restoreViewState(rememberedView?.editorState);
         renderFileList();
 
         // JSON/YAML tree view render is deferred until the View tab is clicked (see swaggerViewCurrent).
 
-        // Clear active Find state when loading a new file.
-        if (!keepFindTabOpen && elements.toolsTabFind?.getAttribute('aria-selected') === 'true') {
-            closeFindBar();
-        }
+        showDocumentFindState();
 
         await refreshMainReservedWords(file);
+        if (isStale()) {
+            return;
+        }
         if (isCurrentFileLspEligible()) {
-            await openCurrentLspDocument(elements.editor.value || '');
+            await openCurrentLspDocument(mainDocument.getValue());
+            if (isStale()) {
+                return;
+            }
         }
 
         // Spellcheck via typos-lsp for eligible files (falls back to aspell).
-        await openCurrentTyposDocument(elements.editor.value || '');
+        await openCurrentTyposDocument(mainDocument.getValue());
+        if (isStale()) {
+            return;
+        }
 
         notesSpellCheckHandle?.check();
         state.suspendDocumentCacheSave = false;
@@ -10320,7 +10730,17 @@ async function loadFile(file, options = {}) {
 async function configureImagePreview(file, fileName, refresh = false) {
     // ResolveFilePath expands $NOTES/$PROJECT/etc variables the same way
     // GetFile does. The asset handler streams files to the webview.
-    const resolvedPath = await ResolveFilePath(file);
+    const doc = activeNotesDocument;
+    if (doc.location) {
+        elements.imageViewImg.removeAttribute('src');
+        elements.imageViewImg.alt = 'Remote image previews are unavailable until remote assets can be safely confined';
+        notifyTerminal(elements.imageViewImg.alt, 'warn');
+        return;
+    }
+    const resolvedPath = await resolveNotesFilePath(file);
+    if (doc !== activeNotesDocument) {
+        return;
+    }
     const previewPath = resolvedPath || file;
     const assetURL = notesAssetURL(previewPath);
     state.currentFileUri = filePathToUri(previewPath);
@@ -10335,30 +10755,53 @@ async function configureImagePreview(file, fileName, refresh = false) {
     enableImageContextMenus(elements.imageViewWrap);
 }
 
-async function saveFile() {
-    if (!state.currentFile) {
+// Saves a document, by default the active one. The document is captured when
+// the save starts, and only updated afterwards if it is still open.
+async function saveFile(doc = activeNotesDocument) {
+    if (!doc.path) {
         setStatus('Select a note before saving', true);
         return false;
     }
+    if (doc.conflicted) {
+        setStatus(`${doc.path} changed on disk: keep your edits or load the disk version first`, true);
+        return false;
+    }
 
+    const file = doc.path;
     try {
-        const file = state.currentFile;
-        const content = getMainEditorValue();
-        
+        const content = doc.buffer.getValue();
+
         // Use the saved project context to prevent overwrites if user switched projects
-        await SaveFile(file, content, state.currentFileProject || '');
-        if (state.lspOpenFile === state.currentFile && isCurrentFileLspEligible()) {
-            await NotesLspSaveDocument(state.currentFile);
+        await saveNotesFile(file, content, doc.project || '', doc.context);
+        maybeRefreshProjectFindAfterSave();
+        if (!isNotesDocumentOpen(doc)) {
+            return true;
         }
-        if (state.currentFile === file && state.currentFileType === 'markdown' && state.viewMode === 'editor') {
+        if (doc.deleted) {
+            doc.deleted = false;
+            renderAllNotesTabs();
+        }
+        if (doc.lspOpenFile === file) {
+            await notesLspApi.NotesLspSaveDocument(file);
+        }
+        if (doc !== activeNotesDocument) {
+            if (doc.buffer.getValue() === content) {
+                doc.dirty = false;
+                renderAllNotesTabs();
+            }
+            return true;
+        }
+        if (doc.fileType === 'markdown' && state.viewMode === 'editor') {
             applyDocumentFrontmatter();
             refreshToolsToC();
         }
-        setDirty(false);
-        maybeRefreshProjectFindAfterSave();
+        // Edits made while saving are still unsaved; their autosave is pending.
+        if (doc.buffer.getValue() === content) {
+            setDirty(false);
+        }
         return true;
     } catch (err) {
-        notifyTerminal(`Failed to save ${state.currentFile}`, 'error');
+        notifyTerminal(`Failed to save ${file}`, 'error');
         console.error(err);
         return false;
     }
@@ -10380,11 +10823,15 @@ async function saveAndFormat() {
     } catch (err) {
         console.error('format on save failed:', err);
     }
+    // Saving explicitly keeps the edits over a version changed on disk.
+    activeNotesDocument.conflicted = false;
+    renderAllNotesTabs();
     await saveFile();
 }
 
 function openDeletePrompt(file) {
     state.deletingFile = file;
+    state.deleteContext = captureNotesMutationContext();
     state.deleteConfirmAction = null;
     const fileName = getPathFileName(file);
     if (elements.deleteModalTitle) {
@@ -10403,6 +10850,7 @@ function openDeletePrompt(file) {
 // action (not just file deletion). `onConfirm` runs when the user confirms.
 function openConfirmPrompt({ title = 'Confirm', body = 'Are you sure?', confirmLabel = 'Delete', onConfirm = null }) {
     state.deletingFile = null;
+    state.deleteContext = null;
     state.deleteConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
     if (elements.deleteModalTitle) {
         setMarkdownModalHeading(elements.deleteModalTitle, title);
@@ -10420,6 +10868,7 @@ function closeDeletePrompt() {
     elements.deleteModal.dataset.open = 'false';
     elements.deleteModal.setAttribute('aria-hidden', 'true');
     state.deletingFile = null;
+    state.deleteContext = null;
     state.deleteConfirmAction = null;
 }
 
@@ -10445,26 +10894,43 @@ async function confirmDelete() {
     }
 
     const fileToDelete = state.deletingFile;
+    const capturedContext = state.deleteContext;
     const fileName = getPathFileName(fileToDelete);
-    const deletingCurrentFile = state.currentFile === fileToDelete;
-    const fileUri = state.currentFile === fileToDelete
-        ? state.currentFileUri
-        : await resolveNotesFileUri(fileToDelete);
-
-    state.mutatingFile = fileToDelete;
     try {
-        if (state.currentFile === fileToDelete) {
+        const context = await notesMutationContext(capturedContext);
+        const project = context.projectRoot || '';
+        const deletedKey = notesDocumentKey(fileToDelete, project, context.remoteLocation, context);
+        const openDocuments = notesDocuments.list().filter((doc) => doc.key === deletedKey);
+        const deletingDocument = activeNotesDocument.key === deletedKey && !state.dirty ? activeNotesDocument : null;
+        const fileUri = deletedKey.startsWith('\0ssh:') ? '' : deletingDocument
+            ? state.currentFileUri
+            : await resolveNotesFileUri(fileToDelete);
+        state.mutatingFile = fileToDelete;
+        if (deletingDocument && activeNotesDocument === deletingDocument) {
             await closeOpenLspDocument();
-            await closeCurrentTyposDocument();
+            if (activeNotesDocument === deletingDocument) await closeCurrentTyposDocument();
         }
-        await DeleteFile(fileToDelete);
+        await deleteNotesFile(fileToDelete, context);
         if (fileUri) {
             lspDiagnosticsStore.delete(fileUri);
         }
-        if (state.currentFile === fileToDelete) {
-            state.currentFile = '';
-            state.currentFileUri = '';
-            state.currentFileProject = '';
+        let deletingCurrentFile = deletingDocument && activeNotesDocument === deletingDocument && !deletingDocument.dirty;
+        for (const doc of openDocuments) {
+            if (isNotesDocumentOpen(doc) && (!deletingCurrentFile || doc !== deletingDocument)) {
+                await handleNotesDocumentDeleted(doc);
+            }
+        }
+        const tabIndex = focusedView().tabs.indexOf(deletedKey);
+        if (deletingCurrentFile) {
+            for (const view of notesViewList().filter((candidate) => candidate !== focusedView() && candidate.tabs.includes(deletedKey))) {
+                await closeNotesTab(view, deletedKey, { discard: true });
+            }
+            deletingCurrentFile = activeNotesDocument === deletingDocument && !deletingDocument.dirty;
+        }
+        let emptyDocument = null;
+        if (deletingCurrentFile) {
+            closeActiveNotesDocument();
+            emptyDocument = activeNotesDocument;
             state.lspHoverLastKey = '';
             emitCurrentFileName();
             setMainEditorValue('');
@@ -10472,13 +10938,22 @@ async function confirmDelete() {
             clearVisibleLspDiagnostics();
             hideLspHoverTooltip();
             await renderMarkdown();
-            setDirty(false);
+            if (activeNotesDocument === emptyDocument) setDirty(false);
+        } else if (deletingDocument && isNotesDocumentOpen(deletingDocument)) {
+            await handleNotesDocumentDeleted(deletingDocument);
         }
-        closeDeletePrompt();
+        if (state.deleteContext === capturedContext) closeDeletePrompt();
         await refreshFiles({ skipHistoryRestore: true });
-        if (deletingCurrentFile) {
-            const entry = await NotesHistoryCurrentPosition();
-            if (entry?.file && entry.file !== fileToDelete) {
+        if (deletingCurrentFile && activeNotesDocument === emptyDocument) {
+            // The next open tab takes over; with none, the surviving history
+            // position (ADR 0064).
+            const tabs = focusedView().tabs;
+            const neighbour = findNotesDocument(tabs[Math.min(tabIndex, tabs.length - 1)]);
+            const entry = neighbour ? null : await notesHistoryApi.currentPosition();
+            if (activeNotesDocument !== emptyDocument) return;
+            if (neighbour) {
+                await loadFile(neighbour.path, { document: neighbour });
+            } else if (entry?.file && entry.file !== fileToDelete) {
                 await loadFile(entry.file);
                 setViewMode(editViewModeForCurrentFileType());
                 await ensureMonacoVisibleAndLaidOut();
@@ -10507,23 +10982,6 @@ function openFindBar() {
         elements.findInput.focus();
         elements.findInput.select();
     }, 0);
-}
-
-function scrollEditorToSelection(editor, selectionStart) {
-    // Calculate which line the selection starts on and scroll to it
-    const text = editor.value;
-    const beforeSelection = text.substring(0, selectionStart);
-    const linesBefore = beforeSelection.split('\n').length - 1;
-    
-    // Get the line height from computed styles
-    const styles = window.getComputedStyle(editor);
-    const lineHeight = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.4;
-    
-    // Calculate the scroll position (subtract half viewport height to center the line)
-    const viewportHeight = editor.clientHeight;
-    const targetScrollTop = Math.max(0, (linesBefore * lineHeight) - (viewportHeight / 2));
-    
-    editor.scrollTop = targetScrollTop;
 }
 
 function closeFindBar() {
@@ -10743,13 +11201,8 @@ function updateReplaceInputClearButtonVisibility() {
 }
 
 function editorOffsetForLine(lineNumber) {
-    const editor = elements.editor;
-    if (!editor) {
-        return 0;
-    }
-
     const targetLine = Math.max(1, Number.parseInt(String(lineNumber), 10) || 1);
-    const text = String(editor.value || '');
+    const text = getMainEditorValue();
     let currentLine = 1;
     let offset = 0;
 
@@ -10767,10 +11220,6 @@ function editorOffsetForLine(lineNumber) {
 }
 
 function jumpEditorToLine(lineNumber) {
-    if (!elements.editor) {
-        return;
-    }
-
     const start = editorOffsetForLine(lineNumber);
     const text = getMainEditorValue();
     const nextBreak = text.indexOf('\n', start);
@@ -10778,48 +11227,37 @@ function jumpEditorToLine(lineNumber) {
     jumpEditorToOffset(start, nextBreak === -1 ? text.length : nextBreak);
 }
 
-// Reveals an offset in whichever editor surface is live. Notes is Monaco-only in
-// normal use, so writing to the hidden textarea alone has no visible effect.
-// Defaults to a collapsed caret; pass `end` to select a range.
+// Reveals an offset in Monaco, waiting for it if the editor is still being
+// created. Defaults to a collapsed caret; pass `end` to select a range.
 function jumpEditorToOffset(start, end = start) {
-    if (!elements.editor) {
-        return;
-    }
-
     setMainEditorSelectionRange(start, end);
 
     if (isMonacoActive()) {
-        monacoMainEditor.revealOffset(start);
-        monacoMainEditor.focus();
+        focusedView().editor.revealOffset(start);
+        focusedView().editor.focus();
         return;
     }
 
-    if (state.useMonacoEditor) {
-        const schedule = typeof requestAnimationFrame === 'function'
-            ? requestAnimationFrame
-            : (cb) => setTimeout(cb, 16);
+    const schedule = typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (cb) => setTimeout(cb, 16);
 
-        const tryRevealWhenReady = (remainingFrames) => {
-            if (isMonacoActive()) {
-                monacoMainEditor.setSelectionOffsets(start, end);
-                monacoMainEditor.revealOffset(start);
-                monacoMainEditor.focus();
-                return;
-            }
+    const tryRevealWhenReady = (remainingFrames) => {
+        if (isMonacoActive()) {
+            focusedView().editor.setSelectionOffsets(start, end);
+            focusedView().editor.revealOffset(start);
+            focusedView().editor.focus();
+            return;
+        }
 
-            if (remainingFrames > 0) {
-                schedule(() => tryRevealWhenReady(remainingFrames - 1));
-            }
-        };
+        if (remainingFrames > 0) {
+            schedule(() => tryRevealWhenReady(remainingFrames - 1));
+        }
+    };
 
-        // Monaco can be created/layouted asynchronously when editor view opens.
-        // Retry for a bit longer so grep-navigation still lands on the requested line.
-        tryRevealWhenReady(20);
-    }
-
-    const editor = elements.editor;
-    editor.focus();
-    scrollEditorToSelection(editor, start);
+    // Monaco can be created/layouted asynchronously when editor view opens.
+    // Retry for a bit longer so grep-navigation still lands on the requested line.
+    tryRevealWhenReady(20);
 }
 
 function maybeRefreshProjectFindAfterSave() {
@@ -10927,6 +11365,8 @@ async function runProjectFindSearch(query, options = {}) {
     cleanupProjectFindStreamListeners();
     renderProjectFindResults();
     renderFileList();
+    const requestID = `grep-${notesRunWindowID}-${searchSeq}`;
+    state.findFilesRequestID = requestID;
 
     const applyPreservedScrollPosition = () => {
         if (!preserveVirtualStart) {
@@ -10944,10 +11384,15 @@ async function runProjectFindSearch(query, options = {}) {
     };
 
     // Set up event listeners for streaming results
-    const onBatch = (batch) => {
+    const onBatch = (payload) => {
         if (state.findFilesSeq !== searchSeq) {
             return; // Ignore results from old searches
         }
+        if (String(payload?.windowID ?? '') !== String(notesRunWindowID)
+            || String(payload?.requestID ?? '') !== requestID) {
+            return;
+        }
+        const batch = payload.results;
         if (!Array.isArray(batch)) {
             return;
         }
@@ -10963,19 +11408,27 @@ async function runProjectFindSearch(query, options = {}) {
         scheduleFindFilesRender();
     };
 
-    const onError = (error) => {
+    const onError = (payload) => {
         if (state.findFilesSeq !== searchSeq) {
             return; // Ignore errors from old searches
         }
-        state.findFilesError = String(error || '');
+        if (String(payload?.windowID ?? '') !== String(notesRunWindowID)
+            || String(payload?.requestID ?? '') !== requestID) {
+            return;
+        }
+        state.findFilesError = String(payload?.error || '');
         state.findFilesBusy = false;
         cleanupProjectFindStreamListeners();
         scheduleFindFilesRender();
     };
 
-    const onDone = () => {
+    const onDone = (payload) => {
         if (state.findFilesSeq !== searchSeq) {
             return; // Ignore completion from old searches
+        }
+        if (String(payload?.windowID ?? '') !== String(notesRunWindowID)
+            || String(payload?.requestID ?? '') !== requestID) {
+            return;
         }
         state.findFilesLastExecutedSignature = searchSignature;
         state.findFilesBusy = false;
@@ -10991,7 +11444,7 @@ async function runProjectFindSearch(query, options = {}) {
         EventsOn('notesGrepError', onError);
         EventsOn('notesGrepDone', onDone);
 
-        NotesGrepStream(trimmed, {
+        await notesGrepApi.start(requestID, trimmed, {
             caseSensitive: state.findOptions.caseSensitive,
             regex: state.findOptions.regex,
             wholeWord: state.findOptions.wholeWord,
@@ -11009,10 +11462,15 @@ async function runProjectFindSearch(query, options = {}) {
 }
 
 function cleanupProjectFindStreamListeners() {
-    if (!state.findFilesStreamHandlers) {
-        return;
+    const requestID = state.findFilesRequestID;
+    state.findFilesRequestID = '';
+    if (requestID) {
+        Promise.resolve(notesGrepApi.cancel(requestID)).catch((err) => {
+            console.error('Failed to cancel Notes search:', err);
+        });
     }
 
+    if (!state.findFilesStreamHandlers) return;
     EventsOff('notesGrepBatch', 'notesGrepError', 'notesGrepDone');
     state.findFilesStreamHandlers = null;
 }
@@ -11104,10 +11562,9 @@ async function openProjectFindResult(item) {
         state.findFilesSelectedKey = `${file}:${Number.parseInt(String(item?.line), 10) || 1}`;
         renderProjectFindResults();
         renderFileList();
-        await NotesHistoryAddPosition(file, Number.parseInt(String(item?.line), 10) || 1);
+        await notesHistoryApi.addPosition(file, Number.parseInt(String(item?.line), 10) || 1);
         await loadFile(file, {
             skipDocumentCacheRestore: true,
-            keepFindTabOpen: true,
         });
         setViewMode(editViewModeForCurrentFileType());
         setToolsPanelCollapsed(false);
@@ -11126,7 +11583,8 @@ function isFindAvailableInCurrentMode() {
         && state.viewMode !== 'image-view'
     && state.viewMode !== 'html-view'
         && state.viewMode !== 'hex'
-        && state.viewMode !== 'meta';
+        && state.viewMode !== 'meta'
+        && state.viewMode !== 'history';
 }
 
 function updateFindAvailability() {
@@ -11158,7 +11616,7 @@ function updateFindAvailability() {
 }
 
 function isReplaceAvailableInCurrentMode() {
-    return Boolean(getActiveFindEditor());
+    return isMainEditorFindActive();
 }
 
 function updateReplaceAvailability() {
@@ -11205,7 +11663,7 @@ function buildFindPattern() {
 }
 
 function isMonacoFindProxyActive() {
-    return isMonacoActive() && Boolean(getActiveFindEditor());
+    return isMonacoActive() && isMainEditorFindActive();
 }
 
 function buildMonacoFindRequest() {
@@ -11236,8 +11694,7 @@ function getFindDocSearchSignature(query) {
 }
 
 function replaceCurrentMatch() {
-    const editorEl = getActiveFindEditor();
-    if (!editorEl && !isMonacoFindProxyActive()) {
+    if (!isMainEditorFindActive()) {
         return;
     }
 
@@ -11267,21 +11724,13 @@ function replaceCurrentMatch() {
         return;
     }
 
-    if (isMonacoFindProxyActive()) {
-        replaceMainEditorRange(match.start, match.end, replacement);
-    } else {
-        editorEl.focus();
-        editorEl.setSelectionRange(match.start, match.end);
-        editorEl.setRangeText(replacement, match.start, match.end, 'end');
-        editorEl.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    replaceMainEditorRange(match.start, match.end, replacement);
 
     performFind();
 }
 
 function replaceAllMatches() {
-    const editorEl = getActiveFindEditor();
-    if (!editorEl && !isMonacoFindProxyActive()) {
+    if (!isMainEditorFindActive()) {
         return;
     }
 
@@ -11290,9 +11739,7 @@ function replaceAllMatches() {
         return;
     }
 
-    const source = isMonacoFindProxyActive()
-        ? getMainEditorValue()
-        : String(editorEl.value || '');
+    const source = getMainEditorValue();
     if (!source) {
         return;
     }
@@ -11316,13 +11763,7 @@ function replaceAllMatches() {
         return;
     }
 
-    if (isMonacoFindProxyActive()) {
-        setMainEditorValue(next);
-        elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
-    } else {
-        editorEl.value = next;
-        editorEl.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    replaceMainDocumentText(next, { source: 'notes-find-replace-all' });
     performFind();
 }
 
@@ -11342,16 +11783,37 @@ function getActiveFindContainer() {
     return elements.preview;
 }
 
-function getActiveFindEditor() {
+function isMainEditorFindActive() {
     if (state.viewMode === 'editor') {
-        return elements.editor;
+        return true;
     }
 
     if (state.viewMode === 'swagger-edit') {
-        return state.currentFileType === 'json' ? elements.editor : null;
+        return state.currentFileType === 'json';
     }
 
-    return null;
+    return false;
+}
+
+// Shows the active document's Find query after a load (ADR 0100 question 10).
+// Matches are found again for the loaded content: here for the editor, and by
+// the rendered panes once they render. Project-search results are not tied to
+// a document, so they are left alone.
+function showDocumentFindState() {
+    clearHighlights();
+    state.findMatches = [];
+    state.findCurrentIndex = -1;
+    state.findDocLastExecutedSignature = '';
+    elements.findInput.value = state.findQuery;
+    updateFindInputClearButtonVisibility();
+    if (state.findQuery
+        && elements.toolsTabFind?.getAttribute('aria-selected') === 'true'
+        && isFindAvailableInCurrentMode()
+        && isMainEditorFindActive()) {
+        performFind();
+        return;
+    }
+    updateFindCounter();
 }
 
 function clearHighlights() {
@@ -11368,11 +11830,6 @@ function clearHighlights() {
             parent.normalize();
         });
     });
-
-    const activeEditor = getActiveFindEditor();
-    if (activeEditor) {
-        activeEditor.setSelectionRange(0, 0);
-    }
 }
 
 function performFind() {
@@ -11404,7 +11861,7 @@ function performFind() {
         return;
     }
 
-    if (getActiveFindEditor()) {
+    if (isMainEditorFindActive()) {
         findInEditor(findPattern);
     } else {
         findInRenderedPane(findPattern);
@@ -11425,7 +11882,7 @@ function findInEditor(findPattern) {
             return;
         }
 
-        const matches = monacoMainEditor.findMatches(request.query, {
+        const matches = focusedView().editor.findMatches(request.query, {
             isRegex: request.isRegex,
             matchCase: request.matchCase,
             limit: 10000,
@@ -11437,12 +11894,11 @@ function findInEditor(findPattern) {
         return;
     }
 
-    const editorEl = getActiveFindEditor();
-    if (!editorEl || !findPattern) {
+    if (!findPattern) {
         return;
     }
 
-    const text = String(editorEl.value || '');
+    const text = getMainEditorValue();
     let match;
     while ((match = findPattern.exec(text)) !== null) {
         if (!match[0]) {
@@ -11523,7 +11979,6 @@ function highlightCurrentMatch({ focusEditor = true } = {}) {
         return;
     }
 
-    const editorEl = getActiveFindEditor();
     if (isMonacoFindProxyActive()) {
         const match = state.findMatches[state.findCurrentIndex];
         if (!match) {
@@ -11531,27 +11986,16 @@ function highlightCurrentMatch({ focusEditor = true } = {}) {
         }
 
         if (focusEditor) {
-            monacoMainEditor.focus();
+            focusedView().editor.focus();
         }
-        monacoMainEditor.setSelectionOffsets(match.start, match.end);
-        monacoMainEditor.revealOffset(match.start);
+        focusedView().editor.setSelectionOffsets(match.start, match.end);
+        focusedView().editor.revealOffset(match.start);
         return;
     }
 
-    if (editorEl) {
+    if (isMainEditorFindActive()) {
         const match = state.findMatches[state.findCurrentIndex];
-
-        if (focusEditor) {
-            editorEl.focus();
-            editorEl.setSelectionRange(match.start, match.end);
-            // Ensure the editor scrolls to show the selection
-            scrollEditorToSelection(editorEl, match.start);
-        } else {
-            // Scroll to the match without permanently stealing focus.
-            // Set selection and scroll without permanently focusing the editor.
-            editorEl.setSelectionRange(match.start, match.end);
-            scrollEditorToSelection(editorEl, match.start);
-        }
+        setMainEditorSelectionRange(match.start, match.end);
     } else {
         const activeContainer = getActiveFindContainer();
         if (!activeContainer) {
@@ -11613,9 +12057,11 @@ function updateFindDocOptionButtons() {
 
 function openNewFilePrompt({ location = '$NOTES', name = '', pendingFile = null } = {}) {
     state.renamingFile = null;
+    state.filePromptContext = captureNotesMutationContext();
     state.pendingNewFile = pendingFile;
     elements.modal.dataset.open = 'true';
     elements.modal.setAttribute('aria-hidden', 'false');
+    elements.modalCreate.disabled = false;
     elements.modalInput.value = name;
     elements.modalLocation.textContent = location;
     elements.modalLocation.style.display = '';
@@ -11742,17 +12188,33 @@ async function openCreateGitWorktreePrompt(projectRoot) {
 
 async function createNotesGitWorktree(projectRoot, branch, worktreePath, createBranch) {
     const stickyId = `git-worktree-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await openStickyProgress(stickyId, 'Creating worktree');
+    if (detachedNotesWindow) {
+        setStatus('Creating Git worktree…', false);
+    } else {
+        await openStickyProgress(stickyId, 'Creating worktree');
+    }
     try {
         const worktree = await CreateGitWorktree(projectRoot, branch, worktreePath, createBranch);
-        await switchNotesGitWorktree(projectRoot, worktree.path || worktreePath);
-        closeStickyProgress(stickyId);
+        if (detachedNotesWindow) {
+            setStatus(`Created Git worktree at ${worktree.path || worktreePath}`, false);
+        } else {
+            await switchNotesGitWorktree(projectRoot, worktree.path || worktreePath);
+            closeStickyProgress(stickyId);
+        }
     } catch (error) {
-        closeStickyProgress(stickyId, String(error?.message || error), 'error');
+        const message = String(error?.message || error);
+        if (detachedNotesWindow) {
+            setStatus(message, true);
+        } else {
+            closeStickyProgress(stickyId, message, 'error');
+        }
     }
 }
 
 async function switchNotesGitWorktree(projectRoot, worktreePath) {
+    if (detachedNotesWindow) {
+        throw new Error('Switching Git worktrees is unavailable in detached Notes windows.');
+    }
     window.dispatchEvent(new CustomEvent('ttyphoon-focus-terminal'));
     await SwitchGitWorktree(projectRoot, worktreePath);
 }
@@ -11810,28 +12272,38 @@ function finishGitBranchPrompt(value) {
 async function openRenamePrompt(file, folder = false) {
     const source = String(file || '').trim();
     state.renamingFile = file;
+    const capturedContext = captureNotesMutationContext();
+    state.filePromptContext = capturedContext;
     state.renamingFolder = folder;
     state.pendingNewFile = null;
     elements.modal.dataset.open = 'true';
     elements.modal.setAttribute('aria-hidden', 'false');
+    elements.modalCreate.disabled = true;
     let location = '$NOTES';
     let name = source;
 
     try {
-        const resolved = await ResolveNoteLocation(source);
+        const context = await notesMutationContext(capturedContext);
+        const resolved = await resolveNotesLocation(source, context);
         const parsed = splitResolvedNoteLocation(resolved);
         location = parsed.location;
         name = parsed.name;
-    } catch {
-        location = '$NOTES';
-        name = source;
+    } catch (error) {
+        if (state.filePromptContext === capturedContext) {
+            notifyTerminal(`Failed to locate ${source}: ${error}`, 'error');
+            console.error(error);
+            closeNewFilePrompt();
+        }
+        return;
     }
+    if (state.filePromptContext !== capturedContext) return;
 
     elements.modalLocation.textContent = location;
     elements.modalLocation.style.display = '';
     elements.modalInput.value = name;
     setNotesModalTitle(folder ? 'Rename folder' : 'Rename note', true);
     elements.modalCreate.textContent = 'Rename';
+    elements.modalCreate.disabled = false;
     setTimeout(() => {
         elements.modalInput.focus();
         elements.modalInput.select();
@@ -11856,6 +12328,9 @@ function closeNewFilePrompt() {
         return;
     }
     state.pendingNewFile = null;
+    state.filePromptContext = null;
+    state.renamingFile = null;
+    elements.modalCreate.disabled = false;
     elements.modal.dataset.open = 'false';
     elements.modal.setAttribute('aria-hidden', 'true');
 }
@@ -11923,7 +12398,7 @@ function normalizeNotePath(rawName) {
 
 function splitResolvedNoteLocation(rawPath) {
     const source = String(rawPath || '').trim();
-    for (const location of NOTE_LOCATIONS) {
+    for (const location of [...NOTE_LOCATIONS, '$HOME']) {
         if (source === location) {
             return { location, name: '' };
         }
@@ -11936,10 +12411,11 @@ function splitResolvedNoteLocation(rawPath) {
         }
     }
 
-    return {
-        location: '$NOTES',
-        name: source,
-    };
+    if (source.startsWith('/')) {
+        const slash = source.lastIndexOf('/');
+        return { location: source.slice(0, slash) || '/', name: source.slice(slash + 1) };
+    }
+    return { location: '$NOTES', name: source };
 }
 
 function deriveImageExtension(mimeType) {
@@ -12138,6 +12614,36 @@ function getLinkTextFromAnchor(anchor) {
     return String(anchor.getAttribute('href') || '').trim();
 }
 
+function detachedNotesHyperlinkMenuItems(url, label, notesPath = '') {
+    const filePath = notesPath || fileUriToPath(url);
+    const actions = [
+        ['Open with default application', 0xf08e, () => BrowserOpenURL(url)],
+        ['Copy link to clipboard', CONTEXT_ICON_COPY, () => ClipboardSetText(url)],
+        ['Copy text to clipboard', CONTEXT_ICON_COPY, () => ClipboardSetText(label)],
+    ];
+    if (filePath) {
+        actions.unshift(['Edit file', 0xf044, async () => {
+            await loadFile(filePath);
+            setViewMode('editor');
+        }]);
+        actions.push(
+            ['Rename file', 0xf044, () => openRenamePrompt(filePath)],
+            ['Delete file', 0xf1f8, () => openDeletePrompt(filePath)],
+        );
+    }
+    return actions.map(([title, icon, action]) => ({
+        title,
+        icon,
+        onSelect: async () => {
+            try {
+                await action();
+            } catch (error) {
+                notifyTerminal(`Failed to execute link action: ${error instanceof Error ? error.message : error}`, 'error');
+            }
+        },
+    }));
+}
+
 async function openHyperlinkContextMenu(anchor) {
     if (!(anchor instanceof HTMLAnchorElement)) {
         return;
@@ -12152,6 +12658,11 @@ async function openHyperlinkContextMenu(anchor) {
     const label = getLinkTextFromAnchor(anchor);
 
     try {
+        if (detachedNotesWindow) {
+            const rect = anchor.getBoundingClientRect();
+            showNotesLocalMenu(detachedNotesHyperlinkMenuItems(absoluteUrl, label), rect.left, rect.bottom, 'Hyperlink action');
+            return;
+        }
         await DisplayHyperlinkMenu(absoluteUrl, label);
     } catch {
         setStatus('Failed to open hyperlink actions', true);
@@ -12191,9 +12702,8 @@ function getJsonEditableCopyText(editable) {
 }
 
 function getEditorSelectionText() {
-    const start = elements.editor.selectionStart;
-    const end = elements.editor.selectionEnd;
-    return elements.editor.value.slice(start, end);
+    const { start, end } = mainDocument.getSelection();
+    return mainDocument.getValue().slice(start, end);
 }
 
 function hasRenderedSelection(container) {
@@ -12261,11 +12771,20 @@ function createSaveCodeBlockMenuItem(code, language) {
         icon: 0xf0c7,
         onSelect: async () => {
             try {
-                const path = await SaveCodeDialog(codeBlockFilename(language));
+                const context = await notesMutationContext(captureNotesMutationContext());
+                const filename = codeBlockFilename(language);
+                const path = detachedNotesWindow
+                    ? await SaveCodeDialogForWindow(detachedNotesWindow.id, filename)
+                    : await SaveCodeDialog(filename);
                 if (!path) {
                     return;
                 }
-                await SaveFile(path, code, '');
+                const localContext = { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' };
+                if (detachedNotesWindow && !context.remoteLocation) {
+                    await saveNotesFile(path, code, '', context);
+                } else {
+                    await SaveFileForContext(path, code, '', localContext);
+                }
                 notifyTerminal(`Saved code block ${path}`, 'info');
             } catch (err) {
                 console.error('Failed to save code block:', err);
@@ -12342,7 +12861,7 @@ function ensureRenderedBlockCopyButton(block) {
     actions.className = 'notes-copy-block-actions';
 
     // Only code blocks (not blockquotes) can be meaningfully sent to a shell.
-    if (block.matches('pre')) {
+    if (block.matches('pre') && !detachedNotesWindow) {
         const terminalButton = document.createElement('button');
         terminalButton.type = 'button';
         terminalButton.className = 'notes-send-terminal-block-button';
@@ -12362,7 +12881,7 @@ function ensureRenderedBlockCopyButton(block) {
                 if (!runtime) {
                     throw new Error('Cannot determine the runtime; select one in Run mode');
                 }
-                await SendToTerminal(content, runtime);
+                await notesExecutionApi.sendToTerminal(content, runtime);
                 window.dispatchEvent(new CustomEvent('ttyphoon-focus-terminal'));
                 terminalButton.dataset.sent = 'true';
                 setTimeout(() => {
@@ -12455,7 +12974,7 @@ async function printCurrentDocument() {
     if (!printMarkdown && viewMode !== 'editor') {
         discardPrintDocument();
         closeSharedTooltip();
-        await WindowPrint();
+        await printNotesWindow();
         return;
     }
     const file = splitCategoryPath(state.currentFile);
@@ -12465,7 +12984,7 @@ async function printCurrentDocument() {
         filename: viewMode === 'editor' ? filename : '',
         renderMarkdown: printMarkdown ? renderPrintMarkdown : null,
         dismissMenu: closeSharedTooltip,
-        print: WindowPrint,
+        print: printNotesWindow,
     });
 }
 
@@ -12476,9 +12995,9 @@ function getCurrentDocumentContentsForAI() {
     if (fileType === 'image') {
         contents = String(elements.imageViewImg?.src || '').trim();
     } else if (fileType === 'binary') {
-        contents = String(state.hexSourceValue || elements.editor.value || '');
+        contents = String(state.hexSourceValue || mainDocument.getValue());
     } else {
-        contents = String(elements.editor.value || '');
+        contents = mainDocument.getValue();
     }
 
     if (!contents && fileType === 'meta') {
@@ -12494,6 +13013,10 @@ function getCurrentDocumentContentsForAI() {
 }
 
 async function askAIAboutCurrentDocument() {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     if (!state.currentFile) {
         setStatus('Open a document first', true);
         return;
@@ -12536,6 +13059,10 @@ async function askAIAboutCurrentDocument() {
 }
 
 async function askAIAboutImage(filename, dataURL) {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     const imageData = String(dataURL || '').trim();
     if (!/^data:image\/[a-zA-Z0-9.+-]+;base64,.+$/i.test(imageData)) {
         notifyTerminal('Unable to prepare this image for AI', 'warn');
@@ -12555,7 +13082,7 @@ async function askAIAboutImage(filename, dataURL) {
 }
 
 function openAISessionManagementModal() {
-    if (!elements.aiSettingsModal) {
+    if (detachedNotesWindow || !elements.aiSettingsModal) {
         return;
     }
 
@@ -13302,6 +13829,10 @@ function openAIModelPickerMenu() {
 }
 
 async function askAIFromToolbar() {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     setToolsPanelCollapsed(false);
     setToolsTab('ai');
     setAIPanelLive(true);
@@ -13315,6 +13846,10 @@ async function askAIFromToolbar() {
 }
 
 async function askAISkillsFromToolbar() {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     setToolsPanelCollapsed(false);
     setToolsTab('ai');
 
@@ -13651,7 +14186,7 @@ function initAIOutputContextMenu(container) {
                             source,
                             renderMarkdown: renderPrintMarkdown,
                             dismissMenu: closeSharedTooltip,
-                            print: WindowPrint,
+                            print: printNotesWindow,
                         });
                     })().catch(reportPrintError);
                 },
@@ -13857,7 +14392,7 @@ function initRenderedNotesContextMenu(container, viewMode) {
             ...wordWrapItems,
             ...insertItems,
             createFindMenuItem('Find'),
-            createAskAIDocumentMenuItem(),
+            ...(!detachedNotesWindow ? [createAskAIDocumentMenuItem()] : []),
             createPrintMenuItem('Print'),
         ];
 
@@ -14040,7 +14575,9 @@ function initStructuredDataTreeContextMenu(container, options = {}) {
             );
         }
 
-        menuItems.push({ title: '-' }, createAskAIDocumentMenuItem());
+        if (!detachedNotesWindow) {
+            menuItems.push({ title: '-' }, createAskAIDocumentMenuItem());
+        }
 
         showNotesLocalMenu(menuItems, e.clientX, e.clientY, menuTitle);
     });
@@ -14071,21 +14608,47 @@ async function createNewFile() {
             notifyTerminal('File name cannot be empty', 'warn');
             return;
         }
-
-        const useLocationSelector = elements.modalLocation.style.display !== 'none';
-        const fileName = useLocationSelector
-            ? await ComposeNoteLocationPath((elements.modalLocation.textContent || '$NOTES').trim(), name)
-            : name;
-
         const oldPath = state.renamingFile;
+        const capturedContext = state.filePromptContext;
         const oldPrefix = `${oldPath}${PRIMARY_PATH_SEPARATOR}`;
-        const renamingCurrent = state.currentFile === oldPath
-            || (state.renamingFolder && state.currentFile.startsWith(oldPrefix));
-        const renamedCurrent = renamingCurrent ? fileName + state.currentFile.slice(oldPath.length) : '';
-        state.mutatingFile = renamingCurrent ? state.currentFile : oldPath;
+        const renamingFolder = Boolean(state.renamingFolder);
+        const useLocationSelector = elements.modalLocation.style.display !== 'none';
+        const selectedLocation = (elements.modalLocation.textContent || '$NOTES').trim();
         try {
-            await RenameFile(oldPath, fileName);
-            if (state.renamingFolder) {
+            const context = await notesMutationContext(capturedContext);
+            const fileName = useLocationSelector ? await ComposeNoteLocationPath(selectedLocation, name) : name;
+            const project = context.projectRoot || '';
+            const location = context.remoteLocation || '';
+            const oldKey = notesDocumentKey(oldPath, project, location, context);
+            const oldResolved = notesDocumentPath(oldPath, project, location, context);
+            const expectedLocation = oldKey.startsWith('\0ssh:') ? location : '';
+            const prefix = oldResolved === '/' ? '/' : `${oldResolved}/`;
+            const renamedDocuments = notesDocuments.list().filter((doc) => {
+                if (doc.location !== expectedLocation) return false;
+                const resolved = notesDocumentPath(doc.path, doc.project, doc.location, doc.context);
+                return resolved === oldResolved || (renamingFolder && resolved.startsWith(prefix));
+            }).map((doc) => ({
+                doc, path: doc.path,
+                suffix: notesDocumentPath(doc.path, doc.project, doc.location, doc.context).slice(oldResolved.length),
+            }));
+            state.mutatingFile = oldPath;
+            state.mutatingFolder = renamingFolder ? oldPath : '';
+            for (const { doc } of renamedDocuments) {
+                if (doc.dirty) {
+                    if (!savesNotesDocumentAutomatically(doc)) {
+                        notifyTerminal(`Resolve unsaved changes in ${doc.path} before renaming`, 'warn');
+                        return;
+                    }
+                    clearTimeout(doc.autosaveTimer);
+                    doc.autosaveTimer = null;
+                    if (!await saveFile(doc) || doc.dirty) {
+                        notifyTerminal(`Save ${doc.path} before renaming`, 'warn');
+                        return;
+                    }
+                }
+            }
+            await renameNotesFile(oldPath, fileName, context);
+            if (renamingFolder) {
                 for (const key of Object.keys(state.expandedFolders)) {
                     if (key === oldPath || key.startsWith(oldPrefix)) {
                         state.expandedFolders[fileName + key.slice(oldPath.length)] = state.expandedFolders[key];
@@ -14094,17 +14657,31 @@ async function createNewFile() {
                 }
                 saveProjectCache();
             }
-            if (renamingCurrent) {
-                await loadFile(renamedCurrent);
+            for (const { doc, path, suffix } of renamedDocuments) {
+                if (!isNotesDocumentOpen(doc) || doc.path !== path) continue;
+                await settleLspDocumentCloses(releaseLspDocument(doc));
+                if (!isNotesDocumentOpen(doc) || doc.path !== path) continue;
+                const previousKey = doc.key;
+                doc.uri = '';
+                await notesDocuments.move(doc, fileName + suffix);
+                notesViewList().forEach((view) => view.renameDocument(previousKey, doc.key));
+            }
+            if (renamedDocuments.length > 0) {
+                syncWatchedNotesFiles();
+                renderAllNotesTabs();
+            }
+            if (renamedDocuments.some(({ doc }) => doc === activeNotesDocument)) {
+                await loadFile(activeNotesDocument.path, { keepUnsavedEdits: true, document: activeNotesDocument });
             }
             await refreshFiles({ skipHistoryRestore: true });
-            closeNewFilePrompt();
+            if (state.filePromptContext === capturedContext) closeNewFilePrompt();
             setStatus(`Renamed to ${fileName}`, false);
         } catch (err) {
             notifyTerminal(`Failed to rename ${state.renamingFolder ? 'folder' : 'file'}: ${err}`, 'error');
             console.error(err);
         } finally {
             state.mutatingFile = '';
+            state.mutatingFolder = '';
         }
         return;
     }
@@ -14115,40 +14692,46 @@ async function createNewFile() {
         return;
     }
 
-    const fileName = await ComposeNoteLocationPath(
-        (elements.modalLocation.textContent || '$NOTES').trim(),
-        name,
-    );
-
-    const exists = state.files.some((file) => file === fileName);
-    if (exists) {
-        closeNewFilePrompt();
-        await loadFile(fileName);
-        addHistoryPosition(fileName);
-        notifyTerminal(`${fileName} already exists`, 'warn');
-        return;
-    }
-
+    const capturedContext = state.filePromptContext;
+    const selectedLocation = (elements.modalLocation.textContent || '$NOTES').trim();
+    const pendingFile = state.pendingNewFile;
     try {
-        const pendingFile = state.pendingNewFile;
+        const context = await notesMutationContext(capturedContext);
+        const fileName = await ComposeNoteLocationPath(selectedLocation, name);
+        const sameContext = requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName', 'remoteLocation']
+            .every((field) => (context[field] || '') === (requestedFileContext[field] || ''));
+        const exists = (sameContext && state.files.includes(fileName))
+            || await NotesFileExistsForContext(fileName, context);
+        if (exists) {
+            if (state.filePromptContext === capturedContext) closeNewFilePrompt();
+            await loadFile(fileName, { context });
+            addHistoryPosition(fileName);
+            notifyTerminal(`${fileName} already exists`, 'warn');
+            return;
+        }
         if (pendingFile?.imageBase64) {
-            await SaveBinaryFile(fileName, pendingFile.imageBase64);
+            if (context.remoteLocation && isRemoteNotesPath(fileName)) {
+                notifyTerminal('Remote image paste is unavailable until remote assets can be safely confined', 'warn');
+                return;
+            }
+            await saveNotesBinaryFile(fileName, pendingFile.imageBase64, context);
         } else {
-            await SaveFile(fileName, pendingFile?.text || '', '');
+            await saveNotesFile(fileName, pendingFile?.text || '', '', context);
         }
         await refreshFiles();
-        await loadFile(fileName);
+        await loadFile(fileName, { context });
         addHistoryPosition(fileName);
         setViewMode('editor');
-        closeNewFilePrompt();
+        if (state.filePromptContext === capturedContext) closeNewFilePrompt();
         setStatus(`Created ${fileName}`, false);
     } catch (err) {
-        notifyTerminal(`Failed to create ${fileName}: ${err}`, 'error');
-        //console.error(err);
+        notifyTerminal(`Failed to create ${name}: ${err}`, 'error');
+        console.error(err);
     }
 }
 
 async function createAndOpenFile(filename, contents) {
+    const capturedContext = captureNotesMutationContext();
     const fileName = normalizeNotePath(filename);
     if (fileName === '') {
         setStatus('File name cannot be empty.', true);
@@ -14156,9 +14739,10 @@ async function createAndOpenFile(filename, contents) {
     }
 
     try {
-        await SaveFile(fileName, contents || '', '');
+        const context = await notesMutationContext(capturedContext);
+        await saveNotesFile(fileName, contents || '', '', context);
         await refreshFiles();
-        await loadFile(fileName);
+        await loadFile(fileName, { context });
         addHistoryPosition(fileName);
         //setViewMode('editor');
         setViewMode('viewer');
@@ -14171,8 +14755,11 @@ async function createAndOpenFile(filename, contents) {
 
 async function saveImageToFile(filename, dataURL) {
     try {
+        const context = await notesMutationContext(captureNotesMutationContext());
         // Open save dialog via Wails runtime API (through Go binding)
-        const savedPath = await SaveImageDialog(filename);
+        const savedPath = detachedNotesWindow
+            ? await SaveImageDialogForWindow(detachedNotesWindow.id, filename)
+            : await SaveImageDialog(filename);
         
         if (!savedPath) {
             return; // User cancelled
@@ -14186,7 +14773,12 @@ async function saveImageToFile(filename, dataURL) {
         }
         
         // Save the file
-        await SaveBinaryFile(savedPath, base64Data);
+        const localContext = { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' };
+        if (detachedNotesWindow && !context.remoteLocation) {
+            await saveNotesBinaryFile(savedPath, base64Data, context);
+        } else {
+            await SaveBinaryFileForContext(savedPath, base64Data, localContext);
+        }
         setStatus(`Image saved to ${savedPath}`, false);
     } catch (err) {
         notifyTerminal(`Failed to save image: ${err.message || err}`, 'error');
@@ -14195,15 +14787,37 @@ async function saveImageToFile(filename, dataURL) {
 }
 
 EventsOn("notesCreateAndOpen", params => {
+    if (detachedNotesWindow) return;
     createAndOpenFile(params.filename, params.contents);
 });
 
+function setNotesHost(host) {
+    elements.host.textContent = typeof host === 'string' ? host : '';
+    elements.host.hidden = !elements.host.textContent;
+}
+
+let notesHostRevision = 0;
+EventsOn('notesHostChanged', (host) => {
+    if (detachedNotesWindow) return;
+    notesHostRevision++;
+    setNotesHost(host);
+});
+if (detachedNotesWindow) {
+    setNotesHost(detachedNotesWindow.host);
+} else {
+    const revision = notesHostRevision;
+    void GetNotesHost().then((host) => {
+        if (revision === notesHostRevision) setNotesHost(host);
+    }).catch((err) => console.error('Failed to get Notes host:', err));
+}
+
 EventsOn("notesContextChanged", (context) => {
+    if (detachedNotesWindow) return;
     if (!context || typeof context !== 'object') return;
     if (activeGitDiff && context.projectRoot !== activeGitDiff.root) {
         closeNotesGitDiff();
     }
-    if (requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName']
+    if (requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName', 'remoteLocation', 'remoteHost', 'remoteHome', 'remoteIdentity']
         .every((field) => context[field] === requestedFileContext[field])) return;
     void refreshFiles({ context });
 });
@@ -14211,73 +14825,104 @@ EventsOn("notesContextChanged", (context) => {
 EventsOn('notesFileIndexChanged', (event) => {
     if (!event?.root || !requestedFileContext) return;
     const root = normalizeFileIndexRoot(event.root);
+    const location = event.location || '';
     if (!['projectRoot', 'globalNotes', 'userNotes'].some((field) =>
-        normalizeFileIndexRoot(requestedFileContext[field]) === root)) return;
-    const snapshot = fileIndexRoots.get(root);
+        normalizeFileIndexRoot(requestedFileContext[field]) === root
+        && (field === 'projectRoot' ? requestedFileContext.remoteLocation || '' : '') === location)) return;
+    const key = fileIndexRootKey(root, location);
+    const snapshot = fileIndexRoots.get(key);
     if (snapshot && event.revision <= snapshot.revision) return;
     if (fileListRefreshInFlight > 0 || !snapshot || !event.state || event.baseVersion !== snapshot.version
         || event.version < snapshot.version || event.version > snapshot.version + 1) {
         queueFileIndexRefresh();
         return;
     }
+    if (event.progress && !event.progress.full && Number.isInteger(event.progress.sequence)) {
+        const previous = snapshot.progress;
+        if (previous && event.progress.generation < previous.generation) return;
+        const sequence = previous?.generation === event.progress.generation ? previous.sequence || 0 : 0;
+        if (event.progress.sequence !== sequence + 1) {
+            queueFileIndexRefresh();
+            return;
+        }
+    }
     const files = new Set(snapshot.files || []);
     for (const path of event.removed || []) files.delete(path);
     for (const path of event.added || []) files.add(path);
-    fileIndexRoots.set(root, {
-        root: event.root, files: Array.from(files).sort(), version: event.version,
+    fileIndexRoots.set(key, {
+        root: event.root, location, files: Array.from(files).sort(), version: event.version,
         revision: event.revision, state: event.state, stale: event.stale,
         truncated: event.truncated, error: event.error,
+        directories: event.directories ?? snapshot.directories,
+        progress: mergeIndexProgress(snapshot.progress, event.progress),
     });
     renderFileIndexStatus(indexedFileStatus(fileIndexRoots));
-    if (event.version !== snapshot.version) {
+    if (event.version !== snapshot.version || event.progress || snapshot.progress || event.directories) {
         fileListRefreshSequence++;
-        state.files = indexedFileList(requestedFileContext, fileIndexRoots);
-        void applyFileFilter();
+        queueFileIndexRender();
     }
 });
 
-EventsOn("notesFileChanged", async () => {
-    if (!state.currentFile || state.currentFile === state.mutatingFile) {
-        return;
-    }
-
-    if (state.dirty) {
-        setStatus('File changed on disk but has unsaved edits in Notes', true);
-        return;
-    }
-
-    const shouldRestoreCaret = (state.viewMode === 'editor' || state.viewMode === 'swagger-edit') && !!elements.editor;
+// Reloads the active document from disk, keeping the editor caret roughly in
+// place.
+async function reloadActiveNotesDocument() {
+    const shouldRestoreCaret = state.viewMode === 'editor' || state.viewMode === 'swagger-edit';
     const previousSelection = shouldRestoreCaret
         ? {
-            start: Number(elements.editor.selectionStart) || 0,
-            end: Number(elements.editor.selectionEnd) || 0,
-            length: String(elements.editor.value || '').length,
-            hadFocus: document.activeElement === elements.editor,
+            ...mainDocument.getSelection(),
+            length: mainDocument.getValue().length,
+            hadFocus: Boolean(focusedView().parts.monacoEditor?.contains(document.activeElement)),
         }
         : null;
 
     try {
-        await loadFile(state.currentFile);
+        await loadFile(state.currentFile, { document: activeNotesDocument });
 
         if (previousSelection && (state.viewMode === 'editor' || state.viewMode === 'swagger-edit')) {
-            const nextLen = String(elements.editor.value || '').length;
+            const nextLen = mainDocument.getValue().length;
             const ratio = previousSelection.length > 0 ? nextLen / previousSelection.length : 1;
             const nextStart = Math.min(Math.round(previousSelection.start * ratio), nextLen);
             const nextEnd = Math.min(Math.round(previousSelection.end * ratio), nextLen);
 
-            if (previousSelection.hadFocus) {
-                elements.editor.focus();
+            mainDocument.setSelection(nextStart, nextEnd);
+            if (previousSelection.hadFocus && isMonacoActive()) {
+                focusedView().editor.focus();
             }
-            elements.editor.setSelectionRange(nextStart, nextEnd);
         }
     } catch (err) {
         setStatus(`Failed to reload ${state.currentFile}`, true);
         console.error(err);
     }
+}
+
+// The event names the open documents of the changed or deleted file. Without
+// names, the change is to the active document.
+EventsOn("notesFileChanged", async (event) => {
+    const keys = Array.isArray(event?.keys) ? event.keys : null;
+    if (!keys && detachedNotesWindow) return;
+    const docs = keys ? keys.map(findNotesDocument).filter(Boolean) : [activeNotesDocument];
+    for (const doc of docs) {
+        if (event?.deleted && doc.path && !isNotesPathMutating(doc.path)) {
+            await handleNotesDocumentDeleted(doc);
+        } else {
+            await handleNotesDocumentChangedOnDisk(doc);
+        }
+    }
 });
 
-EventsOn("notesShowLspOptions", async () => {
-    if (!isCurrentFileLspEligible() || !elements.editor) {
+EventsOn("remoteNotesStateChanged", (event) => {
+    if (event?.location && activeNotesDocument?.context?.remoteLocation
+        && event.location !== activeNotesDocument.context.remoteLocation) return;
+    if (event?.state === 'offline') {
+        notifyTerminal(event.error
+            ? `Remote Notes is offline: ${event.error}`
+            : 'Remote Notes is offline', 'warn');
+    }
+});
+
+EventsOn("notesShowLspOptions", async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
+    if (!isCurrentFileLspEligible()) {
         notifyTerminal("No Language Server Protocol (LSP) is not supported for this file type", "warn");
         return;
     }
@@ -14288,13 +14933,14 @@ EventsOn("notesShowLspOptions", async () => {
         return;
     }
 
-    const rect = elements.editor.getBoundingClientRect();
+    const rect = focusedView().parts.monacoEditor.getBoundingClientRect();
     const x = Math.max(rect.left + 24, Math.min(rect.right - 24, rect.left + rect.width / 2));
     const y = Math.max(rect.top + 24, Math.min(rect.bottom - 24, rect.top + rect.height / 2));
     await showEditorLspOptionsMenu(x, y);
 });
 
-EventsOn("notesRunLspFormatDocument", async () => {
+EventsOn("notesRunLspFormatDocument", async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     if (!isCurrentFileLspEligible()) {
         notifyTerminal("No Language Server Protocol (LSP) is not supported for this file type", "warn");
         return;
@@ -14309,7 +14955,8 @@ EventsOn("notesRunLspFormatDocument", async () => {
     await formatCurrentLspDocument();
 });
 
-EventsOn("notesRunLspGoToSymbol", async () => {
+EventsOn("notesRunLspGoToSymbol", async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     if (!isCurrentFileLspEligible()) {
         notifyTerminal("No Language Server Protocol (LSP) is not supported for this file type", "warn");
         return;
@@ -14324,7 +14971,8 @@ EventsOn("notesRunLspGoToSymbol", async () => {
     await goToCurrentLspSymbol();
 });
 
-EventsOn("notesRunLspGoToWorkspaceSymbol", async () => {
+EventsOn("notesRunLspGoToWorkspaceSymbol", async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     if (!isCurrentFileLspEligible()) {
         notifyTerminal("Language Server Protocol (LSP) is not supported for this file type", "warn");
         return;
@@ -14339,28 +14987,35 @@ EventsOn("notesRunLspGoToWorkspaceSymbol", async () => {
     await goToWorkspaceLspSymbol();
 });
 
+// Output is recorded for the document that started the run, and shown if that
+// document is active.
 EventsOn("noteRun", (data) => {
-    const { blockId, output, isError } = data;
+    if (String(data?.windowID ?? '') !== String(notesRunWindowID)) return;
+    const { runId, output, isError } = data;
+    const run = jupyterRuns.get(String(runId ?? ''));
+    if (!run) return;
+    const { doc, blockId } = run;
+    const text = String(output ?? '');
+    const isErr = String(isError) === 'true';
+    if (!doc.jupyterOutputs.has(blockId)) {
+        doc.jupyterOutputs.set(blockId, []);
+    }
+    doc.jupyterOutputs.get(blockId).push({ text, isError: isErr });
+    if (doc !== activeNotesDocument) return;
 
     const outputBlock = elements.jupyter.querySelector(`[data-block-id="${blockId}"] .jupyter-output`);
     if (!outputBlock) return;
-
-    const text = String(output ?? '');
-    const isErr = String(isError) === 'true';
-
-    if (outputBlock.childNodes.length > 0 && text.length > 0 && text[0] !== '\n' && text[0] !== '\r') {
-        outputBlock.appendChild(document.createTextNode('\n'));
-    }
-
-    const span = document.createElement('span');
-    span.className = isErr ? 'jupyter-output-line-error' : 'jupyter-output-line';
-    span.textContent = text;
-    outputBlock.appendChild(span);
+    appendJupyterOutput(outputBlock, text, isErr);
     scrollJupyterOutputToBottom(outputBlock);
 });
 
 EventsOn("noteComplete", (data) => {
-    const { blockId } = data;
+    if (String(data?.windowID ?? '') !== String(notesRunWindowID)) return;
+    const run = finishJupyterRun(String(data?.runId ?? ''));
+    if (!run || run.doc !== activeNotesDocument) return;
+    const { blockId } = run;
+    // A newer run of the same block is still in progress.
+    if (run.doc.runningJupyterBlocks.has(blockId)) return;
 
     // Toggle buttons back to Run
     const runBtn = elements.jupyter.querySelector(`[data-block-id="${blockId}"] .jupyter-run-notes`);
@@ -14404,7 +15059,7 @@ function isAIToolsTabActive() {
 
 function setToolsTab(tabName) {
     const nextTab = String(tabName || '').trim().toLowerCase();
-    if (!nextTab) {
+    if (!nextTab || (detachedNotesWindow && ['ai', 'git'].includes(nextTab))) {
         return;
     }
 
@@ -14443,7 +15098,7 @@ function saveDocumentCache() {
 
     // Only the document view mode is persisted. The Tools panel open/closed
     // state and selected tab are deliberately not cached.
-    SetDocumentCache(state.currentFile, {
+    notesCacheApi.setDocument(state.currentFile, {
         DocumentTab: state.viewMode || '',
         ToolsOpen: false,
         ToolsTab: '',
@@ -14454,6 +15109,10 @@ function saveDocumentCache() {
 }
 
 function clearAIOutput() {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     const shouldStick = state.aiStickToBottom || isAIOutputNearBottom();
     aiPipelineFormatter.clear();
     scheduleAIPromptJumpRefresh();
@@ -14490,6 +15149,10 @@ let aiCompletionRevealPending = false;
 // Tells Go whether the panel is following live output; guarded so stale
 // generated bindings can't throw.
 function setAIPanelLive(live) {
+    if (detachedNotesWindow) {
+        return;
+    }
+
     state.aiPanelLive = Boolean(live);
     try {
         if (typeof SetAIPanelLive === 'function') {
@@ -14826,19 +15489,28 @@ const aiPipelineFormatter = createAIPipelineFormatter(elements.aiOutput, {
     ) || 10,
 });
 
+function onMainWindowAIEvent(eventName, handler) {
+    if (!detachedNotesWindow) {
+        EventsOn(eventName, handler);
+    }
+}
+
 // Event emitted by Go when an AI job begins (before first chunk)
-EventsOn("aiJobStart", (title) => {
+onMainWindowAIEvent("aiJobStart", (title) => {
+    if (detachedNotesWindow) return;
     startAIStreamJob(title);
 });
 
 // Event emitted by Go when an AI job finishes
-EventsOn("aiJobFinish", (payload) => {
+onMainWindowAIEvent("aiJobFinish", (payload) => {
+    if (detachedNotesWindow) return;
     const runId = Number(payload?.runId);
     if (Number.isSafeInteger(runId) && runId > 0 && runId !== aiActiveRunId) return;
     void finishAIJob(payload);
 });
 
-EventsOn("aiStreamBlock", (payload) => {
+onMainWindowAIEvent("aiStreamBlock", (payload) => {
+    if (detachedNotesWindow) return;
     const runId = Number(payload?.runId);
     if (runId !== aiActiveRunId || !payload?.blockId) {
         return;
@@ -14858,7 +15530,8 @@ EventsOn("aiStreamBlock", (payload) => {
     }
 });
 
-EventsOn("aiToolStateChanged", (payload) => {
+onMainWindowAIEvent("aiToolStateChanged", (payload) => {
+    if (detachedNotesWindow) return;
     const name = String(payload?.name || '');
     const stateValue = String(payload?.state || '');
     const tool = state.aiToolsList.find(item => item?.name === name);
@@ -14875,7 +15548,8 @@ EventsOn("aiToolStateChanged", (payload) => {
 });
 
 // Intercept ttyphoon://ai/... links rendered anywhere in the notes UI
-document.addEventListener('ttyphoon-ai-prompt', async (e) => {
+if (!detachedNotesWindow) document.addEventListener('ttyphoon-ai-prompt', async (e) => {
+    if (detachedNotesWindow) return;
     const prompt = e.detail?.prompt;
     if (!prompt) {
         return;
@@ -14911,7 +15585,8 @@ function markAIToolPermissionResolved(requestId, decision, anchor) {
     }
 }
 
-EventsOn('aiToolPermissionResolved', (payload) => {
+onMainWindowAIEvent('aiToolPermissionResolved', (payload) => {
+    if (detachedNotesWindow) return;
     const requestId = String(payload?.requestId || '');
     const decision = String(payload?.decision || '');
     if (requestId && decision) {
@@ -14919,14 +15594,16 @@ EventsOn('aiToolPermissionResolved', (payload) => {
     }
 });
 
-EventsOn('aiToolPermissionResolutionError', (payload) => {
+onMainWindowAIEvent('aiToolPermissionResolutionError', (payload) => {
+    if (detachedNotesWindow) return;
     const message = String(payload?.error || 'Could not resolve tool access request');
     notifyTerminal(message, 'error');
 });
 
 // Access-request options rendered in the AI panel output (see
 // agent.RequestToolPermission) resolve here rather than via a native/context menu.
-document.addEventListener('ttyphoon-ai-tool-permission', async (e) => {
+if (!detachedNotesWindow) document.addEventListener('ttyphoon-ai-tool-permission', async (e) => {
+    if (detachedNotesWindow) return;
     const requestId = String(e.detail?.requestId || '');
     const decision = String(e.detail?.decision || '');
     const anchor = e.detail?.anchor;
@@ -14953,31 +15630,43 @@ document.addEventListener('ttyphoon-ai-tool-permission', async (e) => {
     }
 });
 
-document.addEventListener('ttyphoon-ai-user-question', async (e) => {
+if (!detachedNotesWindow) document.addEventListener('ttyphoon-ai-user-question', async (e) => {
+    if (detachedNotesWindow) return;
     const requestId = String(e.detail?.requestId || '');
-    const answer = String(e.detail?.answer || '');
+    let answer = String(e.detail?.answer || '');
+    const mode = String(e.detail?.mode || '');
     const anchor = e.detail?.anchor;
-    if (!requestId || !answer) {
+    if (!requestId) {
         return;
     }
 
-    if (elements.aiOutput) {
-        Array.from(elements.aiOutput.querySelectorAll('a')).forEach((link) => {
-            const href = link.getAttribute('href') || '';
-            if (href.startsWith('ttyphoon://ai-user-question') && href.includes(`request=${requestId}`)) {
-                link.classList.add('ai-user-question-resolved');
-                link.removeAttribute('href');
-            }
+    if (mode === 'text') {
+        answer = await openTextPrompt({
+            title: 'Your answer',
+            confirmLabel: 'Submit',
+            placeholder: 'Enter your answer',
         });
+        if (answer === null || answer.trim() === '') {
+            return;
+        }
     }
-    if (anchor instanceof HTMLElement) {
-        anchor.classList.add('ai-user-question-chosen');
-    }
+    if (!answer) return;
 
     const resolveUserQuestion = typeof ResolveAIUserQuestion === 'function' ? ResolveAIUserQuestion : null;
-
     try {
         await resolveUserQuestion(requestId, answer);
+        if (elements.aiOutput) {
+            Array.from(elements.aiOutput.querySelectorAll('a')).forEach((link) => {
+                const href = link.getAttribute('href') || '';
+                if (href.startsWith('ttyphoon://ai-user-question') && href.includes(`request=${requestId}`)) {
+                    link.classList.add('ai-user-question-resolved');
+                    link.removeAttribute('href');
+                }
+            });
+        }
+        if (anchor instanceof HTMLElement) {
+            anchor.classList.add('ai-user-question-chosen');
+        }
     } catch (err) {
         notifyTerminal('Failed to resolve user question', 'error');
         console.error(err);
@@ -14987,6 +15676,7 @@ document.addEventListener('ttyphoon-ai-user-question', async (e) => {
 // Event emitted by Go after the user selects a file from the ViewFileInNotes menu.
 // Opens the file and selects the first (default) tab for the file type.
 EventsOn('viewFileInNotesOpen', async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     const file = typeof payload === 'string' ? payload : String(payload?.file || payload?.filename || '');
     const line = typeof payload === 'object' ? Number.parseInt(String(payload?.line), 10) || 1 : 1;
     if (!file) return;
@@ -15002,6 +15692,7 @@ EventsOn('viewFileInNotesOpen', async (payload) => {
 
 // Event emitted by Go to open a file directly in the Edit tab.
 EventsOn('viewFileInNotesEdit', async (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     const file = typeof payload === 'string' ? payload : String(payload?.file || payload?.filename || '');
     const line = typeof payload === 'object' ? Number.parseInt(String(payload?.line), 10) || 1 : 1;
     if (!file) return;
@@ -15018,6 +15709,7 @@ EventsOn('viewFileInNotesEdit', async (payload) => {
 
 // Event listener for generic file action dialog (rename or delete any file link)
 EventsOn('fileActionDialog', (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
     const action = typeof payload === 'object' ? payload.action : '';
     const filePath = typeof payload === 'object' ? payload.filePath : '';
     
@@ -15452,18 +16144,10 @@ async function ensureNotesGitDiffAdapter() {
             if (activeGitDiff?.diff?.readOnly) {
                 return;
             }
-            const text = String(value || '');
-            if (elements.editor.value !== text) {
-                elements.editor.value = text;
-                elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            replaceMainDocumentText(String(value || ''), { source: 'notes-git-diff-edit' });
         },
         onSelectionChange: (start, end, activeOffset) => {
-            elements.editor.selectionStart = Number(start) || 0;
-            elements.editor.selectionEnd = Number(end) || Number(start) || 0;
-            if (isMonacoActive()) {
-                monacoMainEditor.setSelectionOffsets(start, end);
-            }
+            mainDocument.setSelection(start, end);
             scheduleHistoryPosition(state.currentFile, activeOffset);
         },
         onPaste: (event) => {
@@ -15473,7 +16157,7 @@ async function ensureNotesGitDiffAdapter() {
             if (state.viewMode !== 'editor' || state.currentFileType !== 'markdown') {
                 return false;
             }
-            void pasteFromGoClipboard(elements.editor, true);
+            void pasteFromGoClipboard(null, true);
             return true;
         },
         onContextMenu: (event) => {
@@ -15500,9 +16184,8 @@ async function openNotesGitDiff({ root, file, diff }) {
         await closeOpenLspDocument();
         await closeCurrentTyposDocument();
         clearVisibleLspDiagnostics();
+        activateNotesDocument(notesFilePath, { project: root });
         state.currentFileUri = '';
-        state.currentFileProject = root;
-        state.currentFile = notesFilePath;
         state.currentFileType = 'code';
         elements.editorShell.dataset.fileType = 'code';
         state.swaggerSpec = null;
@@ -15520,12 +16203,7 @@ async function openNotesGitDiff({ root, file, diff }) {
             return;
         }
     }
-    await NotesHistoryAddPosition(notesFilePath, 1);
-
-    if (!state.useMonacoEditor) {
-        notifyTerminal('The selected file is open; side-by-side Git diff requires Monaco.', 'warn');
-        return;
-    }
+    await notesHistoryApi.addPosition(notesFilePath, 1);
 
     activeGitDiff = { root, file, diff, notesFilePath };
     setNotesGitDiffTabActive(true);
@@ -15576,7 +16254,7 @@ async function closeNotesGitDiff() {
 
 function setNotesGitDiffTabActive(active) {
     const isActive = active === true;
-    elements.notesPanel.dataset.gitDiff = isActive ? 'true' : 'false';
+    focusedView().root.dataset.gitDiff = isActive ? 'true' : 'false';
     elements.gitDiffWrap.dataset.active = isActive ? 'true' : 'false';
     elements.tabDiff.style.display = activeGitDiff ? '' : 'none';
     const tabs = elements.tabs.querySelectorAll('[role="tab"]');
@@ -15594,6 +16272,34 @@ async function checkoutNotesGitBranch(root, branch, create = false) {
     }
 }
 
+function runNotesGitAction(root, action, parameters = {}) {
+    if (detachedNotesWindow) {
+        return Promise.resolve({
+            error: 'Interactive Git actions are unavailable in detached Notes windows.',
+        });
+    }
+    return RunGitAction(root, action, parameters);
+}
+
+async function showNotesGitRefInfo(root, name, isTag) {
+    if (detachedNotesWindow) {
+        const markdown = await GetGitRefInfo(root, name, isTag);
+        const kind = isTag ? 'tag' : 'branch';
+        await showMarkdownModal(markdown, `git-${kind}:${name}`);
+        return;
+    }
+    await ShowGitRefInfo(root, name, isTag);
+}
+
+async function showNotesGitWorktreeInfo(root, worktreePath) {
+    if (detachedNotesWindow) {
+        const markdown = await GetGitWorktreeInfo(root, worktreePath);
+        await showMarkdownModal(markdown, `git-worktree:${worktreePath}`);
+        return;
+    }
+    await ShowGitWorktreeInfo(root, worktreePath);
+}
+
 function notifyGitTransfer(output, successMessage) {
     if (output.error) {
         notifyTerminal(output.stderr || output.stdout || output.error, 'error');
@@ -15604,13 +16310,26 @@ function notifyGitTransfer(output, successMessage) {
 
 async function createNotesGitTagWorktree(root, tag, worktreePath) {
     const stickyId = `git-tag-worktree-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await openStickyProgress(stickyId, 'Creating worktree');
+    if (detachedNotesWindow) {
+        setStatus('Creating Git worktree…', false);
+    } else {
+        await openStickyProgress(stickyId, 'Creating worktree');
+    }
     try {
         const worktree = await CreateGitTagWorktree(root, tag, worktreePath);
-        await switchNotesGitWorktree(root, worktree.path || worktreePath);
-        closeStickyProgress(stickyId);
+        if (detachedNotesWindow) {
+            setStatus(`Created Git worktree at ${worktree.path || worktreePath}`, false);
+        } else {
+            await switchNotesGitWorktree(root, worktree.path || worktreePath);
+            closeStickyProgress(stickyId);
+        }
     } catch (error) {
-        closeStickyProgress(stickyId, String(error?.message || error), 'error');
+        const message = String(error?.message || error);
+        if (detachedNotesWindow) {
+            setStatus(message, true);
+        } else {
+            closeStickyProgress(stickyId, message, 'error');
+        }
     }
 }
 
@@ -15634,18 +16353,16 @@ elements.gitTags.addEventListener('click', async () => {
                     }
                 },
             },
-            { title: '-', icon: 0 },
-            {
+            ...(!detachedNotesWindow ? [{ title: '-', icon: 0 }, {
                 title: 'Pull tags', icon: 0xf019,
                 onSelect: async () => {
                     try {
-                        notifyGitTransfer(await RunGitAction(root, 'pull-tags', {}), 'Tags pulled');
+                        notifyGitTransfer(await runNotesGitAction(root, 'pull-tags', {}), 'Tags pulled');
                     } catch (error) {
                         notifyTerminal(String(error?.message || error), 'error');
                     }
                 },
-            },
-            { title: '-', icon: 0 },
+            }, { title: '-', icon: 0 }] : []),
             ...tags.map((tag) => ({
                 title: tag,
                 icon: 0,
@@ -15654,24 +16371,23 @@ elements.gitTags.addEventListener('click', async () => {
                         title: 'Info', icon: 0xf129,
                         onSelect: async () => {
                             try {
-                                await ShowGitRefInfo(root, tag, true);
+                                await showNotesGitRefInfo(root, tag, true);
                             } catch (error) {
                                 notifyTerminal(String(error?.message || error), 'error');
                             }
                         },
                     },
                     { title: 'Copy tag name', icon: CONTEXT_ICON_COPY, onSelect: () => { void ClipboardSetText(tag).catch((error) => notifyTerminal(String(error), 'error')); } },
-                    {
+                    ...(!detachedNotesWindow ? [{
                         title: 'Push tag', icon: 0xf093,
                         onSelect: async () => {
                             try {
-                                notifyGitTransfer(await RunGitAction(root, 'push-tag', { tag }), `Pushed tag ${tag}`);
+                                notifyGitTransfer(await runNotesGitAction(root, 'push-tag', { tag }), `Pushed tag ${tag}`);
                             } catch (error) {
                                 notifyTerminal(String(error?.message || error), 'error');
                             }
                         },
-                    },
-                    { title: '-', icon: 0 },
+                    }, { title: '-', icon: 0 }] : []),
                     {
                         title: 'Checkout', icon: 0xf126,
                         onSelect: async () => {
@@ -15739,7 +16455,7 @@ elements.gitBranches.addEventListener('click', async () => {
                         title: 'Info', icon: 0xf129,
                         onSelect: async () => {
                             try {
-                                await ShowGitRefInfo(root, branch, false);
+                                await showNotesGitRefInfo(root, branch, false);
                             } catch (error) {
                                 notifyTerminal(String(error?.message || error), 'error');
                             }
@@ -15748,17 +16464,17 @@ elements.gitBranches.addEventListener('click', async () => {
                     { title: 'Copy branch name', icon: CONTEXT_ICON_COPY, onSelect: () => { void ClipboardSetText(branch).catch((error) => notifyTerminal(String(error), 'error')); } },
                     { title: '-', icon: 0 },
                     { title: 'Checkout', icon: 0xf126, onSelect: () => checkoutNotesGitBranch(root, branch) },
-                    {
+                    ...(!detachedNotesWindow ? [{
                         title: 'Fetch latest', icon: 0xf019,
                         onSelect: async () => {
                             try {
-                                const output = await RunGitAction(root, 'fetch-branch', { branch });
+                                const output = await runNotesGitAction(root, 'fetch-branch', { branch });
                                 notifyGitTransfer(output, `Fetch completed for ${branch}`);
                             } catch (error) {
                                 notifyTerminal(String(error?.message || error), 'error');
                             }
                         },
-                    },
+                    }] : []),
                     {
                         title: 'Create new worktree', icon: CONTEXT_ICON_ADD,
                         onSelect: async () => {
@@ -15792,6 +16508,7 @@ elements.gitBranches.addEventListener('click', async () => {
 });
 
 elements.toolsTabGit.addEventListener('click', () => {
+    if (detachedNotesWindow) return;
     setToolsPanelCollapsed(false);
     setToolsTab('git');
 });
@@ -15799,7 +16516,39 @@ elements.toolsTabGit.addEventListener('click', () => {
 disableNativeTextAssistanceIn(document);
 attachSpellCheck(elements.gitCommitMessage);
 
-notesGitPanel = initNotesGitPanel(elements, {
+function showNotesGitCommitMenu({ root, commit, x, y, compare }) {
+    const fullHash = commit.fullHash || commit.hash;
+    const items = [
+        {
+            title: 'Info', icon: 0xf129,
+            onSelect: async () => {
+                try {
+                    await showNotesGitRefInfo(root, fullHash, false);
+                } catch (error) {
+                    notifyTerminal(String(error?.message || error), 'error');
+                }
+            },
+        },
+        { title: 'Copy commit hash', icon: CONTEXT_ICON_COPY, onSelect: () => ClipboardSetText(fullHash) },
+        { title: '-', icon: 0 },
+        { title: 'Compare commit', icon: 0xe13a, onSelect: compare },
+        {
+            title: 'Create worktree', icon: CONTEXT_ICON_ADD,
+            onSelect: async () => {
+                try {
+                    const defaultPath = await GetDefaultGitWorktreePath(root);
+                    const worktreePath = `${String(defaultPath).replace(/[\\/]+$/, '')}/${commit.hash}`;
+                    await createNotesGitWorktree(root, fullHash, worktreePath, false);
+                } catch (error) {
+                    notifyTerminal(String(error?.message || error), 'error');
+                }
+            },
+        },
+    ];
+    showNotesLocalMenu(items, x, y, commit.hash);
+}
+
+notesGitPanel = detachedNotesWindow ? null : initNotesGitPanel(elements, {
     getStatus: GetGitStatus,
     getBrowserLink: GetGitBrowserLink,
     getBranchDiffFiles: GetGitBranchDiffFiles,
@@ -15808,14 +16557,19 @@ notesGitPanel = initNotesGitPanel(elements, {
     filterStrings: FilterStrings,
     openRemote: BrowserOpenURL,
     refreshStatus: RefreshGitStatus,
-    setStatusWatch: SetGitStatusWatch,
+    setStatusWatch: detachedNotesWindow ? undefined : SetGitStatusWatch,
     getDiff: GetGitDiff,
     getDiffAgainstBranch: GetGitDiffAgainstBranch,
     stageFile: StageGitFile,
     stageAll: StageAllGitFiles,
     unstageFile: UnstageGitFile,
-    runGitAction: RunGitAction,
-    confirmGitPush: ConfirmGitPush,
+    runGitAction: runNotesGitAction,
+    confirmGitPush: (root) => (
+        detachedNotesWindow
+            ? Promise.resolve({ error: 'Git push is unavailable in detached Notes windows.' })
+            : ConfirmGitPush(root)
+    ),
+    getCurrentContext: GetNotesContext,
     getCurrentProject: GetCurrentProject,
     eventsOn: EventsOn,
 }, {
@@ -15823,38 +16577,12 @@ notesGitPanel = initNotesGitPanel(elements, {
     hideTooltip: closeSharedTooltip,
     notify: notifyTerminal,
     notifyTransfer: notifyGitTransfer,
+    interactiveActionsUnavailable: Boolean(detachedNotesWindow),
+    fixedProjectRoot: detachedNotesWindow
+        ? String(detachedNotesWindow.context?.projectRoot || '')
+        : null,
     onOpenDiff: openNotesGitDiff,
-    showCommitMenu: ({ root, commit, x, y, compare }) => {
-        const fullHash = commit.fullHash || commit.hash;
-        const items = [
-            {
-                title: 'Info', icon: 0xf129,
-                onSelect: async () => {
-                    try {
-                        await ShowGitRefInfo(root, fullHash, false);
-                    } catch (error) {
-                        notifyTerminal(String(error?.message || error), 'error');
-                    }
-                },
-            },
-            { title: 'Copy commit hash', icon: CONTEXT_ICON_COPY, onSelect: () => ClipboardSetText(fullHash) },
-            { title: '-', icon: 0 },
-            { title: 'Compare commit', icon: 0xe13a, onSelect: compare },
-            {
-                title: 'Create worktree', icon: CONTEXT_ICON_ADD,
-                onSelect: async () => {
-                    try {
-                        const defaultPath = await GetDefaultGitWorktreePath(root);
-                        const worktreePath = `${String(defaultPath).replace(/[\\/]+$/, '')}/${commit.hash}`;
-                        await createNotesGitWorktree(root, fullHash, worktreePath, false);
-                    } catch (error) {
-                        notifyTerminal(String(error?.message || error), 'error');
-                    }
-                },
-            },
-        ];
-        showNotesLocalMenu(items, x, y, commit.hash);
-    },
+    showCommitMenu: showNotesGitCommitMenu,
     getCommitFilter: () => state.fileFilterQuery,
     onCommitsChange: (active) => {
         const wasActive = !elements.gitCommitList.hidden;
@@ -15876,6 +16604,12 @@ notesGitPanel = initNotesGitPanel(elements, {
     },
     onStatusChange: (status, root) => {
         updateGitDiffTabForCurrentFile(status, root);
+        for (const view of notesViews.values()) {
+            if (view !== focusedView() && view.gitFileHistory?.root === root) {
+                view.gitFileHistory = null;
+            }
+        }
+        updateGitHistoryForCurrentFile(status, root, true);
     },
     showWorkspaceMenu: async (root, button) => {
         let worktrees;
@@ -15900,13 +16634,13 @@ notesGitPanel = initNotesGitPanel(elements, {
                             icon: 0xf129,
                             onSelect: async () => {
                                 try {
-                                    await ShowGitWorktreeInfo(root, worktree.path);
+                                    await showNotesGitWorktreeInfo(root, worktree.path);
                                 } catch (error) {
                                     notifyTerminal(String(error?.message || error), 'error');
                                 }
                             },
                         },
-                        {
+                        ...(!detachedNotesWindow ? [{
                             title: 'Switch',
                             icon: 0xf204,
                             onSelect: async () => {
@@ -15916,7 +16650,7 @@ notesGitPanel = initNotesGitPanel(elements, {
                                     notifyTerminal(String(error?.message || error), 'error');
                                 }
                             },
-                        },
+                        }] : []),
                         { title: '-', icon: 0 },
                         {
                             title: 'Remove',
@@ -16002,7 +16736,7 @@ if (elements.toolsToC) {
                 const level = Number.parseInt(String(tocButton.dataset.level || '1'), 10) || 1;
                 const text = String(tocButton.dataset.text || tocButton.textContent || '').trim().toLowerCase();
                 const occurrence = Number.parseInt(String(tocButton.dataset.occurrence || '0'), 10) || 0;
-                const matches = getMarkdownHeadingSourceDescriptors(String(elements.editor?.value || ''))
+                const matches = getMarkdownHeadingSourceDescriptors(mainDocument.getValue())
                     .filter((heading) => heading.level === level && heading.text.toLowerCase() === text);
                 line = matches[occurrence]?.sourceLine;
             }
@@ -16017,16 +16751,6 @@ if (elements.toolsToC) {
         }
 
         scrollToToolsToCHeading(tocButton);
-    });
-}
-if (elements.previewWrap) {
-    elements.previewWrap.addEventListener('scroll', () => {
-        syncToolsToCHighlightForMode();
-    });
-}
-if (elements.jupyterWrap) {
-    elements.jupyterWrap.addEventListener('scroll', () => {
-        syncToolsToCHighlightForMode();
     });
 }
 
@@ -16100,14 +16824,15 @@ function applyWindowStyle(result) {
             --darken-background-overlay: ${DARKEN_BACKGROUND_OVERLAY};
         }
 
+        ${getPopupMenuThemeStyles(result)}
         ${getScrollbarStyles(result.colors)}
-        ${getMarkdownBaseTextSizeStyles('#notes-preview', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-jupyter', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-meta', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-csv-view', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-swagger-info', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-swagger-run-wrap', result.fontSize)}
-        ${getMarkdownBaseTextSizeStyles('#notes-swagger-request-builder .swagger-param-description', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-preview', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-jupyter', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-meta', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-csv-view', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-swagger-info', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-swagger-run-wrap', result.fontSize)}
+        ${getMarkdownBaseTextSizeStyles('.notes-view .notes-swagger-request-builder .swagger-param-description', result.fontSize)}
         ${getMarkdownContentStyles(result.colors, result.fontSize, 'markdown-body')}
         ${getMarkdownContentStyles(result.colors, result.fontSize, 'swagger-ui')}
         ${getCheckboxStyles(result.colors, result.fontSize, 'markdown-body')}
@@ -16116,9 +16841,9 @@ function applyWindowStyle(result) {
         ${getSwaggerUIStyles(result.colors, result.fontSize)}
     `;
 
-    if (isMonacoActive()) {
-        monacoMainEditor.setTypography(getMonacoTypographyOptions());
-        monacoMainEditor.applyTheme(result.colors);
+    for (const view of notesViewList()) {
+        view.editor?.setTypography(getMonacoTypographyOptions());
+        view.editor?.applyTheme(result.colors);
     }
 }
 
@@ -16136,41 +16861,8 @@ EventsOn('terminalStyleUpdate', payload => {
 bindSharedTooltipMouseTracking();
 
 // ----------------------------------------------------------------------------
-// LSP Diagnostics
+// Hyperlink tooltips
 // ----------------------------------------------------------------------------
-
-// Keyed by file URI → array of Diagnostic objects from the server.
-const lspDiagnosticsStore = new Map();
-const typosDiagnosticsStore = new Map();
-
-// Tooltip element — created once and re-positioned on hover.
-const lspTooltipEl = (() => {
-    const el = document.createElement('div');
-    el.id = 'notes-lsp-tooltip';
-    document.body.appendChild(el);
-    return el;
-})();
-
-const lspHoverTooltipEl = (() => {
-    const el = document.createElement('div');
-    el.id = 'notes-lsp-hover-tooltip';
-    el.className = 'markdown-body';
-    el.addEventListener('mousedown', (e) => {
-        if (e.button === 0) e.preventDefault(); // left click: keep editor focus
-    });
-    el.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') hideLspHoverTooltip();
-    });
-    document.body.appendChild(el);
-    return el;
-})();
-
-const lspCompletionEl = (() => {
-    const el = document.createElement('div');
-    el.id = 'notes-lsp-completion';
-    document.body.appendChild(el);
-    return el;
-})();
 
 const notesHyperlinkTooltip = createHyperlinkTooltip({
     getTooltip: GetHyperlinkTooltip,
@@ -16232,8 +16924,6 @@ function showHyperlinkHoverTooltip(anchor, x, y) {
     void notesHyperlinkTooltip.show(anchor, href, displayHref);
 }
 
-const LSP_SEVERITY_CLASS = ['', 'error', 'warning', 'info', 'hint'];
-
 function filePathToUri(filePath) {
     const source = String(filePath || '').trim();
     if (!source) {
@@ -16256,77 +16946,18 @@ async function resolveNotesFileUri(filePath) {
     }
 
     try {
-        const resolved = await ResolveFilePath(filePath);
+        const resolved = await resolveNotesFilePath(filePath);
         return filePathToUri(resolved || filePath);
     } catch {
         return filePathToUri(filePath);
     }
 }
 
-function clearVisibleLspDiagnostics(options = {}) {
-    const preserveCompletion = options && options.preserveCompletion === true;
-    if (isMonacoActive()) {
-        monacoMainEditor.setDiagnostics([]);
-    }
-    if (lspTooltipEl) {
-        lspTooltipEl.style.display = 'none';
-    }
-    hideLspHoverTooltip();
-    if (!preserveCompletion) {
-        hideLspCompletion();
-    }
-}
-
-function clearCurrentFileLspDiagnosticsCache() {
-    if (!state.currentFileUri) {
-        return;
-    }
-    lspDiagnosticsStore.delete(state.currentFileUri);
-}
-
-function renderLspDiagnostics() {
-    if (!isMonacoActive()) {
-        return;
-    }
-
-    // Collect diagnostics for the currently open file.
-    const currentUri = state.currentFileUri || null;
-
-    const diags = currentUri ? (lspDiagnosticsStore.get(currentUri) || []) : [];
-    monacoMainEditor.setDiagnostics(diags);
-}
-
-function renderLspEditorDecorations() {
-    renderLspDiagnostics();
-}
-
 document.addEventListener('scroll', () => {
     hideHyperlinkHoverTooltip();
 }, true);
 
-EventsOn('notesLspDiagnostics', payload => {
-    const data = Array.isArray(payload?.[0]) ? payload[0] : payload;
-    if (!data || typeof data.uri !== 'string') return;
-
-    lspDiagnosticsStore.set(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
-    if (data.uri === state.currentFileUri) {
-        // While the user is actively typing, avoid repainting diagnostics from an
-        // older editor snapshot; wait for a short idle window.
-        if (state.lspChangeTimer || (Date.now() - state.lastEditorInputAt) < LSP_DIAGNOSTIC_RENDER_IDLE_MS) {
-            return;
-        }
-        renderLspEditorDecorations();
-    }
-});
-
-EventsOn('notesTyposDiagnostics', payload => {
-    const data = Array.isArray(payload?.[0]) ? payload[0] : payload;
-    if (!data || typeof data.uri !== 'string') return;
-    typosDiagnosticsStore.set(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
-    routeTyposDiagnostics(data.uri, Array.isArray(data.diagnostics) ? data.diagnostics : []);
-});
-
-function insertEditorText(text, target = elements.editor) {
+function insertEditorText(text, target) {
     if (!text) {
         return;
     }
@@ -16335,12 +16966,20 @@ function insertEditorText(text, target = elements.editor) {
     document.execCommand('insertText', false, text);
 }
 
-async function savePastedImageDataUrl(dataUrl, mimeType) {
-    if (!state.currentFile) {
+async function savePastedImageDataUrl(dataUrl, mimeType, doc = activeNotesDocument) {
+    if (!doc?.path) {
         notifyTerminal('Select a note before pasting an image', 'info');
         return;
     }
+    if (doc.location) {
+        notifyTerminal('Remote image paste is unavailable until remote assets can be safely confined', 'warn');
+        return;
+    }
 
+    if (activeNotesDocument !== doc) {
+        notifyTerminal('The note changed before the image could be pasted', 'warn');
+        return;
+    }
     const comma = dataUrl.indexOf(',');
     if (comma <= 0 || comma >= dataUrl.length - 1) {
         notifyTerminal('Clipboard image format is invalid', 'error');
@@ -16350,10 +16989,14 @@ async function savePastedImageDataUrl(dataUrl, mimeType) {
     const base64Payload = dataUrl.slice(comma + 1);
     const epoch = Math.floor(Date.now() / 1000);
     const ext = deriveImageExtension(mimeType || 'image/png');
-    const paths = buildImagePaths(state.currentFile, epoch, ext);
+    const paths = buildImagePaths(doc.path, epoch, ext);
 
     try {
-        await SaveBinaryFile(paths.imagePath, base64Payload);
+        await saveNotesBinaryFile(paths.imagePath, base64Payload, doc.context);
+        if (activeNotesDocument !== doc) {
+            notifyTerminal(`Saved image ${paths.imageFileName}, but the note is no longer active`, 'warn');
+            return;
+        }
 
         const alt = String(epoch);
         const markdownPath = paths.imageFileName.split('/').map(encodeURIComponent).join('/');
@@ -16388,10 +17031,11 @@ function handleEditorImagePaste(event) {
             return;
         }
 
+        const doc = activeNotesDocument;
         const reader = new FileReader();
         reader.onload = async (e) => {
             const dataUrl = String(e.target.result || '');
-            await savePastedImageDataUrl(dataUrl, file.type);
+            await savePastedImageDataUrl(dataUrl, file.type, doc);
         };
         reader.readAsDataURL(file);
 
@@ -16411,19 +17055,21 @@ function decodeClipboardPayload(payload) {
     };
 }
 
-async function pasteFromGoClipboard(targetEditor = elements.editor, allowImagePaste = true) {
+// targetEditor is a Jupyter/Run textarea; null pastes into the main document.
+async function pasteFromGoClipboard(targetEditor = null, allowImagePaste = true) {
+    const doc = activeNotesDocument;
     try {
         const payload = await GetClipboardData();
         const { text, image } = decodeClipboardPayload(payload);
 
         if (allowImagePaste && image !== '') {
             const dataUrl = `data:image/png;base64,${image}`;
-            await savePastedImageDataUrl(dataUrl, 'image/png');
+            await savePastedImageDataUrl(dataUrl, 'image/png', doc);
             return;
         }
 
         if (text !== '') {
-            if (isMonacoActive() && targetEditor === elements.editor) {
+            if (!targetEditor) {
                 insertTextInMainEditor(text);
             } else {
                 insertEditorText(text, targetEditor);
@@ -16436,19 +17082,63 @@ async function pasteFromGoClipboard(targetEditor = elements.editor, allowImagePa
 }
 
 let notesSpellCheckHandle = null;
+let keepingShownTypos = false;
+
+// Typos underlines are on the document's model, so they stay while another
+// view still shows the document the focused view is leaving.
+function resetNotesLspViewState() {
+    keepingShownTypos = unfocusedNotesViewsShowing(activeNotesDocument).length > 0;
+    try {
+        resetLspViewState({ keepTypos: keepingShownTypos });
+    } finally {
+        keepingShownTypos = false;
+    }
+}
 
 // Per-block spellcheck overlay handles for Jupyter code blocks, keyed by blockId.
 const jupyterSpellCheckHandles = {};
 
-// Three independent exclusion sources — always merged before being applied.
-// Separating them prevents one source from clobbering another when they
-// arrive at different times.
-const lspSpellCheckExclusions = { symbols: [], tokens: [], keywords: [] };
-
-function applyLspSpellCheckExclusions() {
-    const merged = Array.from(getLspSpellCheckExclusionSet());
-    notesSpellCheckHandle?.setExclusions(merged);
-}
+initNotesLsp({
+    notesLspApi,
+    CONTEXT_ICON_CODE,
+    CONTEXT_ICON_FIND,
+    elements,
+    jupyterSpellCheckHandles,
+    mainDocument,
+    notesMutationAdapter,
+    state,
+    addHistoryPosition,
+    applyMonacoLineIndentationForSelection,
+    applyMonacoTabIndent,
+    currentEditorToken,
+    escapeHtml,
+    fileUriToPath,
+    getMainEditorSelectionRange,
+    getMainEditorValue,
+    isMonacoActive,
+    isSvgFile,
+    jumpEditorToOffset,
+    loadFile,
+    normalizePathForMatch,
+    notifyTerminal,
+    openTextPrompt,
+    replaceMainDocumentText,
+    resolveNotesFileFromAbsolutePath,
+    runProjectFindSearch,
+    setMainEditorSelectionRange,
+    setMainEditorValue,
+    setProjectReferencesResults,
+    setToolsPanelCollapsed,
+    setToolsTab,
+    shouldMonacoTabIndent,
+    showNotesLocalMenu,
+    updateFindOptionButtons,
+    getMonacoMainEditor: () => focusedView().editor,
+    getFocusedEditorHost: () => focusedView().parts.monacoEditor,
+    getNotesSpellCheckHandle: () => notesSpellCheckHandle,
+    getActiveNotesDocument: () => activeNotesDocument,
+    isNotesDocumentOpen,
+});
 
 async function refreshMainReservedWords(file) {
     let words = [];
@@ -16487,357 +17177,76 @@ async function refreshJupyterReservedWords(blockId) {
     handle.setExclusions(Array.isArray(words) ? words : []);
 }
 
-if (elements.editor) {
-    let editorInputSequence = 0;
-
-    function resolveUndoRedoDirection(event) {
-        const key = String(event?.key || '').toLowerCase();
-        const hasPrimaryModifier = Boolean(event?.metaKey || event?.ctrlKey);
-        if (!hasPrimaryModifier || event?.altKey) {
-            return '';
-        }
-
-        if (key === 'z') {
-            return event.shiftKey ? 'redo' : 'undo';
-        }
-
-        if (key === 'y') {
-            return 'redo';
-        }
-
-        return '';
+mainDocument.onChange(() => {
+    if (isGitDiffActive() && notesGitDiffAdapter.getModifiedValue() !== mainDocument.getValue()) {
+        notesGitDiffAdapter.setModifiedValue(mainDocument.getValue());
     }
 
-    function maybeHandleManagedUndoRedoShortcut(event) {
-        if (!event || document.activeElement !== elements.editor) {
-            return false;
-        }
+    state.lastEditorInputAt = Date.now();
+    setDirty(true);
+    state.lspHoverLastKey = '';
+    hideLspHoverTooltip();
+    clearCurrentFileLspDiagnosticsCache();
+    clearVisibleLspDiagnostics({ preserveCompletion: true });
 
-        const direction = resolveUndoRedoDirection(event);
-        if (!direction) {
-            return false;
-        }
-
-        const canApply = direction === 'undo'
-            ? notesUndoManager.canUndo()
-            : notesUndoManager.canRedo();
-        if (!canApply) {
-            return false;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        const applySnapshot = (tx, txDirection) => {
-            notesMutationAdapter.applySnapshot(elements.editor, tx, txDirection, true);
-        };
-
-        if (direction === 'undo') {
-            notesUndoManager.undo(applySnapshot);
-            return true;
-        }
-
-        notesUndoManager.redo(applySnapshot);
-        return true;
+    // Trigger characters open the menu via Monaco's onDidType (see
+    // handleMonacoCompletionRequest); the caret is not final yet at this point.
+    if (state.lspCompletionVisible) {
+        // Re-filter the open menu against the text now under the caret.
+        void requestLspCompletionAfterSync(mainDocument.getValue(), '', 1);
     }
 
-    function maybeDispatchInputFallbackAfterShortcut(event) {
-        const isModifierShortcut = (event.ctrlKey || event.metaKey) && !event.altKey;
-        if (!isModifierShortcut) {
-            return;
-        }
-
-        const key = String(event.key || '').toLowerCase();
-        if (key !== 'z' && key !== 'v') {
-            return;
-        }
-
-        if (document.activeElement !== elements.editor) {
-            return;
-        }
-
-        const valueBefore = elements.editor.value;
-        const seqBefore = editorInputSequence;
-
-        setTimeout(() => {
-            // Some WebKit edit paths can mutate textarea value without emitting `input`.
-            // Re-emit `input` only when content changed and no native input was observed.
-            if (editorInputSequence !== seqBefore) {
-                return;
-            }
-            if (elements.editor.value === valueBefore) {
-                return;
-            }
-            elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
-        }, 0);
-    }
-
-    elements.editor.addEventListener('keydown', async (event) => {
-        if (maybeHandleManagedUndoRedoShortcut(event)) {
-            return;
-        }
-
-        maybeDispatchInputFallbackAfterShortcut(event);
-
-        if (event.key === 'Escape' && closeOpenLspTooltips()) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-
-        if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-            if (event.key === 'Enter' && commitActiveLspCompletion()) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-
-            if (event.key === 'ArrowDown' && moveLspCompletionSelection(1)) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-
-            if (event.key === 'ArrowUp' && moveLspCompletionSelection(-1)) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-        }
-
-        if (maybeHandleSyntaxCompletionKey(event, elements.editor, {
-            docPath: state.currentFile || '',
-            languageHint: state.editorLanguage || '',
-        })) {
-            return;
-        }
-
-        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) {
-            return;
-        }
-
-        if (state.lspCompletionVisible) {
-            // When completion is already open, Tab dismisses it and inserts indentation.
-            hideLspCompletion();
-            event.preventDefault();
-            event.stopPropagation();
-
-            const start = elements.editor.selectionStart;
-            const end = elements.editor.selectionEnd;
-            const indentation = await getIndentationString();
-            notesMutationAdapter.replaceRange(elements.editor, {
-                start,
-                end,
-                text: indentation,
-                source: 'editor-tab-indent',
-                label: 'Tab indentation (completion open)',
-                emit: true,
-            });
-            return;
-        }
-
-        const source = elements.editor.value || '';
-        const cursor = elements.editor.selectionStart || 0;
-        const lineStart = source.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
-        const leftOfCaret = source.slice(lineStart, cursor);
-        const isWhitespaceOnlyLeft = /^\s*$/.test(leftOfCaret);
-        const shouldTryLspCompletion = isCurrentFileLspEligible()
-            && state.currentFile
-            && state.lspOpenFile === state.currentFile
-            && !isWhitespaceOnlyLeft;
-
-        if (shouldTryLspCompletion) {
-            // With non-whitespace prefix on this line, use Tab to open completion rather than insert indentation.
-            event.preventDefault();
-            event.stopPropagation();
-            hideLspHoverTooltip();
-            hideLspCompletion();
-            void requestLspCompletion();
-            return;
-        }
-
-        // Keep Tab inside the editor so it doesn't trigger app-level focus hotkeys.
-        event.preventDefault();
-        event.stopPropagation();
-
-        const start = elements.editor.selectionStart;
-        const end = elements.editor.selectionEnd;
-        const indentation = await getIndentationString();
-        notesMutationAdapter.replaceRange(elements.editor, {
-            start,
-            end,
-            text: indentation,
-            source: 'editor-tab-indent',
-            label: 'Tab indentation',
-            emit: true,
-        });
-    });
-
-    elements.editor.addEventListener('input', () => {
-        if (isMonacoActive() && !suppressMonacoChange) {
-            const textareaValue = String(elements.editor.value || '');
-            if (monacoMainEditor.getValue() !== textareaValue) {
-                suppressMonacoChange = true;
-                monacoMainEditor.setValue(textareaValue);
-                suppressMonacoChange = false;
-            }
-        }
-        if (isGitDiffActive()) {
-            notesGitDiffAdapter.setModifiedValue(String(elements.editor.value || ''));
-        }
-
-        editorInputSequence += 1;
-        state.lastEditorInputAt = Date.now();
-        setDirty(true);
-        state.lspHoverLastKey = '';
-        hideLspHoverTooltip();
-        clearCurrentFileLspDiagnosticsCache();
-        clearVisibleLspDiagnostics({ preserveCompletion: true });
-
-        if (!isMonacoActive()) {
-            const cursor = elements.editor.selectionStart || 0;
-            const value = elements.editor.value || '';
-            const prevChar = cursor > 0 ? value[cursor - 1] : '';
-
-            // If LSP completion menu is visible, keep it open and re-filter based on current position.
-            // Otherwise, check for trigger characters to open it.
-            if (state.lspCompletionVisible) {
-                // Menu is open - sync first, then re-request completion to filter by current text.
-                void requestLspCompletionAfterSync(value, '', 1);
-            } else {
-                // Menu is closed - check for trigger characters
-                if (prevChar === '.' || prevChar === ':' || prevChar === '>') {
-                    void requestLspCompletionAfterSync(value, prevChar);
-                } else {
-                    // Don't close the menu if user types an identifier character (keeps menu open while typing to filter)
-                    const isIdentifierChar = /[A-Za-z0-9_-]/.test(prevChar);
-                    if (!isIdentifierChar) {
-                        hideLspCompletion();
-                    }
-                }
-            }
-        } else {
-            const cursor = elements.editor.selectionStart || 0;
-            const value = elements.editor.value || '';
-            const prevChar = cursor > 0 ? value[cursor - 1] : '';
-
-            if (state.lspCompletionVisible) {
-                void requestLspCompletionAfterSync(value, '', 1);
-            } else if (prevChar === '.' || prevChar === ':' || prevChar === '>') {
-                void requestLspCompletionAfterSync(value, prevChar);
-            } else {
-                const isIdentifierChar = /[A-Za-z0-9_-]/.test(prevChar);
-                if (!isIdentifierChar) {
-                    hideLspCompletion();
-                }
-            }
-        }
-
-        if (isMonacoActive()) {
-            // In Monaco (Edit) mode, defer view regeneration until the View tab is
-            // clicked.  This avoids expensive re-renders on every keystroke /
-            // autosave cycle, which is especially noticeable for JSON/YAML files.
-            state.viewTainted = true;
-        } else if (usesCodeEditorDecorations()) {
-            refreshEditorLanguage(state.currentFile, elements.editor.value);
-            if (state.currentFileType === 'markdown' || state.currentFileType === 'html') {
-                scheduleRender();
-            }
-        } else if (state.currentFileType === 'csv') {
-            renderCsvView(elements.editor.value, { interactive: state.viewMode === 'csv-run' });
-        } else {
+    if (isMonacoActive()) {
+        // In Monaco (Edit) mode, defer view regeneration until the View tab is
+        // clicked.  This avoids expensive re-renders on every keystroke /
+        // autosave cycle, which is especially noticeable for JSON/YAML files.
+        state.viewTainted = true;
+    } else if (usesCodeEditorDecorations()) {
+        refreshEditorLanguage(state.currentFile, mainDocument.getValue());
+        if (state.currentFileType === 'markdown' || state.currentFileType === 'html') {
             scheduleRender();
         }
-
-        if (state.currentFileType === 'json') {
-            // Revalidate JSON/YAML and only expose Run for docs with a swagger key.
-            // The tree view render itself is deferred to the View tab click.
-            state.swaggerSpec = parseStructuredDocument(state.currentFile, elements.editor.value);
-            state.swaggerRunAvailable = hasSwaggerKey(state.swaggerSpec);
-            state.swaggerViewCurrent = false;
-            updateTabVisibility('json');
-            if (!state.swaggerRunAvailable && state.viewMode === 'swagger-run') {
-                setViewMode('swagger-view');
-            } else if (state.swaggerRunAvailable && state.viewMode === 'swagger-run' && !isMonacoActive()) {
-                renderSwaggerUI();
-            }
-            if (state.viewMode === 'swagger-view' && !isMonacoActive()) {
-                renderSwaggerJsonViewLazy();
-            }
-        }
-        scheduleLspDidChange();
-        scheduleTyposDidChange();
-        scheduleAutoSave();
-    });
-
-    elements.editor.addEventListener('scroll', () => {
-        hideLspHoverTooltip();
-        hideLspCompletion();
-        if (usesCodeEditorDecorations()) {
-            syncEditorScrollDecorations();
-        }
-    });
-
-    elements.editor.addEventListener('mousemove', (event) => {
-        state.lspHoverMouseX = event.clientX;
-        state.lspHoverMouseY = event.clientY;
-    });
-
-    elements.editor.addEventListener('mouseup', () => {
-        state.lspHoverLastKey = '';
-        scheduleLspHover();
-    });
-
-    elements.editor.addEventListener('keyup', () => {
-        scheduleLspHover();
-    });
-
-    elements.editor.addEventListener('blur', () => {
-        hideLspHoverTooltip();
-        hideLspCompletion();
-    });
-
-    elements.editor.addEventListener('paste', (event) => {
-        handleEditorImagePaste(event);
-    });
-
-    attachVimMode(elements.editor, {
-        mutationAdapter: notesMutationAdapter,
-        undoManager: notesUndoManager,
-        filePathResolver: () => state.currentFile || '',
-    });
-    notesSpellCheckHandle = attachSpellCheck(elements.editor, {
-        onMisspellingsChange: (misspellings) => {
-            if (!isMonacoActive()) {
-                return;
-            }
-            monacoMainEditor.setTyposMisspellings(Array.isArray(misspellings) ? misspellings : []);
-        },
-    });
-}
-
-let _editorSelectionBeforeContextMenu = null;
-
-elements.editor.addEventListener('mousedown', (e) => {
-    if (e.button === 2) {
-        _editorSelectionBeforeContextMenu = {
-            start: elements.editor.selectionStart,
-            end: elements.editor.selectionEnd,
-        };
+    } else if (state.currentFileType === 'csv') {
+        renderCsvView(mainDocument.getValue(), { interactive: state.viewMode === 'csv-run' });
+    } else {
+        scheduleRender();
     }
+
+    if (state.currentFileType === 'json') {
+        // Revalidate JSON/YAML and only expose Run for docs with a swagger key.
+        // The tree view render itself is deferred to the View tab click.
+        state.swaggerSpec = parseStructuredDocument(state.currentFile, mainDocument.getValue());
+        state.swaggerRunAvailable = hasSwaggerKey(state.swaggerSpec);
+        state.swaggerViewCurrent = false;
+        updateTabVisibility('json');
+        if (!state.swaggerRunAvailable && state.viewMode === 'swagger-run') {
+            setViewMode('swagger-view');
+        } else if (state.swaggerRunAvailable && state.viewMode === 'swagger-run' && !isMonacoActive()) {
+            renderSwaggerUI();
+        }
+        if (state.viewMode === 'swagger-view' && !isMonacoActive()) {
+            renderSwaggerJsonViewLazy();
+        }
+    }
+    scheduleLspDidChange();
+    scheduleTyposDidChange();
+    scheduleAutoSave();
+    notesSpellCheckHandle.scheduleCheck();
+    scheduleCurrentHistoryPosition();
 });
 
-['click', 'input', 'keyup', 'mouseup', 'select'].forEach((eventName) => {
-    elements.editor.addEventListener(eventName, scheduleCurrentHistoryPosition);
+notesSpellCheckHandle = createSpellCheckEngine({
+    getText: () => mainDocument.getValue(),
+    onMisspellingsChange: (misspellings) => {
+        if (!isMonacoActive() || keepingShownTypos) {
+            return;
+        }
+        focusedView().editor.setTyposMisspellings(Array.isArray(misspellings) ? misspellings : []);
+    },
 });
+notesSpellCheckHandle.scheduleCheck();
 
 function openMainEditorContextMenu(e) {
-    // Restore selection that WebKit changed on right-click
-    if (_editorSelectionBeforeContextMenu !== null) {
-        elements.editor.selectionStart = _editorSelectionBeforeContextMenu.start;
-        elements.editor.selectionEnd = _editorSelectionBeforeContextMenu.end;
-        _editorSelectionBeforeContextMenu = null;
-    }
     e.preventDefault();
 
     const menuItems = [
@@ -16846,7 +17255,7 @@ function openMainEditorContextMenu(e) {
             title: 'Paste',
             icon: CONTEXT_ICON_PASTE,
             onSelect: async () => {
-                await pasteFromGoClipboard(elements.editor, !isStructuredDataFile(state.currentFile));
+                await pasteFromGoClipboard(null, !isStructuredDataFile(state.currentFile));
             },
         },
     ];
@@ -16874,7 +17283,6 @@ function openMainEditorContextMenu(e) {
         });
     }
 
-
     if (isCodeLike && (state.viewMode === 'editor' || isStructuredEdit)) {
         menuItems.push(
             { title: '-' },
@@ -16886,7 +17294,6 @@ function openMainEditorContextMenu(e) {
                 },
             },
         );
-
 
     }
 
@@ -16929,16 +17336,25 @@ function openMainEditorContextMenu(e) {
         const cursor = getMainEditorSelectionRange().start;
         const imageAtCursor = getMarkdownImageAtCursor(getMainEditorValue(), cursor);
         if (state.currentFile && imageAtCursor && isRelativeMarkdownImagePath(imageAtCursor.imagePath)) {
+            const doc = activeNotesDocument;
             menuItems.push(
             { title: '-' },
             {
                 title: 'Delete image from disk',
                 icon: CONTEXT_ICON_DELETE,
                 onSelect: async () => {
-                    const imageDiskPath = resolveRelativeAssetPath(state.currentFile, imageAtCursor.imagePath);
+                    if (doc.location) {
+                        notifyTerminal('Deleting images from remote notes is not yet supported', 'warn');
+                        return;
+                    }
+                    const imageDiskPath = resolveRelativeAssetPath(doc.path, imageAtCursor.imagePath);
 
                     try {
-                        await DeleteFile(imageDiskPath);
+                        await deleteNotesFile(imageDiskPath, doc.context);
+                        if (activeNotesDocument !== doc) {
+                            notifyTerminal('Image deleted, but the note is no longer active', 'warn');
+                            return;
+                        }
 
                         replaceMainEditorRange(imageAtCursor.markdownStart, imageAtCursor.markdownEnd, '');
                         notifyTerminal(`Deleted image ${imageAtCursor.imagePath}.`, 'info');
@@ -16974,7 +17390,7 @@ function openMainEditorContextMenu(e) {
             },
         },
         createFindMenuItem('Find text...'),
-        createAskAIDocumentMenuItem(),
+        ...(!detachedNotesWindow ? [createAskAIDocumentMenuItem()] : []),
         createPrintMenuItem('Print...'),
     );
 
@@ -16989,7 +17405,7 @@ function openMainEditorContextMenu(e) {
                         if (isGitDiffActive()) {
                             notesGitDiffAdapter?.openCommandPalette?.();
                         } else {
-                            monacoMainEditor?.openCommandPalette?.();
+                            focusedView().editor?.openCommandPalette?.();
                         }
                     }, 0);
                 },
@@ -16999,26 +17415,20 @@ function openMainEditorContextMenu(e) {
     showNotesLocalMenu(menuItems, e.clientX, e.clientY);
 }
 
-elements.editor.addEventListener('contextmenu', (e) => {
-    openMainEditorContextMenu(e);
-});
-
-initRenderedNotesContextMenu(elements.preview, 'viewer');
-initRenderedNotesContextMenu(elements.jupyter, 'jupyter');
-initRenderedNotesContextMenu(elements.swaggerRunWrap, 'swagger-run');
 initRenderedNotesContextMenu(lspHoverTooltipEl, 'viewer');
 initRenderedNotesContextMenu(lspTooltipEl, 'viewer');
 initAIOutputContextMenu(elements.aiOutput);
 
 // The caller's modal ID keys saved table state, as a file path does for documents.
 initMarkdownModal({
+    windowID: notesRunWindowID,
     copyMenuItem: (container) => createRenderedCopyMenuItem(container),
     onPrint: (markdown) => {
         void printDocument({
             source: markdown,
             renderMarkdown: renderPrintMarkdown,
             dismissMenu: closeSharedTooltip,
-            print: WindowPrint,
+            print: printNotesWindow,
         }).catch(reportPrintError);
     },
     onTablesRendered: (container, { id, wrapped }) => {
@@ -17032,125 +17442,177 @@ initMarkdownModal({
     ],
 });
 
-elements.csvView.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    const table = e.target instanceof Element ? e.target.closest('table') : null;
-    if (!table || !elements.csvView.contains(table)) return;
-    const menuItems = [
-        ...createTableCopyMenuItems(table),
-        { title: '-' },
-        createClearTableSortMenuItem(table),
-        createTableFilterMenuItem(table),
-        createTableGraphMenuItem(table),
-    ];
-    const isRunMode = state.viewMode === 'csv-run';
-    if (isRunMode) {
-        const insertItems = createTableInsertMenuItems(table, e.target, 0);
-        if (insertItems.length > 0) {
-            menuItems.push({ title: '-' }, ...insertItems);
-        }
-    }
-
-    menuItems.push({ title: '-' }, createAskAIDocumentMenuItem());
-
-    showNotesLocalMenu(menuItems, e.clientX, e.clientY);
-});
-initStructuredDataTreeContextMenu(elements.swaggerView, {
-    isActive: () => state.viewMode === 'swagger-view',
-    getRoot: () => state.swaggerSpec ?? parseStructuredDocument(state.currentFile, elements.editor.value),
-    menuTitle: 'Document',
-});
 initStructuredDataTreeContextMenu(elements.toolsFrontmatter, {
     isActive: () => state.currentFileType === 'markdown' && state.frontmatter != null,
     getRoot: () => state.frontmatter,
     menuTitle: 'Frontmatter field',
 });
 
-elements.tabEditor.addEventListener('click', () => {
-    setViewMode('editor');
-});
+// Binds a view's own controls. Events only reach the focused view's content
+// (see bindNotesViewFocus), so handlers act on the active document and the
+// focused view's parts.
+function bindNotesView(view) {
+    bindNotesViewTabs(view);
+    bindNotesViewFocus(view);
+    observeNotesViewEditorSize(view);
+    if (view.parts.previewWrap) {
+        view.parts.previewWrap.addEventListener('scroll', () => {
+            syncToolsToCHighlightForMode();
+        }, { capture: true, passive: true });
+    }
+    if (view.parts.jupyterWrap) {
+        view.parts.jupyterWrap.addEventListener('scroll', () => {
+            syncToolsToCHighlightForMode();
+        });
+    }
+    initRenderedNotesContextMenu(view.parts.preview, 'viewer');
+    initRenderedNotesContextMenu(view.parts.jupyter, 'jupyter');
+    initRenderedNotesContextMenu(view.parts.swaggerRunWrap, 'swagger-run');
+    view.parts.history.addEventListener('contextmenu', (e) => {
+        const table = e.target instanceof Element ? e.target.closest('table') : null;
+        if (!table || !view.parts.history.contains(table) || table.dataset.tableQueriesBound !== 'true') return;
+        e.preventDefault();
+        showNotesLocalMenu([
+            ...createTableCopyMenuItems(table),
+            { title: '-' },
+            createClearTableSortMenuItem(table),
+            createTableFilterMenuItem(table),
+        ], e.clientX, e.clientY);
+    });
+    view.parts.csvView.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const table = e.target instanceof Element ? e.target.closest('table') : null;
+        if (!table || !view.parts.csvView.contains(table)) return;
+        const menuItems = [
+            ...createTableCopyMenuItems(table),
+            { title: '-' },
+            createClearTableSortMenuItem(table),
+            createTableFilterMenuItem(table),
+            createTableGraphMenuItem(table),
+        ];
+        const isRunMode = state.viewMode === 'csv-run';
+        if (isRunMode) {
+            const insertItems = createTableInsertMenuItems(table, e.target, 0);
+            if (insertItems.length > 0) {
+                menuItems.push({ title: '-' }, ...insertItems);
+            }
+        }
 
-elements.tabHex.addEventListener('click', () => {
-    setViewMode('hex');
-});
+        if (!detachedNotesWindow) {
+            menuItems.push({ title: '-' }, createAskAIDocumentMenuItem());
+        }
 
-elements.tabViewer.addEventListener('click', () => {
-    setViewMode('viewer');
-    if (state.viewTainted && state.currentFileType === 'markdown') {
+        showNotesLocalMenu(menuItems, e.clientX, e.clientY);
+    });
+    initStructuredDataTreeContextMenu(view.parts.swaggerView, {
+        isActive: () => state.viewMode === 'swagger-view',
+        getRoot: () => state.swaggerSpec ?? parseStructuredDocument(state.currentFile, mainDocument.getValue()),
+        menuTitle: 'Document',
+    });
+    view.parts.tabEditor.addEventListener('click', () => {
+        setViewMode('editor');
+    });
+
+    view.parts.tabHex.addEventListener('click', () => {
+        setViewMode('hex');
+    });
+
+    view.parts.tabViewer.addEventListener('click', () => {
+        setViewMode('viewer');
+        if (state.viewTainted && state.currentFileType === 'markdown') {
+            state.viewTainted = false;
+            scheduleRender();
+        }
+    });
+
+    view.parts.tabJupyter.addEventListener('click', () => {
+        setViewMode('jupyter');
+        renderJupyterView();
+    });
+
+    view.parts.tabSwaggerView.addEventListener('click', () => {
+        setViewMode('swagger-view');
         state.viewTainted = false;
-        scheduleRender();
-    }
-});
+        renderSwaggerJsonViewLazy();
+    });
 
-elements.tabJupyter.addEventListener('click', () => {
-    setViewMode('jupyter');
-    renderJupyterView();
-});
+    view.parts.tabSwaggerEdit.addEventListener('click', () => {
+        setViewMode('swagger-edit');
+    });
 
-elements.tabSwaggerView.addEventListener('click', () => {
-    setViewMode('swagger-view');
-    state.viewTainted = false;
-    renderSwaggerJsonViewLazy();
-});
+    view.parts.tabSwaggerRun.addEventListener('click', () => {
+        setViewMode('swagger-run');
+        updateSwaggerLayoutMode();
+        renderSwaggerUI();
+    });
 
-elements.tabSwaggerEdit.addEventListener('click', () => {
-    setViewMode('swagger-edit');
-});
+    view.parts.tabImageView.addEventListener('click', async () => {
+        if (state.currentFileType === 'code' && isSvgFile(state.currentFile)) {
+            if (state.dirty && !await saveFile()) {
+                return;
+            }
+            try {
+                await configureImagePreview(state.currentFile, getPathFileName(state.currentFile), true);
+            } catch (err) {
+                notifyTerminal(`Failed to load image: ${getPathFileName(state.currentFile)}`, 'error');
+                console.error(err);
+                return;
+            }
+        }
+        setViewMode('image-view');
+    });
 
-elements.tabSwaggerRun.addEventListener('click', () => {
-    setViewMode('swagger-run');
-    updateSwaggerLayoutMode();
-    renderSwaggerUI();
-});
+    view.parts.tabCsvView.addEventListener('click', () => {
+        setViewMode('csv-view');
+    });
 
-elements.tabImageView.addEventListener('click', async () => {
-    if (state.currentFileType === 'code' && isSvgFile(state.currentFile)) {
-        if (state.dirty && !await saveFile()) {
+    view.parts.tabCsvEdit.addEventListener('click', () => {
+        setViewMode('csv-edit');
+    });
+
+    view.parts.tabCsvRun.addEventListener('click', () => {
+        setViewMode('csv-run');
+    });
+
+    view.parts.tabMeta.addEventListener('click', () => {
+        setViewMode('meta');
+    });
+
+    view.parts.tabHistory.addEventListener('click', () => {
+        setViewMode('history');
+        updateGitHistoryForCurrentFile(undefined, undefined, true);
+    });
+
+    view.parts.tabDiff.addEventListener('click', () => {
+        if (activeGitDiff) {
+            setNotesGitDiffTabActive(true);
+            notesGitDiffAdapter?.focus();
             return;
         }
-        try {
-            await configureImagePreview(state.currentFile, getPathFileName(state.currentFile), true);
-        } catch (err) {
-            notifyTerminal(`Failed to load image: ${getPathFileName(state.currentFile)}`, 'error');
-            console.error(err);
-            return;
+        const filePath = currentProjectRelativeGitPath();
+        const projectRoot = state.currentFileProject || notesGitPanel?.getCurrentRoot();
+        if (filePath && projectRoot) {
+            void notesGitPanel?.openFileDiff(filePath, projectRoot);
         }
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+        const swaggerPaneResizeObserver = new ResizeObserver(() => {
+            if (view === focusedView()) {
+                updateSwaggerLayoutMode();
+            }
+        });
+        swaggerPaneResizeObserver.observe(view.parts.swaggerRunWrap);
+        view.disposers.push(() => swaggerPaneResizeObserver.disconnect());
     }
-    setViewMode('image-view');
-});
+}
 
-elements.tabCsvView.addEventListener('click', () => {
-    setViewMode('csv-view');
-});
-
-elements.tabCsvEdit.addEventListener('click', () => {
-    setViewMode('csv-edit');
-});
-
-elements.tabCsvRun.addEventListener('click', () => {
-    setViewMode('csv-run');
-});
-
-elements.tabMeta.addEventListener('click', () => {
-    setViewMode('meta');
-});
-
-elements.tabDiff.addEventListener('click', () => {
-    if (activeGitDiff) {
-        setNotesGitDiffTabActive(true);
-        notesGitDiffAdapter?.focus();
-        return;
-    }
-    const filePath = currentProjectRelativeGitPath();
-    const projectRoot = state.currentFileProject || notesGitPanel?.getCurrentRoot();
-    if (filePath && projectRoot) {
-        void notesGitPanel?.openFileDiff(filePath, projectRoot);
-    }
-});
+bindNotesView(firstNotesView);
 
 async function openRecentFilesMenu(x, y) {
+    const context = requestedFileContext;
     try {
-        const recentFiles = await NotesRecentFiles();
+        const recentFiles = await notesHistoryApi.recentFiles(context);
+        if (context !== requestedFileContext) return;
         const files = Array.isArray(recentFiles) ? recentFiles : [];
         if (files.length === 0) {
             setStatus('No recent files', false);
@@ -17161,8 +17623,11 @@ async function openRecentFilesMenu(x, y) {
             title: file,
             icon: file === state.currentFile ? CONTEXT_ICON_TICK : 0,
             onSelect: () => {
-                addHistoryPosition(file, currentEditorLineForFile(file));
-                loadFile(file).catch((err) => {
+                if (context !== requestedFileContext) return;
+                notesHistoryApi.addPosition(file, currentEditorLineForFile(file), context).catch((err) => {
+                    console.error('Failed to save Notes history position:', err);
+                });
+                loadFile(file, { context }).catch((err) => {
                     notifyTerminal(`Failed to load file: ${file}`, 'warn');
                     console.error(err);
                 });
@@ -17175,10 +17640,10 @@ async function openRecentFilesMenu(x, y) {
     }
 }
 
-elements.currentFileTitle.addEventListener('click', (event) => {
+elements.host.addEventListener('click', (event) => {
     event.preventDefault();
     if (event.detail === 0) {
-        const rect = elements.currentFileTitle.getBoundingClientRect();
+        const rect = elements.host.getBoundingClientRect();
         void openRecentFilesMenu(rect.left, rect.bottom);
         return;
     }
@@ -17207,6 +17672,8 @@ if (elements.status) {
 }
 
 function getVisibleNotesTabs() {
+    const withHistory = (tabs) => [...tabs, elements.tabHistory]
+        .filter((tab) => tab && tab.style.display !== 'none');
     if (state.currentFileType === 'json') {
         const tabs = [elements.tabSwaggerView, elements.tabSwaggerEdit];
         if (state.swaggerRunAvailable && elements.tabSwaggerRun?.style.display !== 'none') {
@@ -17214,29 +17681,29 @@ function getVisibleNotesTabs() {
         }
         tabs.push(elements.tabHex);
         tabs.push(elements.tabMeta);
-        return tabs.filter(Boolean);
+        return withHistory(tabs);
     }
 
     if (state.currentFileType === 'code') {
         const tabs = [elements.tabEditor];
         if (isSvgFile(state.currentFile)) tabs.push(elements.tabImageView);
         tabs.push(elements.tabHex, elements.tabMeta);
-        return tabs.filter(Boolean);
+        return withHistory(tabs);
     }
 
     if (state.currentFileType === 'binary') {
-        return [elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabHex, elements.tabMeta]);
     }
 
     if (state.currentFileType === 'image') {
-        return [elements.tabImageView, elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabImageView, elements.tabHex, elements.tabMeta]);
     }
 
     if (state.currentFileType === 'csv') {
-        return [elements.tabCsvView, elements.tabCsvEdit, elements.tabCsvRun, elements.tabHex, elements.tabMeta].filter(Boolean);
+        return withHistory([elements.tabCsvView, elements.tabCsvEdit, elements.tabCsvRun, elements.tabHex, elements.tabMeta]);
     }
 
-    return [elements.tabViewer, elements.tabEditor, elements.tabJupyter, elements.tabHex, elements.tabMeta].filter((tab) => tab && tab.style.display !== 'none');
+    return withHistory([elements.tabViewer, elements.tabEditor, elements.tabJupyter, elements.tabHex, elements.tabMeta]);
 }
 
 function cycleNotesTabs(direction = 1) {
@@ -17253,9 +17720,12 @@ function cycleNotesTabs(direction = 1) {
 }
 
 elements.historyPrev.addEventListener('click', async () => {
+    const context = requestedFileContext;
     try {
-        const entry = await NotesHistoryPreviousPosition();
-        await loadFile(entry.file);
+        const entry = await notesHistoryApi.previousPosition(context);
+        if (context !== requestedFileContext) return;
+        await loadFile(entry.file, { context });
+        if (context !== requestedFileContext) return;
         setViewMode(editViewModeForCurrentFileType());
         await ensureMonacoVisibleAndLaidOut();
         jumpEditorToLine(entry.line);
@@ -17266,9 +17736,12 @@ elements.historyPrev.addEventListener('click', async () => {
 });
 
 elements.historyNext.addEventListener('click', async () => {
+    const context = requestedFileContext;
     try {
-        const entry = await NotesHistoryNextPosition();
-        await loadFile(entry.file);
+        const entry = await notesHistoryApi.nextPosition(context);
+        if (context !== requestedFileContext) return;
+        await loadFile(entry.file, { context });
+        if (context !== requestedFileContext) return;
         setViewMode(editViewModeForCurrentFileType());
         await ensureMonacoVisibleAndLaidOut();
         jumpEditorToLine(entry.line);
@@ -17374,7 +17847,6 @@ if (elements.findFilesInput) {
         updateFindFilesClearButtonVisibility();
         scheduleProjectFindSearch();
     });
-
 
 if (elements.findReferences) {
     elements.findReferences.addEventListener('click', () => {
@@ -17560,10 +18032,12 @@ if (elements.list) {
             closeSharedTooltip();
         }
     };
-    elements.list.addEventListener('mouseover', showFileTooltip);
-    elements.list.addEventListener('mouseout', hideFileTooltip);
-    elements.list.addEventListener('focusin', showFileTooltip);
-    elements.list.addEventListener('focusout', hideFileTooltip);
+    for (const target of [elements.list, document.getElementById('notes-file-index-status')]) {
+        target.addEventListener('mouseover', showFileTooltip);
+        target.addEventListener('mouseout', hideFileTooltip);
+        target.addEventListener('focusin', showFileTooltip);
+        target.addEventListener('focusout', hideFileTooltip);
+    }
     elements.list.addEventListener('scroll', () => {
         closeSharedTooltip();
         if (!isProjectFindListModeActive()) {
@@ -17588,7 +18062,7 @@ if (elements.list) {
 
         const folderButton = event.target.closest('.notes-tree-folder');
         if (folderButton) {
-            toggleFolder(folderButton.dataset.folderKey);
+            toggleFolder(folderButton.dataset.folderKey, folderButton.dataset.expanded === 'true', folderButton.dataset.scanState);
             return;
         }
 
@@ -17802,10 +18276,15 @@ elements.findPrev.addEventListener('mousedown', (event) => {
         return panel.isConnected && tools.dataset.collapsed === 'false'
             && !tools.closest('[data-ai-maximized="true"], [data-log-maximized="true"]');
     }
+    // The Tools size is a share of the space below the view tab rows, which
+    // sit inside #notes-panel above the panes.
+    function availableHeight() {
+        return panel.getBoundingClientRect().height - 4 - focusedView().parts.tabs.getBoundingClientRect().height;
+    }
     function apply() {
         handle.dataset.enabled = enabled() ? 'true' : 'false';
         if (!enabled()) return;
-        const available = panel.getBoundingClientRect().height - 4;
+        const available = availableHeight();
         if (available <= 0) return;
         const minimum = Math.min(120, available / 2);
         const maximum = available - Math.min(140, available / 2);
@@ -17814,7 +18293,7 @@ elements.findPrev.addEventListener('mousedown', (event) => {
         handle.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
     }
     function resize(height) {
-        const available = panel.getBoundingClientRect().height - 4;
+        const available = availableHeight();
         if (available < 260) return false;
         ratio = Math.min(Math.max(height, 120), available - 140) / available;
         edited = true;
@@ -17892,6 +18371,29 @@ document.addEventListener('keydown', (event) => {
 }, true);
 
 document.addEventListener('keydown', (event) => {
+    const command = notesDocumentTabCommandForKey(event);
+    if (!command
+        || !app.isConnected
+        || document.getElementById('fullscreen-image-overlay')
+        || window.ttyphoonInputboxOpen === true
+        || window.terminalFocusedState === true
+        || elements.modal.dataset.open === 'true'
+        || elements.deleteModal.dataset.open === 'true') {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    void NOTES_DOCUMENT_TAB_COMMANDS[command]();
+}, true);
+
+EventsOn('notesDocumentTabCommand', (payload) => {
+    if (!isNotesWindowEvent(payload)) return;
+    const command = typeof payload === 'string' ? payload : String(payload?.command || '');
+    void NOTES_DOCUMENT_TAB_COMMANDS[command]?.();
+});
+
+document.addEventListener('keydown', (event) => {
+    if (!app.isConnected) return;
     // Block keyboard shortcuts if fullscreen image overlay is open
     if (document.getElementById('fullscreen-image-overlay')) {
         return;
@@ -17913,7 +18415,11 @@ document.addEventListener('keydown', (event) => {
 
     if (event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'p') {
         event.preventDefault();
-        ShowCommandPalette().catch(() => {});
+        if (detachedNotesWindow) {
+            showDetachedNotesCommandPalette();
+        } else {
+            ShowCommandPalette().catch(() => {});
+        }
         return;
     }
 
@@ -17941,6 +18447,39 @@ document.addEventListener('keydown', (event) => {
     }
 });
 
+function showDetachedNotesCommandPalette() {
+    const commands = [
+        ['Next tab', NOTES_DOCUMENT_TAB_COMMANDS.next],
+        ['Previous tab', NOTES_DOCUMENT_TAB_COMMANDS.previous],
+        ['Close tab', NOTES_DOCUMENT_TAB_COMMANDS.close],
+        ['Reopen closed tab', NOTES_DOCUMENT_TAB_COMMANDS.reopen],
+        ['Split right', NOTES_DOCUMENT_TAB_COMMANDS['split-right']],
+        ['Split down', NOTES_DOCUMENT_TAB_COMMANDS['split-down']],
+        ['Focus left', NOTES_DOCUMENT_TAB_COMMANDS['focus-left']],
+        ['Focus right', NOTES_DOCUMENT_TAB_COMMANDS['focus-right']],
+        ['Focus up', NOTES_DOCUMENT_TAB_COMMANDS['focus-up']],
+        ['Focus down', NOTES_DOCUMENT_TAB_COMMANDS['focus-down']],
+        ['Save and format', saveAndFormat],
+        ['Print...', printCurrentDocument],
+        ...state.files.map((file) => [`Open: ${file}`, () => loadFile(file)]),
+    ];
+    showLocalMenu({
+        title: 'Notes Command Palette',
+        options: commands.map(([title]) => title),
+        x: Math.round(window.innerWidth / 2),
+        y: 14,
+        showSearch: true,
+        hideItemsUntilQuery: true,
+        onSelect: async (index) => {
+            try {
+                await commands[index][1]();
+            } catch (error) {
+                notifyTerminal(`Notes command failed: ${error instanceof Error ? error.message : error}`, 'error');
+            }
+        },
+    });
+}
+
 function isFunctionKey(key) {
     return /^F([1-9]|1[0-9]|2[0-4])$/.test(String(key || ''));
 }
@@ -17948,6 +18487,7 @@ function isFunctionKey(key) {
 let notesHotkeyPrefixActive = false;
 
 document.addEventListener('keydown', (event) => {
+    if (detachedNotesWindow || !app.isConnected) return;
     // Block keyboard shortcuts if fullscreen image overlay is open
     if (document.getElementById('fullscreen-image-overlay')) {
         return;
@@ -17984,11 +18524,18 @@ document.addEventListener('keydown', (event) => {
 }, true);
 
 window.addEventListener('beforeunload', () => {
-    closeOpenLspDocument();
-    closeCurrentTyposDocument();
-    NotesLspStopAll();
+    if (detachedNotesWindow) {
+        for (const doc of notesDocuments.list()) {
+            releaseTyposDocument(doc);
+            void releaseNotesDocument(doc, { syncWatchedFiles: false });
+        }
+    } else {
+        closeOpenLspDocument();
+        closeCurrentTyposDocument();
+        NotesLspStopAll();
+    }
     try {
-        if (typeof NotesTableDisposeAll === 'function') {
+        if (!detachedNotesWindow && typeof NotesTableDisposeAll === 'function') {
             void Promise.resolve(NotesTableDisposeAll()).catch(() => {});
         }
     } catch {
@@ -18056,14 +18603,51 @@ hydrateFindFieldHistory(elements.replaceInput);
 hydrateFindFieldHistory(elements.findFilesInput);
 
 // Initial scan is followed by context-change events, not terminal focus scans.
-refreshFiles();
-
-if (typeof ResizeObserver !== 'undefined' && elements.swaggerRunWrap) {
-    const swaggerPaneResizeObserver = new ResizeObserver(() => {
-        updateSwaggerLayoutMode();
-    });
-    swaggerPaneResizeObserver.observe(elements.swaggerRunWrap);
+if (detachedNotesWindow) {
+    void refreshFiles({ context: detachedNotesWindow.context, skipHistoryRestore: true })
+        .then(() => {
+            if (detachedNotesWindow.path) {
+                return loadFile(detachedNotesWindow.path);
+            }
+            return undefined;
+        })
+        .then(async () => {
+            if (!detachedNotesWindow.moveToken) return;
+            if (state.currentFile !== detachedNotesWindow.path) {
+                throw new Error('destination did not load the requested Notes document');
+            }
+            if (notesDocuments.get(detachedNotesWindow.path, detachedNotesWindow.project, detachedNotesWindow.context?.remoteLocation, detachedNotesWindow.context) !== activeNotesDocument) {
+                throw new Error('destination document context does not match the source');
+            }
+            setViewMode('editor');
+            focusedView().editor?.restoreViewState(detachedNotesWindow.viewState);
+            await WatchNotesFilesForWindow(
+                detachedNotesWindow.id,
+                ++notesWatchGeneration,
+                notesDocuments.list().map(({ key, path, project, context }) => ({ key, path, project, context })),
+            );
+            await CompleteNotesDocumentMove(detachedNotesWindow.id, detachedNotesWindow.moveToken);
+            app.inert = false;
+        })
+        .catch(async (err) => {
+            console.error('Failed to open detached Notes document:', err);
+            if (detachedNotesWindow.moveToken) {
+                try {
+                    await CancelNotesDocumentMove(
+                        detachedNotesWindow.id,
+                        detachedNotesWindow.moveToken,
+                        err instanceof Error ? err.message : String(err),
+                    );
+                } catch (cancelError) {
+                    console.error('Failed to cancel detached Notes move:', cancelError);
+                }
+            }
+        });
 } else {
+    refreshFiles();
+}
+
+if (typeof ResizeObserver === 'undefined') {
     window.addEventListener('resize', () => {
         updateSwaggerLayoutMode();
     });

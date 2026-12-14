@@ -259,9 +259,15 @@ func AllocateStreamRunID(workspace, started string) (uint64, error) {
 
 func CreateStreamPrompt(workspace string, sessionID int64, promptID int64, runID uint64, heading, started string) error {
 	return withStreamDB(workspace, func(db *sql.DB) error {
+		// An interrupted run can leave the session's provisional prompt (ID 0)
+		// behind. Replace only that slot; finalized transcripts are immutable here.
 		_, err := db.Exec(`
 			INSERT INTO stream_prompts (sessionId, promptId, runId, heading, started)
 			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (sessionId, promptId) DO UPDATE
+			SET runId = excluded.runId, heading = excluded.heading, started = excluded.started,
+				finished = '', status = 'running', blockCount = 0
+			WHERE stream_prompts.promptId = 0
 		`, sessionID, promptID, runID, heading, started)
 		if err != nil {
 			return fmt.Errorf("cannot create stream prompt: %w", err)
@@ -392,14 +398,20 @@ func FinalizeStreamPrompt(workspace string, sessionID int64, runID uint64, promp
 		`, promptID, sessionID, runID); err != nil {
 			return fmt.Errorf("cannot finalize stream blocks: %w", err)
 		}
-		if _, err := tx.Exec(`
+		result, err := tx.Exec(`
 			UPDATE stream_prompts
 			SET promptId = ?, finished = ?, status = ?, blockCount = (
 				SELECT COUNT(*) FROM stream_blocks WHERE sessionId = ? AND runId = ?
 			)
 			WHERE sessionId = ? AND promptId = 0 AND runId = ?
-		`, promptID, finished, status, sessionID, runID, sessionID, runID); err != nil {
+		`, promptID, finished, status, sessionID, runID, sessionID, runID)
+		if err != nil {
 			return fmt.Errorf("cannot finalize stream prompt: %w", err)
+		}
+		if count, err := result.RowsAffected(); err != nil {
+			return fmt.Errorf("cannot inspect stream prompt finalization: %w", err)
+		} else if count != 1 {
+			return fmt.Errorf("cannot finalize stream prompt: no provisional prompt for session %d run %d", sessionID, runID)
 		}
 
 		if err := tx.Commit(); err != nil {

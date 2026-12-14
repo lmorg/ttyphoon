@@ -93,6 +93,21 @@ are unavailable, so it can explain the current context's limitations.
 - Removing a worktree removes only its working directory/registration and never
   deletes its branch. Do not force removal; let Git reject dirty worktrees.
 - Render branch state, ahead/behind counts, and changed paths in the Git pane.
+  The main-window Notes view also offers a History mode after Meta for files
+  tracked in the Git index. A lightweight tracking check controls visibility;
+  opening History loads all commits reachable from HEAD, following renames.
+  Its table shows committer date and time in separate columns, short hash,
+  complete message and committer name, with the email in the shared tooltip.
+  Hash clicks and context menus use the same comparison and commit actions as
+  the Git panel's commit log.
+  The History table uses the shared Notes table sorting and SQL filter workflow.
+  Its SQL seed includes an Email column that is not displayed; exclude that
+  column from the saved table-state key so existing filters remain available.
+  Its table identity includes the repository and path, and retained query data
+  is invalidated before each history refresh so filters see the latest commits.
+  Detached Notes does not offer this mode because its Git panel is unavailable.
+  Async results belong to the requesting view and document and must be discarded
+  when that view changes documents.
   The `Commits` toggle is the first right-aligned Git toolbar item, before
   Worktrees. It replaces the left sidebar file tree
   with topologically ordered history, while Tools continues to show Git status.
@@ -183,10 +198,12 @@ are unavailable, so it can explain the current context's limitations.
   `0xf022`. Place the icon-only Push button (`0xf093`) beside the Commit toggle
   in the Git toolbar, using the same icon-button style as other toolbar actions.
   Push opens the shared danger-style confirmation inputbox; Cancel does nothing.
-  Confirm runs `git push` through the interactive action policy and ClonePane,
-  honoring the repository's configured push behavior. Report one completion
-  notification on success or an error notification with terminal output on
-  failure. The collapsible row contains a themed single-line `Commit message`
+  Confirm runs `git -c push.autoSetupRemote=true push` through the interactive
+  action policy and ClonePane. For Git's `simple`, `current`, and `upstream`
+  default push modes, this sets an upstream when pushing a branch without one,
+  while honoring the repository's configured push destination and behavior.
+  Report one completion notification on success or an error notification with
+  terminal output on failure. The collapsible row contains a themed single-line `Commit message`
   input, a Commit button, and Stage all aligned right to the existing 72-by-24
   Staged/Unstaged actions. Clicking Commit while the row is hidden opens it and
   focuses the message input; clicking it while the row is open submits the

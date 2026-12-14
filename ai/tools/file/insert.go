@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -44,6 +43,7 @@ func (t *InsertLines) Enabled() bool { return t.enabled }
 func (t *InsertLines) Toggle()       { t.enabled = !t.enabled }
 
 func (t *InsertLines) Name() string            { return "insertLines" }
+func (t *InsertLines) RequiresWorkspace()      {}
 func (t *InsertLines) Path() string            { return "internal" }
 func (t *InsertLines) Description() string     { return insertLinesDescription }
 func (t *InsertLines) InputType() reflect.Type { return reflect.TypeOf(insertLinesInputT{}) }
@@ -91,14 +91,14 @@ func (t *InsertLines) apply(ctx context.Context, request *insertLinesInputT) (st
 		return "ERROR: 'inserts' must contain at least one insert", nil
 	}
 
-	filename, err := resolveWorkspacePath(t.agent, request.File)
+	filename, workspace, err := resolveWorkspacePathContext(ctx, t.agent, request.File)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", request.File, err)), nil
 	}
 
 	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" inserting lines into file: "+request.File)
 
-	info, err := os.Stat(filename)
+	info, err := workspace.Filesystem.Stat(filename)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': cannot open file, use writeFile to create new files: %s", request.File, err)), nil
 	}
@@ -106,7 +106,7 @@ func (t *InsertLines) apply(ctx context.Context, request *insertLinesInputT) (st
 		return t.fail(fmt.Sprintf("ERROR '%s': path is a directory", request.File)), nil
 	}
 
-	b, err := os.ReadFile(filename)
+	b, err := workspaceReadFile(ctx, workspace, filename)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", request.File, err)), nil
 	}
@@ -116,7 +116,17 @@ func (t *InsertLines) apply(ctx context.Context, request *insertLinesInputT) (st
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", request.File, err)), nil
 	}
 
-	if err := writeFileAtomic(filename, []byte(updated), info.Mode().Perm()); err != nil {
+	if workspace.Remote {
+		err = workspaceWriteFile(workspace, filename, []byte(updated))
+	} else {
+		err = writeFileAtomic(filename, []byte(updated), info.Mode().Perm())
+	}
+	if err != nil {
+		if workspace.Remote {
+			message := fmt.Sprintf("ERROR '%s': remote save failed (file may be incomplete): %s", request.File, err)
+			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, message)
+			return message, nil
+		}
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", request.File, err)), nil
 	}
 

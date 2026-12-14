@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // SuggestionT represents a misspelled word with correction suggestions
@@ -201,7 +203,8 @@ func parseMisspelledLineNoSuggestions(line string) (SuggestionT, error) {
 }
 
 // ParseAspellMultilineOutput parses aspell -a output for multi-line input and
-// returns suggestions with absolute character offsets into text.
+// returns suggestions with absolute UTF-16 offsets and lengths into text,
+// matching JavaScript strings and Monaco models.
 //
 // aspell pipe mode does NOT reliably emit one blank line per input line — it
 // silently swallows lines starting with '#' (save-dict command), empty lines,
@@ -214,13 +217,20 @@ func parseMisspelledLineNoSuggestions(line string) (SuggestionT, error) {
 // (top-to-bottom, left-to-right) we only ever scan forward, so the algorithm
 // is O(lines + results).
 func ParseAspellMultilineOutput(text, output string) ([]SuggestionT, error) {
-	// Compute absolute start offset of each line.
-	lines := strings.Split(text, "\n")
-	lineStarts := make([]int, len(lines))
+	// Aspell columns count Unicode code points, not bytes or UTF-16 units.
+	sourceLines := strings.Split(text, "\n")
+	lines := make([][]rune, len(sourceLines))
+	lineOffsets := make([][]int, len(sourceLines))
 	off := 0
-	for i, l := range lines {
-		lineStarts[i] = off
-		off += len(l) + 1 // +1 for '\n'
+	for i, line := range sourceLines {
+		lines[i] = []rune(line)
+		lineOffsets[i] = make([]int, len(lines[i])+1)
+		for col, r := range lines[i] {
+			lineOffsets[i][col] = off
+			off += utf16.RuneLen(r)
+		}
+		lineOffsets[i][len(lines[i])] = off
+		off++ // '\n'
 	}
 
 	// Collect raw aspell results (WordStart is still the per-line column here).
@@ -263,6 +273,7 @@ func ParseAspellMultilineOutput(text, output string) ([]SuggestionT, error) {
 	for _, s := range raw {
 		col := s.WordStart // aspell per-line column offset
 		word := s.MisspeltWord
+		wordLength := utf8.RuneCountInString(word)
 		found := false
 		for i := prevLine; i < len(lines); i++ {
 			l := lines[i]
@@ -271,10 +282,11 @@ func ParseAspellMultilineOutput(text, output string) ([]SuggestionT, error) {
 			if i == prevLine && col < prevCol {
 				continue
 			}
-			if col+len(word) <= len(l) && l[col:col+len(word)] == word {
-				s.WordStart = lineStarts[i] + col
+			if col >= 0 && col+wordLength <= len(l) && string(l[col:col+wordLength]) == word {
+				s.WordStart = lineOffsets[i][col]
+				s.WordLength = lineOffsets[i][col+wordLength] - s.WordStart
 				prevLine = i
-				prevCol = col + len(word)
+				prevCol = col + wordLength
 				found = true
 				break
 			}

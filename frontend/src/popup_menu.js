@@ -448,7 +448,7 @@ export function buildFilteredItems(items, query, visibleSet = null) {
     return deduped;
 }
 
-export function initTerminalPopupMenu(canvas) {
+export function initTerminalPopupMenu(canvas, { localOnly = false } = {}) {
     if (!canvas) {
         return;
     }
@@ -1010,6 +1010,16 @@ export function initTerminalPopupMenu(canvas) {
     _showListMenuFn = showListMenu;
     _setAnchorFn = (x, y) => { mouseX = x; mouseY = y; };
 
+    // Suppress native context menus during menu operations.
+    document.addEventListener('contextmenu', (e) => {
+        if (_menuOperationInProgress) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
+    if (localOnly) return;
+
     EventsOn('terminalListMenu', (payload) => {
         const menu = normalizeMenuPayload(payload);
         if (!menu || !Array.isArray(menu.options) || menu.options.length === 0) {
@@ -1048,13 +1058,6 @@ export function initTerminalPopupMenu(canvas) {
         });
     });
 
-    // Suppress native context menus during menu operations
-    document.addEventListener('contextmenu', (e) => {
-        if (_menuOperationInProgress) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-    }, true); // Use capture phase to intercept early
 }
 
 /**

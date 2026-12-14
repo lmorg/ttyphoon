@@ -3,7 +3,6 @@ package filetools
 import (
 	"context"
 	"fmt"
-	"os"
 	"reflect"
 
 	"github.com/lmorg/ttyphoon/ai/agent"
@@ -25,10 +24,11 @@ func (t *CreateDirectory) New(agt aitypes.Agent) (aitypes.Tool, error) {
 	return &CreateDirectory{agent: agt, enabled: true}, nil
 }
 
-func (t *CreateDirectory) Enabled() bool { return t.enabled }
-func (t *CreateDirectory) Toggle()       { t.enabled = !t.enabled }
-func (t *CreateDirectory) Name() string  { return "createDirectory" }
-func (t *CreateDirectory) Path() string  { return "internal" }
+func (t *CreateDirectory) Enabled() bool      { return t.enabled }
+func (t *CreateDirectory) Toggle()            { t.enabled = !t.enabled }
+func (t *CreateDirectory) Name() string       { return "createDirectory" }
+func (t *CreateDirectory) RequiresWorkspace() {}
+func (t *CreateDirectory) Path() string       { return "internal" }
 func (t *CreateDirectory) Description() string {
 	return "Create a directory inside the active project. Missing parent directories are created too."
 }
@@ -42,51 +42,51 @@ type createDirectoryInputT struct {
 
 func (t *CreateDirectory) InputType() reflect.Type { return reflect.TypeOf(createDirectoryInputT{}) }
 
-func (t *CreateDirectory) CallStructured(_ context.Context, input any) (string, error) {
+func (t *CreateDirectory) CallStructured(ctx context.Context, input any) (string, error) {
 	request, ok := input.(*createDirectoryInputT)
 	if !ok || request == nil {
 		return "", fmt.Errorf("createDirectory received an invalid structured input %T", input)
 	}
-	return t.create(request.Path)
+	return t.createContext(ctx, request.Path)
 }
 
-func (t *CreateDirectory) CallDescription(_ context.Context, input any) string {
+func (t *CreateDirectory) CallDescription(ctx context.Context, input any) string {
 	request, ok := input.(*createDirectoryInputT)
 	if !ok || request == nil {
 		return "Tool received an invalid structured input"
 	}
-	path, err := resolveWorkspacePath(t.agent, request.Path)
+	path, workspace, err := resolveWorkspacePathContext(ctx, t.agent, request.Path)
 	if err != nil {
 		return "Create directory: " + markdownutil.EscapeMarkdownText(request.Path) + "\nPath resolution failed: " + markdownutil.EscapeMarkdownText(err.Error())
 	}
 	status := "Directory and any missing parents will be created"
-	if info, statErr := os.Stat(path); statErr == nil {
+	if info, statErr := workspace.Filesystem.Stat(path); statErr == nil {
 		if info.IsDir() {
 			status = "Directory already exists; no changes will be made"
 		} else {
 			status = "Path already exists and is not a directory"
 		}
-	} else if !os.IsNotExist(statErr) {
-		status = "Cannot inspect path: " + statErr.Error()
 	}
 	return fmt.Sprintf("Create directory: %s\n%s", markdownutil.EscapeMarkdownText(path), markdownutil.EscapeMarkdownText(status))
 }
 
 func (t *CreateDirectory) create(requestedPath string) (string, error) {
-	path, err := resolveWorkspacePath(t.agent, requestedPath)
+	return t.createContext(context.Background(), requestedPath)
+}
+
+func (t *CreateDirectory) createContext(ctx context.Context, requestedPath string) (string, error) {
+	pathname, workspace, err := resolveWorkspacePathContext(ctx, t.agent, requestedPath)
 	if err != nil {
 		return "ERROR: " + err.Error(), nil
 	}
-	if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
-		return fmt.Sprintf("ERROR: path already exists and is not a directory: %s", path), nil
-	} else if statErr != nil && !os.IsNotExist(statErr) {
-		return "ERROR: " + statErr.Error(), nil
+	if info, statErr := workspace.Filesystem.Stat(pathname); statErr == nil && !info.IsDir() {
+		return fmt.Sprintf("ERROR: path already exists and is not a directory: %s", pathname), nil
 	}
-	if err := os.MkdirAll(path, 0755); err != nil {
-		return fmt.Sprintf("ERROR creating directory %q: %v", path, err), nil
+	if err := workspace.Filesystem.MkdirAll(pathname); err != nil {
+		return fmt.Sprintf("ERROR creating directory %q: %v", pathname, err), nil
 	}
-	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" created directory: "+path)
-	return fmt.Sprintf("INFO: directory is ready: %s", path), nil
+	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" created directory: "+pathname)
+	return fmt.Sprintf("INFO: directory is ready: %s", pathname), nil
 }
 
 func (t *CreateDirectory) ObservationStructured(input any, output string, err error) aitypes.ToolObservation {

@@ -3,6 +3,7 @@ package mainwindow
 import (
 	"encoding/base64"
 	"log"
+	"strings"
 
 	"github.com/lmorg/ttyphoon/utils/graphs"
 	"github.com/lmorg/ttyphoon/utils/notes"
@@ -139,7 +140,8 @@ func (a *WApp) notesTableApply(req NotesTableRequestT, apply func(*tablecore.Tab
 	}
 
 	column, desc := table.SortState()
-	state := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, table.Headings())
+	headings := notesTableStateHeadings(req, table)
+	state := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, headings)
 	result = NotesTableResultT{
 		Order:      order,
 		SortColumn: column,
@@ -150,7 +152,7 @@ func (a *WApp) notesTableApply(req NotesTableRequestT, apply func(*tablecore.Tab
 	state.SortColumn = result.SortColumn
 	state.SortDesc = result.SortDesc
 	state.Filter = result.Filter
-	notes.SetTableState(req.Workspace, req.Key.Document, req.StateIndex, table.Headings(), state)
+	notes.SetTableState(req.Workspace, req.Key.Document, req.StateIndex, headings, state)
 	return result
 }
 
@@ -163,7 +165,7 @@ func (a *WApp) NotesTableRestore(req NotesTableRequestT) NotesTableResultT {
 	if release != nil {
 		defer release()
 	}
-	persisted := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, table.Headings())
+	persisted := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, notesTableStateHeadings(req, table))
 	if err := table.SetFilter(persisted.Filter); err != nil {
 		return NotesTableResultT{Error: err.Error()}
 	}
@@ -185,10 +187,20 @@ func (a *WApp) NotesTableSetGraph(req NotesTableRequestT, graph *NotesTableGraph
 	if release != nil {
 		defer release()
 	}
-	state := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, table.Headings())
+	headings := notesTableStateHeadings(req, table)
+	state := notes.GetTableStateWithLegacyIndex(req.Workspace, req.Key.Document, req.StateIndex, req.Key.Index, headings)
 	state.Graph = graphSpecToStored(graph)
-	notes.SetTableState(req.Workspace, req.Key.Document, req.StateIndex, table.Headings(), state)
+	notes.SetTableState(req.Workspace, req.Key.Document, req.StateIndex, headings, state)
 	return NotesTableResultT{Graph: graph}
+}
+
+// History's query-only Email column must not change its saved table-state key.
+func notesTableStateHeadings(req NotesTableRequestT, table *tablecore.Table) []string {
+	headings := table.Headings()
+	if strings.HasPrefix(req.Key.Surface, "history:") && len(headings) > 0 && headings[len(headings)-1] == "Email" {
+		return headings[:len(headings)-1]
+	}
+	return headings
 }
 
 // NotesTableRenderGraph renders the rows supplied by the caller as SVG or PNG.

@@ -43,8 +43,9 @@ func (f *ReadFiles) New(agent aitypes.Agent) (aitypes.Tool, error) {
 func (t *ReadFiles) Enabled() bool { return t.enabled }
 func (t *ReadFiles) Toggle()       { t.enabled = !t.enabled }
 
-func (t *ReadFiles) Name() string { return "readFiles" }
-func (t *ReadFiles) Path() string { return "internal" }
+func (t *ReadFiles) Name() string       { return "readFiles" }
+func (t *ReadFiles) RequiresWorkspace() {}
+func (t *ReadFiles) Path() string       { return "internal" }
 func (t *ReadFiles) DefaultPermissions() aitypes.DefaultPermissions {
 	return aitypes.DefaultPermissions{Invocation: "alwaysAllow", Subagents: "allow"}
 }
@@ -146,6 +147,10 @@ func (t *ReadFiles) callFiles(ctx context.Context, files []string) (string, erro
 func (t *ReadFiles) callRequest(ctx context.Context, request *readFilesInputT) (response string, err error) {
 	files := request.Files
 	var archive txtar.Archive
+	workspace, err := workspaceContext(ctx, t.agent)
+	if err != nil {
+		return "", err
+	}
 
 	for i := range files {
 		file := files[i]
@@ -153,7 +158,7 @@ func (t *ReadFiles) callRequest(ctx context.Context, request *readFilesInputT) (
 		if rangeErr != nil {
 			return "", fmt.Errorf("%s: %w", file.Path, rangeErr)
 		}
-		filename, pathErr := resolveWorkspacePath(t.agent, file.Path)
+		filename, pathErr := resolveCapturedWorkspacePath(workspace, file.Path)
 		if pathErr != nil {
 			archive.Files = append(archive.Files, txtar.File{
 				Name: file.Path,
@@ -165,21 +170,30 @@ func (t *ReadFiles) callRequest(ctx context.Context, request *readFilesInputT) (
 		t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" requesting file: "+filename)
 
 		var b []byte
-		info, err := os.Stat(filename)
+		info, err := workspace.Filesystem.Stat(filename)
 		if err != nil {
 			b = fmt.Appendf(nil, "!!! Cannot open file: %v", err)
-
-		} else if info.Name()[0] == '.' {
+		} else if info.IsDir() {
+			b = fmt.Appendf(nil, "!!! Cannot open file: %s", "path is a directory")
+		} else if workspaceBaseName(workspace, filename)[0] == '.' {
 			b = fmt.Appendf(nil, "!!! Cannot open file: %s", "file hidden")
-
 		} else {
-			if file.StartLine == nil && file.EndLine == nil {
-				b, err = os.ReadFile(filename)
+			f, openErr := workspace.Filesystem.OpenFile(filename, os.O_RDONLY)
+			if openErr != nil {
+				b = fmt.Appendf(nil, "!!! Cannot open file: %v", openErr)
 			} else {
-				b, err = readFileLineRange(ctx, filename, start, end)
-			}
-			if err != nil {
-				b = fmt.Appendf(nil, "!!! Cannot open file: %v", err)
+				if file.StartLine == nil && file.EndLine == nil {
+					b, err = io.ReadAll(f)
+				} else {
+					b, err = readLineRange(ctx, f, start, end)
+				}
+				closeErr := f.Close()
+				if err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					b = fmt.Appendf(nil, "!!! Cannot open file: %v", err)
+				}
 			}
 		}
 
@@ -194,15 +208,6 @@ func (t *ReadFiles) callRequest(ctx context.Context, request *readFilesInputT) (
 	response = string(txtar.Format(&archive))
 
 	return response, nil
-}
-
-func readFileLineRange(ctx context.Context, filename string, start, end int) ([]byte, error) {
-	file, err := os.Open(filename)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return readLineRange(ctx, file, start, end)
 }
 
 func readLineRange(ctx context.Context, source io.Reader, start, end int) ([]byte, error) {

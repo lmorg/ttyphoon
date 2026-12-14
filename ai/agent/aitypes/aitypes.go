@@ -5,6 +5,8 @@ import (
 	"reflect"
 
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/envvars"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 type Agent interface {
@@ -12,11 +14,27 @@ type Agent interface {
 	ServiceName() string
 	GetMeta() *Meta
 	ProjectRoot() string
-	// EnvironmentValue resolves a service-scoped value, falling back to the process environment.
-	EnvironmentValue(string) string
-	// ImageGenerationEnvironmentValue resolves image-generation settings for the configured service.
-	ImageGenerationEnvironmentValue(string) string
+	ServiceEnvironment() (*envvars.Environment, error)
+	ImageGenerationEnvironment() (*envvars.Environment, error)
 }
+
+type WorkspaceContext struct {
+	Filesystem  filesystem.Filesystem
+	ProjectRoot string
+	Location    string
+	Remote      bool
+}
+
+type WorkspaceProvider interface {
+	WorkspaceContext(context.Context) (*WorkspaceContext, error)
+}
+
+type WorkspaceTool interface {
+	Tool
+	RequiresWorkspace()
+}
+
+type WorkspaceProviderFunc func(context.Context) (*WorkspaceContext, error)
 
 type Tool interface {
 	New(Agent) (Tool, error)

@@ -6,6 +6,7 @@ export function showFullscreenImageOverlay(options = {}) {
         sourceHeight = 0,
         onOpen,
         onClose,
+        onContextMenu,
     } = options;
 
     if (!dataURL && !svgElement) {
@@ -82,6 +83,10 @@ export function showFullscreenImageOverlay(options = {}) {
             box-shadow: 0 0 30px rgba(255, 255, 255, 0.3);
             border-radius: 8px;
         `;
+    }
+
+    if (typeof onContextMenu === 'function') {
+        contentElement.addEventListener('contextmenu', (event) => onContextMenu(event, contentElement));
     }
 
     const info = document.createElement('div');

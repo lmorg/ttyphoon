@@ -33,6 +33,13 @@ and the user's partial selection.
   `\pict\pngblip` with hexadecimal bytes. Image loading/rasterization failures
   retain alt text and the URL where available and show a warning after copying
   the remaining content. A conversion or clipboard failure reports an error.
+- Rendered Mermaid diagrams in Notes and AI output have their own right-click
+  menu, replacing the surrounding Markdown menu. **Copy diagram as PNG**
+  snapshots the rendered SVG with the same intrinsic-size and styling logic,
+  rasterizes it to PNG and writes an image to the clipboard. **Copy Mermaid
+  code** copies the original code block text. Both actions are also available
+  on the fullscreen SVG; menu layering keeps the shared popup visible above
+  the fullscreen overlay. Copy failures are reported to the user.
 - Use semantic HTML tags and neutral rich-text styling, not the current screen
   theme or syntax colors. Strip executable content, presentation attributes,
   unsafe links, and internal export metadata. Bound input size, nesting, and

@@ -23,6 +23,22 @@ providers reject embedded login windows; select the external browser for those
 providers. The selection is explicit: failures do not silently switch browsers.
 OAuth callback validation and token storage are unchanged.
 
+## Custom OAuth Callback URLs
+
+The default MCP OAuth redirect remains `http://127.0.0.1:7700/`. Providers
+that require a custom redirect URI can opt into ttyphoon's OS-routed callback:
+
+```json
+"oauth": {
+  "redirectUri": "ttyphoon://oauth/callback"
+}
+```
+
+The application package must be registered for `ttyphoon://` URLs. Ttyphoon
+does not fall back to loopback when this custom URI is configured. The exact
+redirect URI must also match the provider's integration or dynamic registration
+settings. State, PKCE, issuer validation and token persistence remain enabled.
+
 ## Descriptions and On-Demand Startup
 
 Each server accepts an optional `description` explaining what its tools are useful
@@ -40,6 +56,43 @@ After startup, the server's tools are available within the same AI task.
 Startup permission is separate from permissions for the tools the server exposes.
 The usual per-invocation/per-prompt choices apply, and AI settings can override the
 startup tool's default approval policy. Startup is not available to sub-agents.
+
+## Command Server Environment
+
+Command servers can load feature-scoped environment files:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "tickets": {
+        "type": "command",
+        "command": "ticket-mcp",
+        "envFiles": ["tickets.vars", "/secure/path/private.vars"],
+        "env": { "TICKET_PROJECT": "example" }
+      }
+    }
+  }
+}
+```
+
+Absolute paths are read directly. Relative paths are searched in every ttyphoon
+XDG configuration directory, not relative to the MCP JSON or working
+directory; every matching file is loaded in directory order. Later files win,
+and `env` overrides all files, including with an empty value. The resulting
+values override the inherited host environment and are passed only to that
+server, not other servers or AI services. AI-wide and service-specific files
+are not included. `envFiles` applies to command servers, not HTTP servers.
+
+Files contain literal `NAME=value` lines, without shell expansion or the
+legacy `!` prefix; blank lines and comments are ignored. Existing input
+substitution remains available in `env` values. A missing, unreadable or
+invalid file prevents that server from starting. Restart the server to apply
+file changes; automatic reconnects reuse its startup settings.
+
+Files are never loaded automatically at application startup. List existing
+`.env` files explicitly for each server that needs them, and remove any legacy
+`!` prefixes from variable names.
 
 ## Tool Permission Defaults
 
@@ -107,6 +160,9 @@ The client will attempt registration in the following priority order:
 3. **Dynamic client registration** — used as fallback when no explicit credentials are provided. Requires the provider to support RFC 7591.
 
 If the provider rejects all available methods, the error message will list which methods were attempted and suggest next steps.
+Dynamic registration requests the authorization-code grant and `code` response
+type. It also requests the refresh-token grant when advertised by the
+authorization server; other server-supported grants are not requested.
 
 ## Provider-Specific Examples
 

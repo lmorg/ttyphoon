@@ -20,7 +20,7 @@ Each record uses: **Status**, **Context**, **Decision**, **Consequences**,
 | [0006](0006-parallel-subagent-output-buffering.md) | Parallel sub-agent output is buffered, not streamed | Sub-agents |
 | [0007](0007-ttyphoon-uri-interaction-links.md) | Interactive `ttyphoon://` links for agent-to-user round trips | UI protocol |
 | [0008](0008-ask-user-tool.md) | `askUser` tool for blocking clarification | AI tools |
-| [0009](0009-terminal-env-vars-from-output-blocks.md) | Terminal environment variables come from the latest output block | Terminal |
+| [0009](0009-terminal-env-vars-from-output-blocks.md) | Terminal environment and cached pane context come from shell reports | Terminal |
 | [0010](0010-wails-shared-state-synchronisation.md) | Wails-facing shared state must be explicitly synchronised | Concurrency |
 | [0011](0011-execution-limits-visibility.md) | Report harness limits; do not invent provider limits | AI settings |
 | [0012](0012-system-prompt-conventions.md) | System prompts state their context and constraints | Prompts |
@@ -106,6 +106,14 @@ Each record uses: **Status**, **Context**, **Decision**, **Consequences**,
 | [0097](0097-cloned-pane-hang-diagnosis.md) | (proposed) Cloned panes that hang blank: diagnosis and proposed fixes | Terminal / Concurrency |
 | [0098](0098-backend-logging-conventions.md) | Backend logging conventions: `log` package with `[level] area:` prefixes | Cross-cutting / Diagnostics |
 | [0099](0099-pause-terminal-rendering-when-hidden.md) | Pause terminal rendering while the window is hidden | Rendering / Performance |
+| [0100](0100-notes-multiple-open-documents.md) | Notes: multiple open documents | Notes |
+| [0101](0101-notes-documents-in-separate-windows.md) | (in progress) Notes documents in separate windows | Notes |
+| [0102](0102-feature-scoped-environment-files.md) | Feature-scoped environment files | Config / Environment |
+| [0103](0103-ai-prompt-dialog-session-selection.md) | AI prompt dialogs select workspace sessions | AI sessions |
+| [0104](0104-ai-subscription-integrations.md) | (partially implemented) Integrate supported AI subscriptions | AI runtime |
+| [0105](0105-acp-agent-integration.md) | (proposed) Integrate external agents through ACP | AI runtime |
+| [0106](0106-os-support-for-ttyphoon-urls.md) | OS support for ttyphoon:// URLs | Desktop integration |
+| [0107](0107-custom-urls-for-mcp-oauth.md) | Custom ttyphoon:// URLs for MCP OAuth | MCP OAuth |
 
 ## Recurring themes
 

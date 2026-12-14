@@ -6,6 +6,7 @@ import {
     configureMarked,
     applySyntaxHighlighting,
     renderMermaidDiagrams,
+    enableFullscreenMermaidDiagrams,
     processWailsImages,
     enableFullscreenImages,
 } from './markdown-utils';
@@ -148,6 +149,7 @@ export async function showMarkdownModal(markdownContent, id = '') {
     currentMarkdownContent = markdownContent;
     body.innerHTML = marked.parse(markdownContent);
     await renderMermaidDiagrams(body);
+    enableFullscreenMermaidDiagrams(body);
     await applySyntaxHighlighting(body);
     processWailsImages(body);
     wrapTablesForHorizontalScroll(body);
@@ -237,6 +239,11 @@ export function initMarkdownModal(hooks = {}) {
     });
 
     EventsOn('showMarkdownModal', (payload) => {
+        const windowID = String(markdownModalHooks.windowID || 'main');
+        const targetWindowID = String(payload?.windowID || '');
+        if (targetWindowID ? targetWindowID !== windowID : windowID !== 'main') {
+            return;
+        }
         const message = Array.isArray(payload) ? payload[0] : payload;
         if (typeof message === 'string') {
             void showMarkdownModal(message);

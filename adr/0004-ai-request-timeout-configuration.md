@@ -11,7 +11,17 @@ Accepted
 The agent request deadline was hard-coded in `ai/ui.go`:
 
 ```go
-ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+package main
+
+import (
+	"context"
+	"time"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+
+}
 ```
 
 When the AI settings panel began displaying execution limits (ADR 0011), the same

@@ -3,8 +3,6 @@ package filetools
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -28,10 +26,11 @@ func (t *DeleteDirectory) New(agt aitypes.Agent) (aitypes.Tool, error) {
 	return &DeleteDirectory{agent: agt, enabled: true}, nil
 }
 
-func (t *DeleteDirectory) Enabled() bool { return t.enabled }
-func (t *DeleteDirectory) Toggle()       { t.enabled = !t.enabled }
-func (t *DeleteDirectory) Name() string  { return "deleteDirectory" }
-func (t *DeleteDirectory) Path() string  { return "internal" }
+func (t *DeleteDirectory) Enabled() bool      { return t.enabled }
+func (t *DeleteDirectory) Toggle()            { t.enabled = !t.enabled }
+func (t *DeleteDirectory) Name() string       { return "deleteDirectory" }
+func (t *DeleteDirectory) RequiresWorkspace() {}
+func (t *DeleteDirectory) Path() string       { return "internal" }
 func (t *DeleteDirectory) Description() string {
 	return "Delete an empty directory inside the active project. Non-empty directories and symlinks are refused."
 }
@@ -45,57 +44,74 @@ type deleteDirectoryInputT struct {
 
 func (t *DeleteDirectory) InputType() reflect.Type { return reflect.TypeOf(deleteDirectoryInputT{}) }
 
-func (t *DeleteDirectory) CallStructured(_ context.Context, input any) (string, error) {
+func (t *DeleteDirectory) CallStructured(ctx context.Context, input any) (string, error) {
 	request, ok := input.(*deleteDirectoryInputT)
 	if !ok || request == nil {
 		return "", fmt.Errorf("deleteDirectory received an invalid structured input %T", input)
 	}
-	return t.remove(request.Path)
+	return t.removeContext(ctx, request.Path)
 }
 
-func (t *DeleteDirectory) CallDescription(_ context.Context, input any) string {
+func (t *DeleteDirectory) CallDescription(ctx context.Context, input any) string {
 	request, ok := input.(*deleteDirectoryInputT)
 	if !ok || request == nil {
 		return "Tool received an invalid structured input"
 	}
-	path, err := resolveWorkspacePath(t.agent, request.Path)
+	path, workspace, err := resolveWorkspacePathContext(ctx, t.agent, request.Path)
 	if err != nil {
 		return "Delete directory: " + markdownutil.EscapeMarkdownText(request.Path) + "\nPath resolution failed: " + markdownutil.EscapeMarkdownText(err.Error())
 	}
-	info, err := os.Lstat(path)
+	if workspace.Remote {
+		return "Delete directory: " + markdownutil.EscapeMarkdownText(path) +
+			"\nRemote directory must be empty; contents will not be deleted"
+	}
+	info, err := workspace.Filesystem.Lstat(path)
 	if err != nil {
 		return fmt.Sprintf("Delete directory: %s\nPath status: %s", markdownutil.EscapeMarkdownText(path), markdownutil.EscapeMarkdownText(err.Error()))
 	}
 	status := "Directory must be empty; its contents will not be deleted"
 	if !info.IsDir() {
 		status = "Path is not a directory; deletion will be refused"
-	} else if isProjectRoot(t.agent, path) {
+	} else if isCapturedProjectRoot(workspace, path) {
 		status = "Path is the project root; deletion will be refused"
 	}
 	return fmt.Sprintf("Delete directory: %s\n%s", markdownutil.EscapeMarkdownText(path), markdownutil.EscapeMarkdownText(status))
 }
 
 func (t *DeleteDirectory) remove(requestedPath string) (string, error) {
-	path, err := resolveWorkspacePath(t.agent, requestedPath)
+	return t.removeContext(context.Background(), requestedPath)
+}
+
+func (t *DeleteDirectory) removeContext(ctx context.Context, requestedPath string) (string, error) {
+	pathname, workspace, err := resolveWorkspacePathContext(ctx, t.agent, requestedPath)
 	if err != nil {
 		return "ERROR: " + err.Error(), nil
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return fmt.Sprintf("ERROR inspecting %q: %v", path, err), nil
-	}
-	if !info.IsDir() {
-		return fmt.Sprintf("ERROR: refusing to delete non-directory path %q", path), nil
-	}
-	if isProjectRoot(t.agent, path) {
+	if isCapturedProjectRoot(workspace, pathname) {
 		return "ERROR: refusing to delete the project root", nil
 	}
-	if err := os.Remove(path); err != nil {
-		return fmt.Sprintf("ERROR deleting directory %q (only empty directories can be removed): %v", path, err), nil
+	info, err := workspace.Filesystem.Lstat(pathname)
+	if err != nil {
+		return fmt.Sprintf("ERROR inspecting %q: %v", pathname, err), nil
 	}
-	notes.NotifyFileChanges(path)
-	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" deleted directory: "+path)
-	return fmt.Sprintf("INFO: deleted empty directory: %s", path), nil
+	if !info.IsDir() {
+		return fmt.Sprintf("ERROR: refusing to delete non-directory path %q", pathname), nil
+	}
+	entries, err := workspace.Filesystem.ReadDir(pathname)
+	if err != nil {
+		return fmt.Sprintf("ERROR inspecting directory %q: %v", pathname, err), nil
+	}
+	if len(entries) != 0 {
+		return fmt.Sprintf("ERROR: refusing to delete directory %q (only empty directories can be removed)", pathname), nil
+	}
+	if err := workspace.Filesystem.Remove(pathname); err != nil {
+		return fmt.Sprintf("ERROR deleting directory %q (only empty directories can be removed): %v", pathname, err), nil
+	}
+	if !workspace.Remote {
+		notes.NotifyFileChanges(pathname)
+	}
+	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" deleted directory: "+pathname)
+	return fmt.Sprintf("INFO: deleted empty directory: %s", pathname), nil
 }
 
 func (t *DeleteDirectory) ObservationStructured(input any, output string, err error) aitypes.ToolObservation {
@@ -112,14 +128,4 @@ func (t *DeleteDirectory) ObservationStructured(input any, output string, err er
 		observation.Error = output
 	}
 	return observation
-}
-
-func isProjectRoot(agt aitypes.Agent, path string) bool {
-	root, err := filepath.Abs(filepath.Clean(strings.TrimSpace(agt.ProjectRoot())))
-	if err != nil || root == "." {
-		return false
-	}
-	root, rootErr := filepath.EvalSymlinks(root)
-	resolvedPath, pathErr := filepath.EvalSymlinks(path)
-	return rootErr == nil && pathErr == nil && root == resolvedPath
 }

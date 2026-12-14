@@ -2,7 +2,10 @@ package types
 
 import (
 	"context"
+	"errors"
 )
+
+var ErrInteractiveActionPaneClosed = errors.New("interactive action pane closed before completion")
 
 type MenuCallbackT func(int)
 

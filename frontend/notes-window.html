@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Notes</title>
+    <link rel="stylesheet" href="./src/assets/fonts/FiraCodeNerdFont/firacode.css" />
+    <style>
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        #notes-pane {
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        #notes-status {
+            flex-shrink: 0;
+            min-height: 1.4em;
+            padding: 4px 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="notes-pane"></div>
+    <div id="notes-status" role="status" aria-live="polite"></div>
+    <script src="./src/notes-window.js" type="module"></script>
+</body>
+
+</html>

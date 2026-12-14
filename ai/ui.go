@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -25,6 +27,11 @@ import (
 )
 
 func ExplainCmdOutput(agt *agent.Agent) {
+	sessionVariable, err := SessionInputVariable(agt)
+	if err != nil {
+		agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
+		return
+	}
 	params := &types.InputBoxWT{
 		Options: types.InputBoxWTOptions{
 			Title:           "Explain output",
@@ -35,6 +42,7 @@ func ExplainCmdOutput(agt *agent.Agent) {
 			Variables: []types.InputBoxWTVariables{
 				agt.ListModelsInputVariable(),
 				EffortInputVariable(),
+				sessionVariable,
 				SaveMarkdownToggle(false),
 			},
 		},
@@ -54,6 +62,10 @@ func ExplainCmdOutput(agt *agent.Agent) {
 				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 				return
 			}
+			if err := ApplySessionInputVariable(agt, sessionVariable, v.Variables); err != nil {
+				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
+				return
+			}
 			askAI(agt, prompts.GetExplainCmdMessagesWithImages(agt, query, images), query)
 		},
 	}
@@ -63,6 +75,11 @@ func ExplainCmdOutput(agt *agent.Agent) {
 func ExplainDoc(agt *agent.Agent, filename, contents string, images []aitypes.ImageAttachment) {
 	tile := agt.Renderer().ActiveTile()
 	if tile == nil {
+		return
+	}
+	sessionVariable, err := SessionInputVariable(agt)
+	if err != nil {
+		agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 		return
 	}
 
@@ -81,6 +98,7 @@ func ExplainDoc(agt *agent.Agent, filename, contents string, images []aitypes.Im
 			Variables: []types.InputBoxWTVariables{
 				agt.ListModelsInputVariable(),
 				EffortInputVariable(),
+				sessionVariable,
 				SaveMarkdownToggle(false),
 			},
 		},
@@ -89,6 +107,10 @@ func ExplainDoc(agt *agent.Agent, filename, contents string, images []aitypes.Im
 			agt.SetModelFromInputVariable(v.Variables)
 			pastedImages, err := prepareInputboxImages(agt, v.Images)
 			if err != nil {
+				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
+				return
+			}
+			if err := ApplySessionInputVariable(agt, sessionVariable, v.Variables); err != nil {
 				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 				return
 			}
@@ -143,6 +165,88 @@ func prepareInputboxImages(agt *agent.Agent, images []aitypes.ImageAttachment) (
 const SAVE_RESPONSE = "saveResponse"
 
 const EFFORT_LEVEL = prompts.EffortVariableName
+
+const (
+	sessionVariableName = "ttyphoonSession"
+	newSessionOption    = "New session"
+)
+
+func SessionInputVariable(agt *agent.Agent) (types.InputBoxWTVariables, error) {
+	return sessionInputVariable(agt.Workspace())
+}
+
+func sessionInputVariable(workspace string) (types.InputBoxWTVariables, error) {
+	state, err := sessiondb.GetFrontendState(workspace, 24)
+	if err != nil {
+		return types.InputBoxWTVariables{}, fmt.Errorf("cannot load AI sessions: %w", err)
+	}
+
+	var active string
+	var other []string
+	for _, session := range state.Sessions {
+		label := fmt.Sprintf("%s (#%d)", session.Summary, session.TableID)
+		if session.TableID == state.ActiveSessionID {
+			active = label
+		} else {
+			other = append(other, label)
+		}
+	}
+	if active == "" {
+		return types.InputBoxWTVariables{}, fmt.Errorf("cannot find active AI session")
+	}
+
+	options := []string{active, "-", newSessionOption}
+	if len(other) > 0 {
+		options = append(options, "-")
+		options = append(options, other...)
+	}
+	return types.InputBoxWTVariables{
+		Name:        sessionVariableName,
+		Label:       "Session",
+		Description: "Choose an AI session, or start a new one when submitting this prompt.",
+		Default:     active,
+		Options:     options,
+		Type:        "list",
+	}, nil
+}
+
+func ApplySessionInputVariable(agt *agent.Agent, definition types.InputBoxWTVariables, variables map[string]any) error {
+	return applySessionInputVariable(agt.Workspace(), definition, variables)
+}
+
+func applySessionInputVariable(workspace string, definition types.InputBoxWTVariables, variables map[string]any) error {
+	selection, ok := variables[sessionVariableName].(string)
+	if !ok || selection == "-" || !slices.Contains(definition.Options, selection) {
+		return fmt.Errorf("invalid AI session selection")
+	}
+
+	if selection == newSessionOption {
+		if sessiondb.GetActiveStreamIdentity(workspace).RunID != 0 {
+			return fmt.Errorf("cannot create an AI session while a request is running")
+		}
+		_, err := sessiondb.CreateSession(workspace, "", 24)
+		if err != nil {
+			return fmt.Errorf("cannot create AI session: %w", err)
+		}
+		return nil
+	}
+
+	start := strings.LastIndex(selection, " (#")
+	if start < 0 || !strings.HasSuffix(selection, ")") {
+		return fmt.Errorf("invalid AI session selection %q", selection)
+	}
+	id, err := strconv.ParseInt(selection[start+3:len(selection)-1], 10, 64)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("invalid AI session selection %q", selection)
+	}
+	if identity := sessiondb.GetActiveStreamIdentity(workspace); identity.RunID != 0 && identity.SessionID != id {
+		return fmt.Errorf("cannot switch AI sessions while a request is running")
+	}
+	if _, err := sessiondb.SetActiveSession(workspace, id, 24); err != nil {
+		return fmt.Errorf("cannot select AI session: %w", err)
+	}
+	return nil
+}
 
 func EffortInputVariable() types.InputBoxWTVariables {
 	return types.InputBoxWTVariables{
@@ -324,6 +428,11 @@ func finishAIJob(agt *agent.Agent, status string) {
 }
 
 func UriPrompt(agt *agent.Agent, prompt, tools string) {
+	sessionVariable, err := SessionInputVariable(agt)
+	if err != nil {
+		agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
+		return
+	}
 	agt.Meta = &aitypes.Meta{}
 	toolOptions := []string{""}
 	if tools == "" {
@@ -347,6 +456,7 @@ func UriPrompt(agt *agent.Agent, prompt, tools string) {
 				},
 				agt.ListModelsInputVariable(),
 				EffortInputVariable(),
+				sessionVariable,
 				SaveMarkdownToggle(false),
 			},
 		},
@@ -371,6 +481,10 @@ func UriPrompt(agt *agent.Agent, prompt, tools string) {
 			}
 			err = agt.StartTools(parsedTools)
 			if err != nil {
+				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
+				return
+			}
+			if err := ApplySessionInputVariable(agt, sessionVariable, v.Variables); err != nil {
 				agt.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 				return
 			}

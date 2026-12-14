@@ -1,8 +1,11 @@
 package mainwindow
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -30,17 +33,18 @@ var (
 // collectAIImageAttachments finds images to attach to an AI prompt: either the
 // whole contents is a single data URL (Notes image viewer), or contents is
 // markdown with embedded image references to resolve and read from disk.
-func (a *WApp) collectAIImageAttachments(contents string) []aitypes.ImageAttachment {
+func (a *WApp) collectAIImageAttachments(contents string, agt *agent.Agent) ([]aitypes.ImageAttachment, error) {
 	if m := rxDataURLImage.FindStringSubmatch(strings.TrimSpace(contents)); m != nil {
-		return []aitypes.ImageAttachment{{MIMEType: m[1], Base64: m[2]}}
+		return []aitypes.ImageAttachment{{MIMEType: m[1], Base64: m[2]}}, nil
 	}
 
 	matches := rxMarkdownImage.FindAllStringSubmatch(contents, -1)
 	if len(matches) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	images := make([]aitypes.ImageAttachment, 0, len(matches))
+	var workspace *aitypes.WorkspaceContext
 	for _, match := range matches {
 		if len(images) >= maxAIImageAttachments {
 			break
@@ -55,36 +59,65 @@ func (a *WApp) collectAIImageAttachments(contents string) []aitypes.ImageAttachm
 			continue // remote images are not fetched for AI attachments
 		}
 
-		if attachment, ok := a.readImageAttachment(ref); ok {
-			images = append(images, attachment)
+		if workspace == nil {
+			if agt == nil {
+				return nil, fmt.Errorf("AI image workspace is unavailable")
+			}
+			var err error
+			workspace, err = agt.WorkspaceContext(context.Background())
+			if err != nil {
+				return nil, fmt.Errorf("resolve AI image workspace: %w", err)
+			}
+			if workspace == nil {
+				return nil, fmt.Errorf("AI image workspace is unavailable")
+			}
 		}
+		attachment, err := a.readImageAttachment(ref, workspace)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, attachment)
 	}
 
-	return images
+	return images, nil
 }
 
-func (a *WApp) readImageAttachment(path string) (aitypes.ImageAttachment, bool) {
+func (a *WApp) readImageAttachment(path string, workspace *aitypes.WorkspaceContext) (aitypes.ImageAttachment, error) {
 	ext := strings.ToLower(rxExtension.FindString(path))
 	if ext == "" {
-		return aitypes.ImageAttachment{}, false
+		return aitypes.ImageAttachment{}, fmt.Errorf("AI image attachment has no supported extension")
+	}
+
+	if workspace != nil && workspace.Remote {
+		return aitypes.ImageAttachment{}, fmt.Errorf("remote AI image attachments are unavailable until remote assets can be safely confined")
 	}
 
 	resolvedPath := a.resolveMarkdownAssetPath(path)
 
 	stat, err := os.Stat(resolvedPath)
-	if err != nil || stat.Size() > maxAIImageBytes {
-		return aitypes.ImageAttachment{}, false
+	if err != nil {
+		return aitypes.ImageAttachment{}, fmt.Errorf("stat AI image attachment: %w", err)
+	}
+	if stat.Size() > maxAIImageBytes {
+		return aitypes.ImageAttachment{}, fmt.Errorf("AI image attachment is too large")
 	}
 
-	b, err := os.ReadFile(resolvedPath)
+	f, err := os.Open(resolvedPath)
 	if err != nil {
-		return aitypes.ImageAttachment{}, false
+		return aitypes.ImageAttachment{}, fmt.Errorf("read AI image attachment: %w", err)
+	}
+	b, readErr := io.ReadAll(io.LimitReader(f, maxAIImageBytes+1))
+	if err := errors.Join(readErr, f.Close()); err != nil {
+		return aitypes.ImageAttachment{}, fmt.Errorf("read AI image attachment: %w", err)
+	}
+	if len(b) > maxAIImageBytes {
+		return aitypes.ImageAttachment{}, fmt.Errorf("AI image attachment is too large")
 	}
 
 	return aitypes.ImageAttachment{
 		MIMEType: imageMime(ext),
 		Base64:   base64.StdEncoding.EncodeToString(b),
-	}, true
+	}, nil
 }
 
 // AskAIImage starts an image-aware document explanation without placing the

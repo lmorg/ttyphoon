@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 const maxCompletionItems = 200
@@ -34,7 +33,7 @@ func RequestCompletion(ctx context.Context, t *Transport, uri, content string, l
 		"context":      completionContext,
 	}
 
-	resp, err := t.Call(ctx, "textDocument/completion", params, 1200*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/completion", params)
 	if err != nil {
 		return nil, err
 	}

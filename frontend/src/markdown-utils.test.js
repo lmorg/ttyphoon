@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import mermaid from 'mermaid';
 
-const { getCustomRegexpMock, getImageMock, hyperlinkOpenWithDefaultMock, openURLInNewWindowMock } = vi.hoisted(() => ({
+const { getCustomRegexpMock, getImageMock, hyperlinkOpenWithDefaultMock, openURLInNewWindowMock,
+    copyImageMock, copyTextMock, showLocalMenuMock } = vi.hoisted(() => ({
     getCustomRegexpMock: vi.fn(() => Promise.resolve([])),
     getImageMock: vi.fn(() => Promise.resolve('')),
     hyperlinkOpenWithDefaultMock: vi.fn(() => Promise.resolve()),
     openURLInNewWindowMock: vi.fn(() => Promise.resolve()),
+    copyImageMock: vi.fn(() => Promise.resolve()),
+    copyTextMock: vi.fn(() => Promise.resolve()),
+    showLocalMenuMock: vi.fn(),
 }));
 
 vi.mock('./wails-bindings.js', () => ({
@@ -12,20 +17,167 @@ vi.mock('./wails-bindings.js', () => ({
     GetCustomRegexp: getCustomRegexpMock,
     HyperlinkOpenWithDefault: hyperlinkOpenWithDefaultMock,
     OpenURLInNewWindow: openURLInNewWindowMock,
+    TerminalCopyImageDataURL: copyImageMock,
 }));
 
-vi.mock('./fullscreen-image-overlay', () => ({
-    showFullscreenImageOverlay: vi.fn(),
-}));
+vi.mock('./wails-runtime.js', () => ({ ClipboardSetText: copyTextMock, EventsOn: vi.fn() }));
+vi.mock('./popup_menu', () => ({ showLocalMenu: showLocalMenuMock }));
 
 vi.mock('mermaid', () => ({
     default: {
         initialize: vi.fn(),
-        render: vi.fn(() => Promise.resolve({ svg: '<svg></svg>' })),
+        render: vi.fn(() => Promise.resolve({
+            svg: '<svg viewBox="0 0 40 20"><text>Diagram</text></svg>',
+        })),
     },
 }));
 
-import { applyMarkdownImageAltSizing, autoHyperlink, notesAssetURL, parseMarkdownImageAltSizing, processLinks, processWailsImages } from './markdown-utils.js';
+import {
+    applyMarkdownImageAltSizing, autoHyperlink, enableFullscreenMermaidDiagrams, notesAssetURL,
+    parseMarkdownImageAltSizing, processLinks, processMarkdownContainer, processWailsImages, renderMermaidDiagrams, setMermaidCopyErrorHandler,
+} from './markdown-utils.js';
+import { initMarkdownModal, showMarkdownModal } from './markdown-modal.js';
+
+describe('Mermaid diagram context menu', () => {
+    const source = 'flowchart TD\n  A["Hello"] --> B["World"]\n';
+    const png = 'data:image/png;base64,UE5H';
+    let notify;
+    let parentMenu;
+
+    beforeEach(() => {
+        document.body.replaceChildren();
+        document.body.className = '';
+        showLocalMenuMock.mockReset();
+        copyImageMock.mockReset().mockResolvedValue();
+        copyTextMock.mockReset().mockResolvedValue();
+        notify = vi.fn();
+        setMermaidCopyErrorHandler(notify);
+        parentMenu = vi.fn();
+
+        vi.stubGlobal('Image', class {
+            naturalWidth = 40;
+            naturalHeight = 20;
+            set src(value) {
+                this.source = value;
+                queueMicrotask(() => this.onload?.());
+            }
+        });
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() });
+        vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(png);
+    });
+
+    afterEach(() => {
+        document.getElementById('fullscreen-image-overlay')?.click();
+        document.body.replaceChildren();
+        setMermaidCopyErrorHandler(null);
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    async function renderDiagram(container) {
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.className = 'language-mermaid';
+        code.textContent = source;
+        pre.append(code);
+        container.append(pre);
+        document.body.append(container);
+        container.addEventListener('contextmenu', parentMenu);
+        await renderMermaidDiagrams(container);
+        enableFullscreenMermaidDiagrams(container);
+        enableFullscreenMermaidDiagrams(container);
+        return container.querySelector('.mermaid-diagram');
+    }
+
+    it('keeps remote Mermaid source as code without rendering resource-bearing SVG', async () => {
+        mermaid.render.mockClear();
+        const container = document.createElement('div');
+        const code = document.createElement('code');
+        code.className = 'language-mermaid';
+        code.textContent = source;
+        const pre = document.createElement('pre');
+        pre.append(code);
+        container.append(pre);
+        await processMarkdownContainer(container, { mermaid: false });
+        expect(mermaid.render).not.toHaveBeenCalled();
+        expect(container.querySelector('pre code').textContent).toBe(source);
+        expect(container.querySelector('svg')).toBeNull();
+    });
+
+    it.each([
+        ['Notes Markdown', 'notes-preview', false],
+        ['AI output', 'notes-ai-job', false],
+        ['Notes fullscreen', 'notes-preview', true],
+        ['AI fullscreen', 'notes-ai-job', true],
+    ])('copies rendered PNG and source from %s', async (_label, className, fullscreen) => {
+        const container = document.createElement('div');
+        container.className = className;
+        const diagram = await renderDiagram(container);
+        let svg = diagram.querySelector('svg');
+        if (fullscreen) {
+            svg.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            svg = document.querySelector('#fullscreen-image-overlay svg');
+            expect(svg).not.toBeNull();
+        }
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 24, clientY: 36 });
+        svg.querySelector('text').dispatchEvent(event);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(parentMenu).not.toHaveBeenCalled();
+        expect(showLocalMenuMock).toHaveBeenCalledOnce();
+        const menu = showLocalMenuMock.mock.calls[0][0];
+        expect(menu.options).toEqual(['Copy diagram as PNG', 'Copy Mermaid code']);
+        expect(menu).toMatchObject({ x: 24, y: 36, showNextToMouseCursor: true });
+        await menu.onSelect(0);
+        expect(copyImageMock).toHaveBeenCalledWith(png);
+        expect(copyTextMock).not.toHaveBeenCalled();
+        await menu.onSelect(1);
+        expect(copyTextMock).toHaveBeenCalledWith(source);
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('overrides menus on elements inside a diagram even with a selection', async () => {
+        const diagram = await renderDiagram(document.createElement('div'));
+        const text = diagram.querySelector('text');
+        const childMenu = vi.fn();
+        text.addEventListener('contextmenu', childMenu);
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        text.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(childMenu).not.toHaveBeenCalled();
+        expect(parentMenu).not.toHaveBeenCalled();
+        expect(showLocalMenuMock.mock.calls[0][0].options).toEqual(['Copy diagram as PNG', 'Copy Mermaid code']);
+        window.getSelection().removeAllRanges();
+    });
+
+    it.each([0, 1])('reports failures from copy action %i', async (index) => {
+        const diagram = await renderDiagram(document.createElement('div'));
+        diagram.querySelector('svg').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const error = new Error('Clipboard unavailable');
+        if (index === 0) copyImageMock.mockRejectedValueOnce(error);
+        else copyTextMock.mockRejectedValueOnce(error);
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await showLocalMenuMock.mock.calls[0][0].onSelect(index);
+        expect(notify).toHaveBeenCalledWith(expect.stringContaining('Clipboard unavailable'), 'error');
+        expect(log).toHaveBeenCalledOnce();
+    });
+
+    it('supports the diagram menu in the Markdown modal and its fullscreen view', async () => {
+        initMarkdownModal({ onPrint: vi.fn() });
+        await showMarkdownModal(`\`\`\`mermaid\n${source}\`\`\``);
+        const diagram = document.querySelector('#markdown-modal-body .mermaid-diagram');
+        diagram.querySelector('svg').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        const svg = document.querySelector('#fullscreen-image-overlay svg');
+        expect(svg).not.toBeNull();
+        svg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(showLocalMenuMock).toHaveBeenCalledOnce();
+        expect(showLocalMenuMock.mock.calls[0][0].options).toEqual(['Copy diagram as PNG', 'Copy Mermaid code']);
+        await showLocalMenuMock.mock.calls[0][0].onSelect(1);
+        expect(copyTextMock).toHaveBeenCalledWith(source);
+    });
+});
 
 describe('wails image asset rewriting', () => {
     const containerWith = (src) => {
@@ -110,6 +262,21 @@ describe('wails image asset rewriting', () => {
     it('encodes paths that would otherwise break the query string', () => {
         expect(notesAssetURL('a b/c&d.png')).toBe('/__asset?path=a%20b%2Fc%26d.png');
     });
+
+    it('routes detached-window assets through that window context', () => {
+        const previous = window.ttyphoonNotesWindow;
+        window.ttyphoonNotesWindow = { id: 'notes-window-1' };
+        try {
+            expect(notesAssetURL('images/diagram.png'))
+                .toBe('/__asset?path=images%2Fdiagram.png&window=notes-window-1');
+        } finally {
+            if (previous === undefined) {
+                delete window.ttyphoonNotesWindow;
+            } else {
+                window.ttyphoonNotesWindow = previous;
+            }
+        }
+    });
 });
 
 describe('markdown image alt sizing', () => {
@@ -189,6 +356,24 @@ describe('markdown image alt sizing', () => {
 });
 
 describe('custom markdown hyperlinks', () => {
+    it('dispatches user-question write-in mode from the link URL', () => {
+        const container = document.createElement('div');
+        container.innerHTML = '<a href="ttyphoon://ai-user-question?request=uq-1&amp;mode=text">Write an answer...</a>';
+        processLinks(container);
+        const link = container.querySelector('a');
+        const handler = vi.fn();
+        link.addEventListener('ttyphoon-ai-user-question', handler);
+
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+        expect(handler).toHaveBeenCalledOnce();
+        expect(handler.mock.calls[0][0].detail).toMatchObject({
+            requestId: 'uq-1',
+            answer: '',
+            mode: 'text',
+        });
+    });
+
     it('opens HTTP(S) links in a new Wails window on Command-click', () => {
         openURLInNewWindowMock.mockClear();
         hyperlinkOpenWithDefaultMock.mockClear();

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,19 +38,31 @@ type structuredToolTestInput struct {
 
 type fakeStructuredAgentTool struct {
 	*fakeAgentTool
-	input         *structuredToolTestInput
-	callError     error
-	partialOutput string
-	onCall        func()
+	input          *structuredToolTestInput
+	callError      error
+	partialOutput  string
+	onCall         func()
+	workspaceAgent *Agent
+	executedRoot   string
 }
 
 type fakeDescribedStructuredAgentTool struct {
 	*fakeStructuredAgentTool
 	describedInput any
+	describedRoot  string
 }
 
-func (f *fakeDescribedStructuredAgentTool) CallDescription(_ context.Context, input any) string {
+func (f *fakeDescribedStructuredAgentTool) RequiresWorkspace() {}
+
+func (f *fakeDescribedStructuredAgentTool) CallDescription(ctx context.Context, input any) string {
 	f.describedInput = input
+	if f.workspaceAgent != nil {
+		workspace, err := f.workspaceAgent.WorkspaceContext(ctx)
+		if err != nil {
+			return err.Error()
+		}
+		f.describedRoot = workspace.ProjectRoot
+	}
 	return "### Invocation details\n\nThis describes the requested operation."
 }
 
@@ -57,7 +70,14 @@ func (f *fakeStructuredAgentTool) InputType() reflect.Type {
 	return reflect.TypeOf(structuredToolTestInput{})
 }
 
-func (f *fakeStructuredAgentTool) CallStructured(_ context.Context, input any) (string, error) {
+func (f *fakeStructuredAgentTool) CallStructured(ctx context.Context, input any) (string, error) {
+	if f.workspaceAgent != nil {
+		workspace, err := f.workspaceAgent.WorkspaceContext(ctx)
+		if err != nil {
+			return "", err
+		}
+		f.executedRoot = workspace.ProjectRoot
+	}
 	structured, ok := input.(*structuredToolTestInput)
 	if !ok {
 		return "", fmt.Errorf("unexpected structured input type %T", input)
@@ -286,6 +306,15 @@ func TestStructuredToolCallDescriptionUsesDecodedCallInputForApproval(t *testing
 		fakeStructuredAgentTool: &fakeStructuredAgentTool{fakeAgentTool: &fakeAgentTool{enabled: true}},
 	}
 	permissionAgent := &Agent{toolStates: map[string]string{delegate.Name(): ToolStateApproval}}
+	var workspaceCalls atomic.Int32
+	permissionAgent.SetWorkspaceProvider(func(context.Context) (*aitypes.WorkspaceContext, error) {
+		root := "/approved"
+		if workspaceCalls.Add(1) > 1 {
+			root = "/another-host"
+		}
+		return &aitypes.WorkspaceContext{ProjectRoot: root}, nil
+	})
+	delegate.workspaceAgent = permissionAgent
 	tool, err := newEinoAgentTool(&einoRuntime{agent: permissionAgent}, delegate)
 	if err != nil {
 		t.Fatalf("newEinoAgentTool: %v", err)
@@ -329,6 +358,61 @@ func TestStructuredToolCallDescriptionUsesDecodedCallInputForApproval(t *testing
 	}
 	if input.Query != "needle" || input.Options.FileFilter != "*.go" {
 		t.Fatalf("CallDescription input = %+v, want decoded invocation arguments", input)
+	}
+	if workspaceCalls.Load() != 1 || delegate.describedRoot != "/approved" || delegate.executedRoot != "/approved" {
+		t.Fatalf("approval and execution switched workspaces: calls=%d, described=%q, executed=%q",
+			workspaceCalls.Load(), delegate.describedRoot, delegate.executedRoot)
+	}
+}
+
+func TestWorkspaceToolFailsBeforeApprovalOrExecutionWhenCaptureFails(t *testing.T) {
+	delegate := &fakeDescribedStructuredAgentTool{
+		fakeStructuredAgentTool: &fakeStructuredAgentTool{fakeAgentTool: &fakeAgentTool{enabled: true}},
+	}
+	permissionAgent := &Agent{toolStates: map[string]string{delegate.Name(): ToolStateApproval}}
+	failure := errors.New("remote workspace is offline")
+	permissionAgent.SetWorkspaceProvider(func(context.Context) (*aitypes.WorkspaceContext, error) {
+		return nil, failure
+	})
+	tool, err := newEinoAgentTool(&einoRuntime{agent: permissionAgent}, delegate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tool.InvokableRun(context.Background(), `{"query":"needle"}`)
+	if !errors.Is(err, failure) {
+		t.Fatalf("workspace capture error = %v, want %v", err, failure)
+	}
+	if delegate.describedInput != nil || delegate.input != nil {
+		t.Fatal("unavailable workspace reached approval or execution")
+	}
+}
+
+func TestRefusedWorkspaceToolsDoNotCaptureOrConnect(t *testing.T) {
+	for _, state := range []string{ToolStateDisabled, ToolStateDenied, ToolStateApproval} {
+		t.Run(state, func(t *testing.T) {
+			delegate := &fakeDescribedStructuredAgentTool{
+				fakeStructuredAgentTool: &fakeStructuredAgentTool{fakeAgentTool: &fakeAgentTool{enabled: true}},
+			}
+			owner := &Agent{
+				toolStates: map[string]string{delegate.Name(): state},
+				toolPermissions: map[string]*toolPermissionState{
+					delegate.Name(): {decision: toolPermissionDeniedPrompt},
+				},
+			}
+			var captures int
+			owner.SetWorkspaceProvider(func(context.Context) (*aitypes.WorkspaceContext, error) {
+				captures++
+				return nil, errors.New("must not connect")
+			})
+			tool, err := newEinoAgentTool(&einoRuntime{agent: owner}, delegate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := tool.InvokableRun(context.Background(), `{"query":"needle"}`)
+			if err != nil || !strings.Contains(output, "Do not retry") || captures != 0 || delegate.input != nil {
+				t.Fatalf("refused tool reached workspace: output=%q, error=%v, captures=%d", output, err, captures)
+			}
+		})
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/lmorg/ttyphoon/config"
 )
 
 // ----------------------------------------------------------------------------
@@ -141,6 +143,7 @@ type Transport struct {
 	pending  map[string]*pendingRequest
 	nextID   atomic.Int64
 	notifyCh chan *Message // incoming notifications / server pushes
+	redact   func(string) string
 }
 
 // NewTransport creates a Transport connected to the given stdin/stdout streams.
@@ -187,6 +190,14 @@ func (t *Transport) ReadLoop(ctx context.Context) error {
 	}
 }
 
+func (t *Transport) callConfigured(ctx context.Context, method string, params any) (*Message, error) {
+	timeout, ok := config.LspRequestTimeout(method)
+	if !ok {
+		return nil, fmt.Errorf("lsp: no configured timeout for %q", method)
+	}
+	return t.Call(ctx, method, params, timeout)
+}
+
 // Call sends a request and waits for the matching response or context
 // cancellation.
 func (t *Transport) Call(ctx context.Context, method string, params any, timeout time.Duration) (*Message, error) {
@@ -231,6 +242,9 @@ func (t *Transport) Call(ctx context.Context, method string, params any, timeout
 	select {
 	case resp := <-pr.ch:
 		if resp.Error != nil {
+			if t.redact != nil {
+				resp.Error.Message = t.redact(resp.Error.Message)
+			}
 			return resp, resp.Error
 		}
 

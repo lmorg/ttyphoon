@@ -18,8 +18,28 @@
         _ttyphoon_capture_active=0
     }
 
+    _ttyphoon_report_pwd() {
+        local LC_ALL=C _ttyphoon_rest="$PWD" _ttyphoon_char
+        local _ttyphoon_host="${HOSTNAME:-${HOST:-localhost}}"
+        case "$_ttyphoon_host" in *[!a-zA-Z0-9._-]*|'') _ttyphoon_host=localhost ;; esac
+        printf '\033]7;file://%s' "$_ttyphoon_host"
+        while [ -n "$_ttyphoon_rest" ]; do
+            _ttyphoon_char=${_ttyphoon_rest%"${_ttyphoon_rest#?}"}
+            _ttyphoon_rest=${_ttyphoon_rest#?}
+            case "$_ttyphoon_char" in
+                [a-zA-Z0-9._~/-]) printf '%s' "$_ttyphoon_char" ;;
+                *) printf '%%%02X' "'$_ttyphoon_char" ;;
+            esac
+        done
+        printf '\033\\'
+    }
+
     _output_block_end() {
-        printf "\033_end;output-block;{\"ExitNum\":$?}\033\\"
+        local _ttyphoon_status=$?
+        _ttyphoon_capture_active=1
+        printf '\033_end;output-block;{"ExitNum":%s}\033\\' "$_ttyphoon_status"
+        _ttyphoon_report_pwd
+        _ttyphoon_capture_active=0
     }
 
     preexec_functions+=(_output_block_begin)

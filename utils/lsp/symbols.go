@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // DocumentSymbolItem is a flattened, frontend-ready symbol entry.
@@ -69,7 +68,7 @@ func RequestDocumentSymbols(ctx context.Context, t *Transport, uri, content stri
 		"textDocument": map[string]any{"uri": uri},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/documentSymbol", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/documentSymbol", params)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +94,7 @@ func RequestWorkspaceSymbols(ctx context.Context, t *Transport, query string, re
 		"query": query,
 	}
 
-	resp, err := t.Call(ctx, "workspace/symbol", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "workspace/symbol", params)
 	if err != nil {
 		return nil, err
 	}

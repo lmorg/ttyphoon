@@ -10,8 +10,6 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
-
-	"github.com/lmorg/ttyphoon/debug"
 )
 
 const driverName = "sqlite3"
@@ -42,6 +40,9 @@ func dbConnect() *sql.DB {
 
 func CreateTable(namespace string) {
 	db := dbConnect()
+	if db == nil {
+		return
+	}
 	defer db.Close()
 
 	if !Enabled.Load() {
@@ -55,17 +56,17 @@ func CreateTable(namespace string) {
 }
 
 func dbFailed(message string, err error) {
-	if debug.Enabled {
-		log.Printf("%s: %s", message, err.Error())
-	}
+	log.Printf("[warn] cache: %s: %v", message, err)
 	Enabled.Store(false)
 }
 
 func Read(namespace string, key string, ptr any) bool {
 	db := dbConnect()
+	if db == nil {
+		return false
+	}
 	defer db.Close()
-
-	if !Enabled.Load() || ptr == nil {
+	if ptr == nil {
 		return false
 	}
 
@@ -74,9 +75,14 @@ func Read(namespace string, key string, ptr any) bool {
 		dbFailed("querying cache in "+namespace, err)
 		return false
 	}
+	defer rows.Close()
 
 	ok := rows.Next()
 	if !ok {
+		if err := rows.Err(); err != nil {
+			dbFailed("reading cache in "+namespace, err)
+			return false
+		}
 		return false
 	}
 
@@ -97,7 +103,7 @@ func Read(namespace string, key string, ptr any) bool {
 	}
 
 	if err := json.Unmarshal([]byte(s), ptr); err != nil {
-		dbFailed(fmt.Sprintf("unmarshalling cache in %s: %T (%s)", namespace, ptr, s), err)
+		dbFailed(fmt.Sprintf("unmarshalling cache in %s: %T", namespace, ptr), err)
 		return false
 	}
 
@@ -106,15 +112,18 @@ func Read(namespace string, key string, ptr any) bool {
 
 func Write(namespace string, key string, value any, ttl time.Time) {
 	db := dbConnect()
+	if db == nil {
+		return
+	}
 	defer db.Close()
 
-	if !Enabled.Load() || value == nil {
+	if value == nil {
 		return
 	}
 
 	b, err := json.Marshal(value)
 	if err != nil {
-		dbFailed(fmt.Sprintf("marshalling cache in %s: %T (%v)", namespace, value, value), err)
+		dbFailed(fmt.Sprintf("marshalling cache in %s: %T", namespace, value), err)
 		return
 	}
 

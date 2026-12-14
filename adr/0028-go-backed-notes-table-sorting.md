@@ -328,7 +328,8 @@ The unified menu includes "Copy", "Copy table (CSV)", "Copy table (Markdown)",
 and "Copy table (Formatted)" alongside "Clear sorting", "SQL filter…", and
 "Create graph…".
 Run-mode tables retain row/column insertion and deletion actions, and rendered
-Markdown/Jupyter tables retain the word-wrap toggle.
+Markdown/Jupyter tables retain the word-wrap toggle. Word wrap is enabled by
+default.
 
 Table context-menu hover and cancellation callbacks do not recolour tables,
 rows, or columns. Clear sorting changes sort state without clearing inline

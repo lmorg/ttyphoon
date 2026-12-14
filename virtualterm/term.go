@@ -87,12 +87,14 @@ type Term struct {
 	_mouseTracking     codes.MouseTrackingMode
 	_mouseEncoding     codes.MouseEncodingMode
 	_rowSource         *types.RowSource
+	osc7Host           atomic.Pointer[string]
 	_blockMeta         *types.BlockMeta
 	_blockMetaId       atomic.Int64
 	_spellingExc       map[string]bool
 
 	_apcStack                uint
 	pendingInteractiveAction *interactiveActionCompletion
+	pendingNotesRefresh      bool
 
 	// search
 	_searchHighlight  bool
@@ -448,6 +450,14 @@ func (term *Term) Host(pos *types.XY) string {
 	return "localhost"
 }
 
+// CurrentHost returns the host most recently reported by OSC 7 for this terminal.
+func (term *Term) CurrentHost() string {
+	if host := term.osc7Host.Load(); host != nil {
+		return *host
+	}
+	return ""
+}
+
 func (term *Term) Pwd(pos *types.XY) string {
 	src := term.visibleScreen()[pos.Y].Source
 	if src != nil {
@@ -528,6 +538,31 @@ func (term *Term) SetInitialEnvVars(envvars map[string]string) {
 	term._mutex.Lock()
 	term.initialEnvVars = cloneEnvVars(envvars)
 	term._mutex.Unlock()
+}
+
+func (term *Term) SetInitialWorkingDirectory(pwd string) {
+	if term == nil || pwd == "" {
+		return
+	}
+
+	term._mutex.Lock()
+	if term.tile != nil {
+		term.tile.SetPwd(pwd)
+	}
+	rowSource := types.RowSource{Pwd: pwd}
+	if term._rowSource != nil {
+		rowSource.Host = term._rowSource.Host
+	}
+	term._rowSource = &rowSource
+	if term.screen != nil && term._curPos.Y >= 0 && int(term._curPos.Y) < len(*term.screen) {
+		(*term.screen)[term._curPos.Y].Source = term._rowSource
+	}
+	term._mutex.Unlock()
+
+	if term.renderer != nil {
+		term.renderer.RefreshNotes()
+		term.renderer.TriggerRedraw()
+	}
 }
 
 func cloneEnvVars(envvars map[string]string) map[string]string {

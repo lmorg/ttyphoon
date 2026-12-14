@@ -11,6 +11,13 @@ TTYphoon searches each XDG config directory for:
 
 This supports user-level and system-level XDG configuration directories. Skill directories are discovered one level below `agent-skills/` or `skills/`.
 
+TTYphoon also follows the cross-client Agent Skills convention:
+
+- `~/.agents/skills/<skill-directory>/SKILL.md`
+- `<project-root>/.agents/skills/<skill-directory>/SKILL.md`
+
+Project-level skills override user-level skills when both define the same skill name. TTYphoon logs a warning when a discovered skill is shadowed by another skill with the same name.
+
 ## Frontmatter
 
 The standard Agent Skills fields `name` and `description` are used. TTYphoon also recognizes `license`, `compatibility`, `metadata`, and `allowed-tools`. The following host-specific fields control invocation:

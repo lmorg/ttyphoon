@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lmorg/ttyphoon/config"
+	"github.com/lmorg/ttyphoon/types"
 )
 
 type interactiveActionCallback func(output []byte, exitCode int, err error)
@@ -164,7 +165,7 @@ func (tmux *Tmux) cancelInteractiveActionsForPane(paneID string) {
 			_ = os.Remove(entry.scriptPath)
 		}
 		if entry.callback != nil {
-			entry.callback(nil, 0, errors.New("interactive action pane closed before completion"))
+			entry.callback(nil, 0, types.ErrInteractiveActionPaneClosed)
 		}
 	}
 }

@@ -9,19 +9,32 @@ import (
 
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/envvars"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 type pathTestAgent struct {
 	projectRoot string
+	workspace   *aitypes.WorkspaceContext
 }
 
-func (a *pathTestAgent) Renderer() types.Renderer                             { return nil }
-func (a *pathTestAgent) ServiceName() string                                  { return "test" }
-func (a *pathTestAgent) GetMeta() *aitypes.Meta                               { return nil }
-func (a *pathTestAgent) ProjectRoot() string                                  { return a.projectRoot }
+func (a *pathTestAgent) Renderer() types.Renderer { return nil }
+func (a *pathTestAgent) ServiceName() string      { return "test" }
+func (a *pathTestAgent) GetMeta() *aitypes.Meta   { return nil }
+func (a *pathTestAgent) ProjectRoot() string      { return a.projectRoot }
+func (a *pathTestAgent) WorkspaceContext(context.Context) (*aitypes.WorkspaceContext, error) {
+	if a.workspace != nil {
+		return a.workspace, nil
+	}
+	return &aitypes.WorkspaceContext{Filesystem: filesystem.Local(), ProjectRoot: a.projectRoot}, nil
+}
 func (a *pathTestAgent) RequestWritePermission(context.Context, string) error { return nil }
-func (a *pathTestAgent) EnvironmentValue(string) string                       { return "" }
-func (a *pathTestAgent) ImageGenerationEnvironmentValue(string) string        { return "" }
+func (a *pathTestAgent) ServiceEnvironment() (*envvars.Environment, error) {
+	return envvars.Resolve(nil, nil)
+}
+func (a *pathTestAgent) ImageGenerationEnvironment() (*envvars.Environment, error) {
+	return envvars.Resolve(nil, nil)
+}
 
 type dynamicPathTestAgent struct {
 	directoryTestAgent

@@ -26,13 +26,15 @@ type ServerT struct {
 	Args []string `json:"args"`
 	// Env are environment variables to set for the command
 	Env EnvVarsT `json:"env"`
+	// EnvFiles are environment files scoped to the command server.
+	EnvFiles []string `json:"envFiles,omitempty"`
 	// Type is "command" for stdio or "http" for HTTP/HTTPS
 	Type string `json:"type"`
 	// Url is the HTTP endpoint for HTTP servers
 	Url string `json:"url"`
 	// OAuth is optional. If omitted, the client will attempt non-OAuth connection first,
 	// and if that fails with 401/403, will trigger interactive OAuth with defaults.
-	// OAuth can be partially specified to override specific aspects (scopes, custom redirectUri, etc.)
+	// OAuth can be partially specified to override specific aspects (custom redirectUri, etc.)
 	OAuth              *OAuthT             `json:"oauth,omitempty"`
 	DefaultPermissions DefaultPermissionsT `json:"DefaultPermissions"`
 	Override           OverrideT           `json:"override"`
@@ -62,11 +64,8 @@ type OAuthT struct {
 	ClientSecret string `json:"clientSecret"`
 	// RedirectURI customizes the OAuth redirect URL (default: http://127.0.0.1:7700/)
 	RedirectURI string `json:"redirectUri"`
-	// Scopes are OAuth scopes used only as a FALLBACK. The MCP SDK derives scopes
-	// from the server (the WWW-Authenticate challenge, or Protected Resource
-	// Metadata scopes_supported). These configured scopes are injected into the
-	// authorization request ONLY when the server advertises none; they never
-	// override server-advertised scopes.
+	// Scopes is management metadata for the MCP server. It is not sent during
+	// OAuth authorization or dynamic client registration.
 	Scopes []string `json:"scopes"`
 	// AuthServerMetadataURL is the authorization server metadata endpoint for OIDC discovery
 	// (default: auto-discovered from server's .well-known/openid-configuration or oauth-authorization-server)

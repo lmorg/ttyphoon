@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // CodeActionItem is a frontend-ready summary of an LSP code action.
@@ -133,7 +132,7 @@ func ApplyCodeAction(ctx context.Context, t *Transport, uri, content string, lin
 				params["arguments"] = args
 			}
 		}
-		if _, err := t.Call(ctx, "workspace/executeCommand", params, 1500*time.Millisecond); err != nil {
+		if _, err := t.callConfigured(ctx, "workspace/executeCommand", params); err != nil {
 			return ApplyCodeActionResult{}, err
 		}
 	}
@@ -161,7 +160,7 @@ func requestCodeActionsRaw(ctx context.Context, t *Transport, uri, content strin
 		"context": map[string]any{"diagnostics": serverDiagnostics},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/codeAction", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/codeAction", params)
 	if err != nil {
 		return nil, err
 	}

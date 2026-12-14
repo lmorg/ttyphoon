@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/lmorg/ttyphoon/utils/file"
+	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
 var rxExtension = regexp.MustCompile(`.[a-zA-Z0-9]+$`)
@@ -43,10 +44,25 @@ func (a *WApp) setMarkdownBaseDir(dir string) {
 	a.mdBaseDirMu.Unlock()
 }
 
+func (a *WApp) setMarkdownBaseDirForWindow(windowID, dir string) {
+	a.mdBaseDirMu.Lock()
+	if a.mdBaseDirs == nil {
+		a.mdBaseDirs = map[notesWindowID]string{}
+	}
+	a.mdBaseDirs[notesWindowID(windowID)] = dir
+	a.mdBaseDirMu.Unlock()
+}
+
 func (a *WApp) markdownBaseDir() string {
 	a.mdBaseDirMu.RLock()
 	defer a.mdBaseDirMu.RUnlock()
 	return a.mdBaseDir
+}
+
+func (a *WApp) markdownBaseDirForWindow(windowID string) string {
+	a.mdBaseDirMu.RLock()
+	defer a.mdBaseDirMu.RUnlock()
+	return a.mdBaseDirs[notesWindowID(windowID)]
 }
 
 func (a *WApp) documentsTtyphoonDir() string {
@@ -60,7 +76,14 @@ func (a *WApp) notesAssetHandler() http.Handler {
 			return
 		}
 
-		resolved, err := a.resolveNotesAsset(r.URL.Query().Get("path"))
+		windowID := r.URL.Query().Get("window")
+		var resolved string
+		var err error
+		if windowID == "" {
+			resolved, err = a.resolveNotesAsset(r.URL.Query().Get("path"))
+		} else {
+			resolved, err = a.resolveNotesAssetForWindow(r.URL.Query().Get("path"), windowID)
+		}
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -75,6 +98,18 @@ func (a *WApp) notesAssetHandler() http.Handler {
 // resolveNotesAsset confines requests to directories Notes owns, so a crafted
 // markdown link cannot walk out and read arbitrary files.
 func (a *WApp) resolveNotesAsset(requested string) (string, error) {
+	return a.resolveNotesAssetWithin(requested, a.markdownBaseDir(), a.currentNotesContext())
+}
+
+func (a *WApp) resolveNotesAssetForWindow(requested, windowID string) (string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", errors.New("Notes window is not registered")
+	}
+	return a.resolveNotesAssetWithin(requested, a.markdownBaseDirForWindow(windowID), roots)
+}
+
+func (a *WApp) resolveNotesAssetWithin(requested, baseDir string, roots notes.FileContext) (string, error) {
 	if requested == "" {
 		return "", errors.New("empty asset path")
 	}
@@ -82,11 +117,24 @@ func (a *WApp) resolveNotesAsset(requested string) (string, error) {
 	if !notesAssetExtensions[strings.ToLower(filepath.Ext(requested))] {
 		return "", errors.New("unsupported asset type")
 	}
-
-	baseDir := a.markdownBaseDir()
 	candidate := requested
 	if !filepath.IsAbs(candidate) {
 		candidate = filepath.Join(baseDir, candidate)
+	}
+	allowedRoots := []string{baseDir, roots.PathProjectRoot, roots.PathUserNotes, roots.PathGlobalNotes, a.documentsTtyphoonDir()}
+	if roots.RemoteLocation != "" {
+		allowedRoots = []string{roots.PathUserNotes, roots.PathGlobalNotes}
+		local := false
+		for _, root := range allowedRoots {
+			if root != "" && (pathWithinRoot(filepath.Clean(root), filepath.Clean(candidate)) ||
+				pathWithinRoot(resolveSymlinks(filepath.Clean(root)), filepath.Clean(candidate))) {
+				local = true
+				break
+			}
+		}
+		if !local {
+			return "", errors.New("remote Notes images are unavailable: SFTP cannot provide race-resistant asset confinement")
+		}
 	}
 	candidate = resolveSymlinks(filepath.Clean(candidate))
 
@@ -95,7 +143,7 @@ func (a *WApp) resolveNotesAsset(requested string) (string, error) {
 		return "", errors.New("asset not found")
 	}
 
-	for _, root := range []string{baseDir, a.GetCurrentProject(), a.currentNotesContext().PathUserNotes, a.currentNotesContext().PathGlobalNotes, a.documentsTtyphoonDir()} {
+	for _, root := range allowedRoots {
 		if root == "" {
 			continue
 		}
@@ -136,6 +184,9 @@ func (a *WApp) resolveMarkdownAssetPath(path string) string {
 }
 
 func (a *WApp) GetImage(path string) string {
+	if roots := a.currentNotesContext(); roots.RemoteLocation != "" {
+		return a.GetImageForContext(path, roots)
+	}
 	if len(path) == 0 {
 		return "error: empty string"
 	}
@@ -162,6 +213,38 @@ func (a *WApp) GetImage(path string) string {
 	base64 := base64.StdEncoding.EncodeToString(b)
 
 	return fmt.Sprintf("data:%s;base64,%s", imageMime(ext), base64)
+}
+
+func (a *WApp) GetImageForContext(requested string, roots notes.FileContext) string {
+	resolved, err := a.resolveNotesAssetWithin(requested, a.markdownBaseDir(), roots)
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return a.readLocalImageData(resolved)
+}
+
+func (a *WApp) GetImageForWindow(requested, windowID string) string {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "error: Notes window is not registered"
+	}
+	resolved, err := a.resolveNotesAssetWithin(requested, a.markdownBaseDirForWindow(windowID), roots)
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return a.readLocalImageData(resolved)
+}
+
+func (a *WApp) readLocalImageData(resolved string) string {
+	ext := strings.ToLower(rxExtension.FindString(resolved))
+	if ext == "" {
+		return "error: extension not found"
+	}
+	b, err := os.ReadFile(resolved)
+	if err != nil {
+		return fmt.Sprintf("error: %v", err)
+	}
+	return fmt.Sprintf("data:%s;base64,%s", imageMime(ext), base64.StdEncoding.EncodeToString(b))
 }
 
 func imageMime(ext string) string {

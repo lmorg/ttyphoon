@@ -119,6 +119,31 @@ function createApi(overrides = {}) {
 }
 
 describe('Notes Git panel', () => {
+    it('keeps detached Git status pinned to its captured project root', async () => {
+        const elements = createElements();
+        const api = createApi();
+        const panel = initNotesGitPanel(elements, api, { fixedProjectRoot: '/pinned/repo' });
+        await flushPromises();
+
+        expect(api.getCurrentProject).not.toHaveBeenCalled();
+        expect(api.getStatus).toHaveBeenCalledWith('/pinned/repo');
+        expect(panel.getCurrentRoot()).toBe('/pinned/repo');
+
+        const handlers = Object.fromEntries(api.eventsOn.mock.calls);
+        expect(handlers.notesContextChanged).toBeUndefined();
+        handlers.notesGitStatusChanged({
+            root: '/other/repo',
+            status: { root: '/other/repo', branch: 'other', clean: true, files: [] },
+        });
+        expect(elements.gitBranch.textContent).toBe('main');
+
+        handlers.notesGitStatusChanged({
+            root: '/pinned/repo',
+            status: { root: '/pinned/repo', branch: 'pinned-update', clean: true, files: [] },
+        });
+        expect(elements.gitBranch.textContent).toBe('pinned-update');
+    });
+
     it.each(['read', 'open', 'comparison'])('notifies diff %s errors without replacing the Git file list', async (failure) => {
         const elements = createElements();
         const notify = vi.fn();
@@ -1013,5 +1038,39 @@ describe('Notes Git panel', () => {
 
         panel.setWatchActive(false);
         expect(api.setStatusWatch).toHaveBeenLastCalledWith('/work/repo', false);
+    });
+
+    it('disables local Git for a remote context and ignores stale status', async () => {
+        const elements = createElements();
+        let finishStatus;
+        const api = createApi({
+            setStatusWatch: vi.fn(() => Promise.resolve()),
+            getStatus: vi.fn(() => new Promise((resolve) => { finishStatus = resolve; })),
+        });
+        const handlers = new Map();
+        api.eventsOn.mockImplementation((name, handler) => handlers.set(name, handler));
+        const panel = initNotesGitPanel(elements, api);
+        await flushPromises();
+        handlers.get('notesContextChanged')({ projectRoot: '/work/repo', remoteLocation: 'ssh-one' });
+        finishStatus({ root: '/work/repo', branch: 'local', files: [] });
+        await flushPromises();
+        expect(panel.getCurrentRoot()).toBe('');
+        expect(elements.gitPane.dataset.available).toBe('false');
+        expect(elements.gitFileList.textContent).toContain('unavailable for remote Notes');
+        expect(api.setStatusWatch).toHaveBeenCalledWith('', false);
+    });
+
+    it('ignores a late initial project after a remote context event', async () => {
+        const elements = createElements();
+        let finishContext;
+        const api = createApi({ getCurrentContext: vi.fn(() => new Promise((resolve) => { finishContext = resolve; })) });
+        const handlers = new Map();
+        api.eventsOn.mockImplementation((name, handler) => handlers.set(name, handler));
+        initNotesGitPanel(elements, api);
+        handlers.get('notesContextChanged')({ projectRoot: '/work/repo', remoteLocation: 'ssh-one' });
+        finishContext({ projectRoot: '/work/repo' });
+        await flushPromises();
+        expect(api.getStatus).not.toHaveBeenCalled();
+        expect(elements.gitFileList.textContent).toContain('unavailable for remote Notes');
     });
 });

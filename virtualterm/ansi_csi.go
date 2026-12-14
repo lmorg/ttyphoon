@@ -325,8 +325,11 @@ func (term *Term) parseCsiCodes() bool {
 			*/
 			switch *n {
 			case 6:
-				pos := term.curPos()
-				term.csiCallback("%d;%dR", pos.Y+1, pos.X+1)
+				// tmux answers the pane directly; a second reply becomes input.
+				if !config.Config.Tmux.Enabled {
+					pos := term.curPos()
+					term.csiCallback("%d;%dR", pos.Y+1, pos.X+1)
+				}
 			default:
 				log.Printf("[warn] term: Unknown Device Status Report (DSR) sequence: %d", *n)
 			}

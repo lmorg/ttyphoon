@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // SemanticTokensLegend names the token types and modifiers a server emits, in
@@ -59,7 +58,7 @@ func RequestSemanticTokens(ctx context.Context, t *Transport, uri, content strin
 		"textDocument": map[string]any{"uri": uri},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/semanticTokens/full", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/semanticTokens/full", params)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {
@@ -105,7 +104,7 @@ func RequestSemanticTokensDelta(ctx context.Context, t *Transport, uri, content 
 		"previousResultId": previousResultID,
 	}
 
-	resp, err := t.Call(ctx, "textDocument/semanticTokens/full/delta", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/semanticTokens/full/delta", params)
 	if err != nil {
 		var rpcErr *RPCError
 		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {

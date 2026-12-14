@@ -53,6 +53,8 @@ type webkitRender struct {
 	notesResolved   notes.FileContext
 	notesPwd        string
 	notesGroup      string
+	notesHost       string
+	notesCaptureKey string
 	auxTerminalTabs []types.TerminalPaneTab
 	glyphSize       *types.XY
 	windowCells     *types.XY
@@ -502,6 +504,16 @@ func (wr *webkitRender) ClonePane(command string, callback func(output []byte, e
 		return fmt.Errorf("terminal is unavailable")
 	}
 	return wr.tmux.ClonePane(command, callback)
+}
+
+func (wr *webkitRender) ClonePaneFocused(command string, callback func(output []byte, exitCode int, err error)) error {
+	if err := wr.ClonePane(command, callback); err != nil {
+		return err
+	}
+	if wr.wapp != nil {
+		runtime.EventsEmit(wr.wapp, "focusTerminalPane")
+	}
+	return nil
 }
 
 func (wr *webkitRender) ClonePaneAtCurrentDirectory() error {

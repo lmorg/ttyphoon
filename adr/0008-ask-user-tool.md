@@ -33,7 +33,17 @@ Input schema:
 
 `choices` is optional. The question and its options are rendered in the panel
 using the `ttyphoon://ai-user-question` scheme described in ADR 0007, and the
-answer is returned to the model as the tool result.
+answer is returned to the model as the tool result. Choices are suggestions,
+not restrictions: the panel always includes a write-in link. With choices it is
+labeled "Write my own answer..."; without choices it is labeled "Write an
+answer...". Write-in links use `mode=text`, distinct from a selected choice's
+`answer` value.
+
+The write-in link opens the shared single-line text prompt described in ADR
+0027. Submitting nonblank text resolves the question like a selected choice.
+Cancelling or submitting blank text leaves the question unanswered and its
+links active, so the user can try again or choose a suggested answer. If
+resolving the answer fails, the links also remain active.
 
 The tool description constrains usage to cases where the agent is genuinely
 blocked and cannot proceed safely — not for routine uncertainty.
@@ -41,6 +51,8 @@ blocked and cannot proceed safely — not for routine uncertainty.
 ## Consequences
 
 - The agent can obtain a required fact instead of guessing.
+- The user can provide an answer outside the suggested choices, or type an
+  answer when no choices are supplied.
 - The call blocks a goroutine until answered, cancelled, or timed out.
 - Answers are transient: they are not persisted to tool settings or session state.
 - **Risk:** an over-eager model could use this instead of investigating with

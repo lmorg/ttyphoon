@@ -2,7 +2,10 @@
  * Shared utilities for markdown rendering across notes.js and markdown.js
  */
 
-import { GetCustomRegexp, HyperlinkOpenWithDefault, OpenURLInNewWindow } from './wails-bindings.js';
+import { GetCustomRegexp, HyperlinkOpenWithDefault, OpenURLInNewWindow, TerminalCopyImageDataURL } from './wails-bindings.js';
+import { ClipboardSetText } from './wails-runtime.js';
+import { showLocalMenu } from './popup_menu';
+import { imageToPNG, snapshotSVG } from './copy-formatted';
 import { showFullscreenImageOverlay } from './fullscreen-image-overlay';
 import { marked } from "marked";
 import { gfmHeadingId } from "marked-gfm-heading-id";
@@ -10,6 +13,55 @@ import mermaid from "mermaid";
 import hljs from "highlight.js/lib/common";
 
 const hljsLanguageLoaders = import.meta.glob('../node_modules/highlight.js/lib/languages/*.js');
+const mermaidSources = new WeakMap();
+let mermaidCopyErrorHandler = null;
+
+export function setMermaidCopyErrorHandler(handler) {
+    mermaidCopyErrorHandler = handler;
+}
+
+function showMermaidContextMenu(event, svg, source) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    let svgSnapshot;
+    let snapshotError;
+    try {
+        if (!svg) throw new Error('The rendered diagram has no SVG');
+        svgSnapshot = snapshotSVG(svg);
+    } catch (error) {
+        snapshotError = error;
+    }
+
+    showLocalMenu({
+        title: 'Mermaid diagram',
+        options: ['Copy diagram as PNG', 'Copy Mermaid code'],
+        icons: [0xf0c5, 0xf0c5],
+        x: event.clientX,
+        y: event.clientY,
+        showNextToMouseCursor: true,
+        onSelect: async (index) => {
+            if (index !== 0 && index !== 1) return;
+            try {
+                if (index === 0) {
+                    if (snapshotError) throw snapshotError;
+                    const png = await imageToPNG({ svg: svgSnapshot });
+                    if (!png.startsWith('data:image/png;base64,')) {
+                        throw new Error('Image conversion returned no PNG');
+                    }
+                    await TerminalCopyImageDataURL(png);
+                } else {
+                    await ClipboardSetText(source);
+                }
+            } catch (error) {
+                const action = index === 0 ? 'diagram as PNG' : 'Mermaid code';
+                const message = `Failed to copy ${action}: ${error instanceof Error ? error.message : error}`;
+                console.error(message, error);
+                mermaidCopyErrorHandler?.(message, 'error');
+            }
+        },
+    });
+}
 
 const hljsLanguageAliases = {
     'c++': 'cpp',
@@ -114,6 +166,10 @@ export async function renderMermaidDiagrams(container) {
             const mermaidDiv = document.createElement('div');
             mermaidDiv.className = 'mermaid-diagram';
             mermaidDiv.innerHTML = svg;
+            mermaidSources.set(mermaidDiv, mermaidCode);
+            mermaidDiv.addEventListener('contextmenu', (event) => {
+                showMermaidContextMenu(event, mermaidDiv.querySelector('svg'), mermaidCode);
+            }, true);
             
             // Replace the pre block with the rendered diagram
             pre.replaceWith(mermaidDiv);
@@ -172,7 +228,9 @@ export async function applySyntaxHighlighting(container) {
 const NOTES_ASSET_ENDPOINT = '/__asset';
 
 export function notesAssetURL(path) {
-    return `${NOTES_ASSET_ENDPOINT}?path=${encodeURIComponent(path)}`;
+    const windowID = globalThis.window?.ttyphoonNotesWindow?.id;
+    const windowQuery = windowID ? `&window=${encodeURIComponent(windowID)}` : '';
+    return `${NOTES_ASSET_ENDPOINT}?path=${encodeURIComponent(path)}${windowQuery}`;
 }
 
 /**
@@ -362,6 +420,9 @@ export function enableFullscreenMermaidDiagrams(container) {
                 svgElement: clonedSvg,
                 sourceWidth: Math.round(width),
                 sourceHeight: Math.round(height),
+                onContextMenu: mermaidSources.has(diagram)
+                    ? (event, fullscreenSvg) => showMermaidContextMenu(event, fullscreenSvg, mermaidSources.get(diagram))
+                    : undefined,
             });
         });
     });
@@ -465,10 +526,11 @@ export function processLinks(container, options = {}) {
             const params = new URLSearchParams(qStart !== -1 ? rawHref.slice(qStart + 1) : '');
             const requestId = params.get('request') || '';
             const answer = params.get('answer') || '';
+            const mode = params.get('mode') || '';
             a.addEventListener('click', (e) => {
                 e.preventDefault();
                 a.dispatchEvent(new CustomEvent('ttyphoon-ai-user-question', {
-                    detail: { requestId, answer, anchor: a },
+                    detail: { requestId, answer, mode, anchor: a },
                     bubbles: true,
                     composed: true,
                 }));
@@ -601,8 +663,10 @@ export async function autoHyperlink(container) {
  * @param {{syntaxHighlighting?: boolean, autoHyperlink?: boolean}} [options] - Set syntaxHighlighting false to leave code blocks unstyled; set autoHyperlink false to skip the custom-regexp text-node scan
  */
 export async function processMarkdownContainer(container, options = {}) {
-    await renderMermaidDiagrams(container);
-    enableFullscreenMermaidDiagrams(container);
+    if (options.mermaid !== false) {
+        await renderMermaidDiagrams(container);
+        enableFullscreenMermaidDiagrams(container);
+    }
     if (options.syntaxHighlighting !== false) {
         await applySyntaxHighlighting(container);
     }

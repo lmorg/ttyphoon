@@ -137,6 +137,9 @@ func TestAIStreamBlockWriter_ScopedThinkingSurvivesSiblingAgentBlocks(t *testing
 	path := filepath.Join(home, "Documents", app.DirName, "session."+workspace+".db")
 	t.Cleanup(func() { _ = os.Remove(path) })
 
+	if err := sessiondb.CreateStreamPrompt(workspace, state.ActiveSessionID, 0, 101, "request", "start"); err != nil {
+		t.Fatalf("CreateStreamPrompt: %v", err)
+	}
 	var eventsMu sync.Mutex
 	writer := &aiStreamBlockWriter{
 		workspace: workspace,
@@ -218,6 +221,9 @@ func TestAIStreamBlockWriter_ConcurrentScopedThinkingKeepsEveryDelta(t *testing.
 	path := filepath.Join(home, "Documents", app.DirName, "session."+workspace+".db")
 	t.Cleanup(func() { _ = os.Remove(path) })
 
+	if err := sessiondb.CreateStreamPrompt(workspace, state.ActiveSessionID, 0, 102, "request", "start"); err != nil {
+		t.Fatalf("CreateStreamPrompt: %v", err)
+	}
 	writer := &aiStreamBlockWriter{
 		workspace: workspace,
 		sessionID: state.ActiveSessionID,

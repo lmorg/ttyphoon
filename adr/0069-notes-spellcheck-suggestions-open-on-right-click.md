@@ -28,6 +28,18 @@ gesture only when the pointer is over a spelling underline.
   only for a misspelling, before the general editor menu. Left mouse-down and
   click remain untouched; dispose the listener with the editor adapter.
 
+### Unicode spelling ranges (2026-11-18)
+
+- Aspell reports line columns in Unicode code points. Match those columns
+  against runes, then return absolute UTF-16 offsets and lengths to the
+  frontend for both Monaco decorations and textarea overlays.
+- Do not add UTF-8 byte lengths when accumulating preceding lines: curly
+  quotes, accented characters and emoji otherwise cause increasing rightward
+  drift. A regression fixture reproduced offsets drifting by four and then
+  eight UTF-16 units as non-ASCII text accumulated earlier in the document.
+- Preserve the terminal-matching SVG undercurl; this is a range-conversion
+  correction, not a change to underline geometry or styling.
+
 ### Native Text Assistance (2026-10-24)
 
 - Use `frontend/src/text-input.js` to disable browser/OS autocomplete,

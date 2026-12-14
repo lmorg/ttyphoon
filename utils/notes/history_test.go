@@ -2,6 +2,7 @@ package notes
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -88,6 +89,27 @@ func TestHistoryListRenameUpdatesFolderDescendants(t *testing.T) {
 	}, Index: 2}
 	if got := getHistoryList(workspace); !reflect.DeepEqual(*got, want) {
 		t.Fatalf("renamed history = %+v, want %+v", *got, want)
+	}
+}
+
+func TestHistoryListRewriteFailurePreservesEntriesAndCursor(t *testing.T) {
+	workspace := t.Name() + t.TempDir()
+	original := HistoryListT{
+		History: []HistoryEntryT{{Filename: "first", Line: 12}, {Filename: "malformed", Line: 27}},
+		Index:   1,
+	}
+	setHistoryList(workspace, &original)
+	err := HistoryListRewrite(workspace, func(filename string) (string, error) {
+		if filename == "malformed" {
+			return "", errors.New("invalid encoded remote history")
+		}
+		return "renamed", nil
+	})
+	if err == nil {
+		t.Fatal("invalid history was accepted")
+	}
+	if got := getHistoryList(workspace); !reflect.DeepEqual(*got, original) {
+		t.Fatalf("failed rewrite changed history: %+v, want %+v", *got, original)
 	}
 }
 

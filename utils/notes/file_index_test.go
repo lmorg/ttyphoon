@@ -347,6 +347,25 @@ func TestReconcileIndexPathsIgnoresSystemFiles(t *testing.T) {
 	}
 }
 
+func TestReconcileIndexPathsTracksEmptyDirectories(t *testing.T) {
+	root := t.TempDir()
+	directory := filepath.Join(root, "empty")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	result := reconcileIndexPaths(context.Background(), root, nil, []string{directory}, 1)
+	if result.Err != nil || len(result.Directories) != 1 || result.Directories[0].Path != "empty" {
+		t.Fatalf("created empty directory was not indexed: %+v", result)
+	}
+	if err := os.Remove(directory); err != nil {
+		t.Fatal(err)
+	}
+	result = reconcileIndexPaths(context.Background(), root, nil, []string{directory}, result.Entries, result.Directories...)
+	if result.Err != nil || len(result.Directories) != 0 {
+		t.Fatalf("deleted empty directory persisted: %+v", result)
+	}
+}
+
 func TestFileIndexNativeWatcherFindsNewlyCreatedRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "missing", "root")
 	events := make(chan FileIndexEvent, 128)

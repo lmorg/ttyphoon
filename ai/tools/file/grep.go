@@ -1,25 +1,35 @@
 package filetools
 
 import (
+	"bufio"
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 
 	"github.com/lmorg/ttyphoon/ai/agent"
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
+	"github.com/lmorg/ttyphoon/config"
+	"github.com/lmorg/ttyphoon/utils/find"
 	"github.com/lmorg/ttyphoon/utils/grep"
 )
 
 type Grep struct {
-	agent     aitypes.Agent
-	enabled   bool
-	cacheMu   sync.RWMutex
-	cache     [][]*grep.Result
-	cacheRoot string
+	agent         aitypes.Agent
+	enabled       bool
+	cacheMu       sync.RWMutex
+	cache         [][]*grep.Result
+	cacheRoot     string
+	cacheLocation string
+	cacheRemote   bool
 }
 
 func init() {
@@ -39,6 +49,7 @@ func (t *Grep) Enabled() bool { return t.enabled }
 func (t *Grep) Toggle()       { t.enabled = !t.enabled }
 
 func (t *Grep) Name() string            { return "grep" }
+func (t *Grep) RequiresWorkspace()      {}
 func (t *Grep) Path() string            { return "internal" }
 func (t *Grep) Description() string     { return grepDescription }
 func (t *Grep) InputType() reflect.Type { return reflect.TypeOf(grepInputT{}) }
@@ -89,7 +100,7 @@ func (t *Grep) callInput(ctx context.Context, inputT *grepInputT) (response stri
 	if inputT.Query != "" {
 		returnT = t.newSearch(ctx, inputT)
 	} else {
-		returnT = t.getPage(inputT)
+		returnT = t.getPageContext(ctx, inputT)
 	}
 
 	b, err := json.Marshal(returnT)
@@ -97,30 +108,29 @@ func (t *Grep) callInput(ctx context.Context, inputT *grepInputT) (response stri
 }
 
 func (t *Grep) newSearch(ctx context.Context, input *grepInputT) *grepReturnT {
-	root := t.agent.ProjectRoot()
-	if strings.TrimSpace(root) == "" {
-		return &grepReturnT{Error: "project root is unavailable for the active terminal pane"}
-	}
-	cache := [][]*grep.Result{}
-	ch := make(chan []*grep.Result)
-	done := make(chan struct{})
-	go func() {
-		for results := range ch {
-			cache = append(cache, results)
-		}
-		close(done)
-	}()
-
-	mapper := func(s string) string { return s }
-	err := grep.BatchedStreamResults(ctx, root, input.Query, input.Options.grepOptions(), mapper, ch)
-	<-done
+	t.cacheMu.Lock()
+	t.cache, t.cacheRoot, t.cacheLocation = nil, "", ""
+	t.cacheRemote = false
+	t.cacheMu.Unlock()
+	workspace, err := workspaceContext(ctx, t.agent)
 	if err != nil {
 		return &grepReturnT{Error: err.Error()}
 	}
-
+	root := workspace.ProjectRoot
+	if workspace.Remote {
+		if err := checkRemoteWorkspacePath(workspace, root); err != nil {
+			return &grepReturnT{Error: err.Error()}
+		}
+	}
+	cache, searchErr := t.filesystemSearch(ctx, workspace, root, input)
+	if searchErr != nil {
+		return &grepReturnT{Error: searchErr.Error()}
+	}
 	t.cacheMu.Lock()
 	t.cache = cache
 	t.cacheRoot = root
+	t.cacheLocation = workspace.Location
+	t.cacheRemote = workspace.Remote
 	t.cacheMu.Unlock()
 	if len(cache) == 0 {
 		return &grepReturnT{PageNumber: 1, Results: []*grep.Result{}}
@@ -128,15 +138,130 @@ func (t *Grep) newSearch(ctx context.Context, input *grepInputT) *grepReturnT {
 	return &grepReturnT{PageCount: len(cache), PageNumber: 1, Results: cache[0]}
 }
 
-func (t *Grep) getPage(input *grepInputT) *grepReturnT {
-	root := t.agent.ProjectRoot()
-	if strings.TrimSpace(root) == "" {
-		return &grepReturnT{PageNumber: input.Page, Error: "project root is unavailable for the active terminal pane"}
+func (t *Grep) filesystemSearch(ctx context.Context, workspace *aitypes.WorkspaceContext, root string, input *grepInputT) ([][]*grep.Result, error) {
+	query := strings.TrimSpace(input.Query)
+	if query == "" {
+		return nil, nil
 	}
+	pattern := query
+	if !input.Options.Regex {
+		pattern = regexp.QuoteMeta(query)
+	}
+	if input.Options.WholeWord {
+		pattern = `\b(?:` + pattern + `)\b`
+	}
+	flags := ""
+	if !input.Options.CaseSensitive {
+		flags = "(?i)"
+	}
+	re, err := regexp.Compile(flags + pattern)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := find.New(input.Options.FileFilter)
+	if err != nil {
+		return nil, fmt.Errorf("invalid file filter: %w", err)
+	}
+	results := make([]*grep.Result, 0)
+	settings := config.SearchSettings()
+	maxFileBytes := settings.MaxFileSizeMB * 1024 * 1024
+	maxLineBytes := int(settings.MaxLineSizeMB * 1024 * 1024)
+	pending := []string{root}
+	entriesSeen := 0
+	for len(pending) > 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		dir := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		entries, err := workspace.Filesystem.ReadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			if entriesSeen >= settings.MaxEntries {
+				return nil, fmt.Errorf("grep entry limit reached (%d)", settings.MaxEntries)
+			}
+			entriesSeen++
+			name := entry.Name()
+			if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+				return nil, fmt.Errorf("invalid remote directory entry %q", name)
+			}
+			absolute := workspaceJoin(workspace, dir, name)
+			if entry.IsDir() {
+				if !config.Config.Notes.ExcludeDirectories[name] {
+					pending = append(pending, absolute)
+				}
+				continue
+			}
+			if entry.Type()&fs.ModeSymlink != 0 || name == ".DS_Store" {
+				continue
+			}
+			if filter != nil && input.Options.FileFilter != "" && !filter.MatchString(absolute) {
+				continue
+			}
+			f, err := workspace.Filesystem.OpenFile(absolute, os.O_RDONLY)
+			if err != nil {
+				return nil, fmt.Errorf("open search file %q: %w", absolute, err)
+			}
+			lines := []string{}
+			limited := &io.LimitedReader{R: f, N: maxFileBytes + 1}
+			scanner := bufio.NewScanner(limited)
+			scanner.Buffer(make([]byte, min(64*1024, maxLineBytes)), maxLineBytes)
+			for scanner.Scan() {
+				if err := ctx.Err(); err != nil {
+					return nil, errors.Join(err, f.Close())
+				}
+				lines = append(lines, scanner.Text())
+			}
+			if err := errors.Join(scanner.Err(), f.Close()); err != nil {
+				return nil, fmt.Errorf("read search file %q: %w", absolute, err)
+			}
+			if limited.N <= 1 {
+				return nil, fmt.Errorf("search file %q exceeds the %d MiB limit", absolute, settings.MaxFileSizeMB)
+			}
+			for lineNo, line := range lines {
+				if !re.MatchString(line) {
+					continue
+				}
+				start := max(0, lineNo-1)
+				end := min(len(lines), lineNo+2)
+				contextLines := append([]string{}, lines[start:end]...)
+				resultPath := absolute
+				if workspace.Remote {
+					resultPath = strings.TrimPrefix(absolute, strings.TrimRight(root, "/")+"/")
+				}
+				result := &grep.Result{
+					FileName: name, Path: resultPath,
+					Line: lineNo + 1, Context: contextLines,
+				}
+				results = append(results, result)
+			}
+		}
+	}
+	cache := make([][]*grep.Result, 0)
+	for len(results) > 0 {
+		size := min(50, len(results))
+		cache = append(cache, append([]*grep.Result{}, results[:size]...))
+		results = results[size:]
+	}
+	return cache, nil
+}
+
+func (t *Grep) getPage(input *grepInputT) *grepReturnT {
+	return t.getPageContext(context.Background(), input)
+}
+
+func (t *Grep) getPageContext(ctx context.Context, input *grepInputT) *grepReturnT {
+	workspace, err := workspaceContext(ctx, t.agent)
+	if err != nil {
+		return &grepReturnT{PageNumber: input.Page, Error: err.Error()}
+	}
+	root := workspace.ProjectRoot
 	t.cacheMu.RLock()
 	defer t.cacheMu.RUnlock()
-	if t.cacheRoot != "" && t.cacheRoot != root {
-		return &grepReturnT{Error: "Project root changed; run a new search before requesting pages"}
+	if t.cacheRoot != "" && (t.cacheRoot != root || t.cacheLocation != workspace.Location || t.cacheRemote != workspace.Remote) {
+		return &grepReturnT{Error: "Project root or location changed; run a new search before requesting pages"}
 	}
 	if input.Page < 1 {
 		return &grepReturnT{PageCount: len(t.cache), Error: "Page numbers cannot be 0 nor negative"}

@@ -2,6 +2,7 @@ package filetools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,10 +29,11 @@ func (t *RenamePath) New(agt aitypes.Agent) (aitypes.Tool, error) {
 	return &RenamePath{agent: agt, enabled: true}, nil
 }
 
-func (t *RenamePath) Enabled() bool { return t.enabled }
-func (t *RenamePath) Toggle()       { t.enabled = !t.enabled }
-func (t *RenamePath) Name() string  { return "renamePath" }
-func (t *RenamePath) Path() string  { return "internal" }
+func (t *RenamePath) Enabled() bool      { return t.enabled }
+func (t *RenamePath) Toggle()            { t.enabled = !t.enabled }
+func (t *RenamePath) Name() string       { return "renamePath" }
+func (t *RenamePath) RequiresWorkspace() {}
+func (t *RenamePath) Path() string       { return "internal" }
 func (t *RenamePath) Description() string {
 	return "Rename or move a regular file or directory inside the active project. Missing destination parents are created. Existing destinations, symlinks, and project-root renames are refused."
 }
@@ -46,33 +48,42 @@ type renamePathInputT struct {
 
 func (t *RenamePath) InputType() reflect.Type { return reflect.TypeOf(renamePathInputT{}) }
 
-func (t *RenamePath) CallStructured(_ context.Context, input any) (string, error) {
+func (t *RenamePath) CallStructured(ctx context.Context, input any) (string, error) {
 	request, ok := input.(*renamePathInputT)
 	if !ok || request == nil {
 		return "", fmt.Errorf("renamePath received an invalid structured input %T", input)
 	}
-	return t.rename(request.Source, request.Destination)
+	return t.renameContext(ctx, request.Source, request.Destination)
 }
 
-func (t *RenamePath) CallDescription(_ context.Context, input any) string {
+func (t *RenamePath) CallDescription(ctx context.Context, input any) string {
 	request, ok := input.(*renamePathInputT)
 	if !ok || request == nil {
 		return "Tool received an invalid structured input"
 	}
-	source, sourceErr := resolveWorkspacePath(t.agent, request.Source)
-	destination, destinationErr := resolveWorkspacePath(t.agent, request.Destination)
+	workspace, err := workspaceContext(ctx, t.agent)
+	if err != nil {
+		return "Rename path: workspace resolution failed: " + markdownutil.EscapeMarkdownText(err.Error())
+	}
+	source, sourceErr := resolveCapturedWorkspacePath(workspace, request.Source)
+	destination, destinationErr := resolveCapturedWorkspacePath(workspace, request.Destination)
 	if sourceErr != nil || destinationErr != nil {
 		return fmt.Sprintf("Rename path\nSource: %s\nDestination: %s\nPath resolution failed: %s",
 			markdownutil.EscapeMarkdownText(request.Source),
 			markdownutil.EscapeMarkdownText(request.Destination),
 			markdownutil.EscapeMarkdownText(errorsJoin(sourceErr, destinationErr)))
 	}
+	if workspace.Remote {
+		return fmt.Sprintf("Rename/move remote path\nSource: %s\nDestination: %s\nRemote destination must not exist; execution is read-only until approval",
+			markdownutil.EscapeMarkdownText(request.Source),
+			markdownutil.EscapeMarkdownText(request.Destination))
+	}
 	status := "Destination does not exist"
-	if _, err := os.Lstat(destination); err == nil {
+	if _, err := workspace.Filesystem.Lstat(destination); err == nil {
 		status = "Destination already exists; rename will be refused"
 	} else if os.IsNotExist(err) {
-		parent := filepath.Dir(destination)
-		if _, parentErr := os.Stat(parent); os.IsNotExist(parentErr) {
+		parent := workspaceDirName(workspace, destination)
+		if _, parentErr := workspace.Filesystem.Stat(parent); os.IsNotExist(parentErr) {
 			status = "Destination and missing parent directories will be created"
 		} else {
 			status = "Destination parent already exists; destination will be created"
@@ -87,19 +98,26 @@ func (t *RenamePath) CallDescription(_ context.Context, input any) string {
 }
 
 func (t *RenamePath) rename(sourcePath, destinationPath string) (string, error) {
-	source, err := resolveWorkspacePath(t.agent, sourcePath)
+	return t.renameContext(context.Background(), sourcePath, destinationPath)
+}
+
+func (t *RenamePath) renameContext(ctx context.Context, sourcePath, destinationPath string) (string, error) {
+	source, sourceWorkspace, err := resolveWorkspacePathContext(ctx, t.agent, sourcePath)
 	if err != nil {
 		return "ERROR resolving source: " + err.Error(), nil
 	}
-	destination, err := resolveWorkspacePath(t.agent, destinationPath)
+	destinationWorkspace := sourceWorkspace
+	destination, err := resolveCapturedWorkspacePath(sourceWorkspace, destinationPath)
 	if err != nil {
 		return "ERROR resolving destination: " + err.Error(), nil
 	}
 	if source == destination {
 		return "INFO: source and destination are the same; no changes made", nil
 	}
-
-	sourceInfo, err := os.Lstat(source)
+	if isCapturedProjectRoot(sourceWorkspace, source) {
+		return "ERROR: refusing to rename the project root", nil
+	}
+	sourceInfo, err := sourceWorkspace.Filesystem.Lstat(source)
 	if err != nil {
 		return fmt.Sprintf("ERROR inspecting source %q: %v", source, err), nil
 	}
@@ -109,31 +127,32 @@ func (t *RenamePath) rename(sourcePath, destinationPath string) (string, error) 
 	if !sourceInfo.Mode().IsRegular() && !sourceInfo.IsDir() {
 		return "ERROR: source must be a regular file or directory", nil
 	}
-	if sourceInfo.IsDir() && isProjectRoot(t.agent, source) {
-		return "ERROR: refusing to rename the project root", nil
-	}
-	if _, err := os.Lstat(destination); err == nil {
+	if _, err := destinationWorkspace.Filesystem.Lstat(destination); err == nil {
 		return fmt.Sprintf("ERROR: destination already exists: %s", destination), nil
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Sprintf("ERROR inspecting destination %q: %v", destination, err), nil
 	}
-	if sourceInfo.IsDir() {
+	if sourceInfo.IsDir() && !sourceWorkspace.Remote {
 		if err := destinationInsideDirectory(source, filepath.Dir(destination)); err != nil {
 			return "ERROR: " + err.Error(), nil
 		}
+	} else if sourceInfo.IsDir() && strings.HasPrefix(destination, strings.TrimRight(source, "/")+"/") {
+		return "ERROR: cannot move a directory into itself", nil
 	}
-	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
+	if err := destinationWorkspace.Filesystem.MkdirAll(workspaceDirName(destinationWorkspace, destination)); err != nil {
 		return fmt.Sprintf("ERROR creating destination parent directory: %v", err), nil
 	}
-	if _, err := os.Lstat(destination); err == nil {
+	if _, err := destinationWorkspace.Filesystem.Lstat(destination); err == nil {
 		return fmt.Sprintf("ERROR: destination already exists: %s", destination), nil
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Sprintf("ERROR inspecting destination %q: %v", destination, err), nil
 	}
-	if err := os.Rename(source, destination); err != nil {
-		return fmt.Sprintf("ERROR renaming %q to %q: %v", source, destination, err), nil
+	if err := sourceWorkspace.Filesystem.Rename(source, destination); err != nil {
+		return fmt.Sprintf("ERROR renaming %q to %q (outcome may be unknown): %v", source, destination, err), nil
 	}
-	notes.NotifyFileChanges(source, destination)
+	if !sourceWorkspace.Remote {
+		notes.NotifyFileChanges(source, destination)
+	}
 	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" renamed path: "+source+" -> "+destination)
 	return fmt.Sprintf("INFO: renamed %s to %s", source, destination), nil
 }

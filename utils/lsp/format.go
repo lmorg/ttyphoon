@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"time"
 )
 
 // TextEdit is the subset of LSP text edit fields used by formatting.
@@ -43,7 +42,7 @@ func RequestFormatting(ctx context.Context, t *Transport, uri, content string, s
 		"options":      formatOptions(),
 	}
 
-	resp, err := t.Call(ctx, "textDocument/formatting", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/formatting", params)
 	if err != nil {
 		return FormatResult{}, err
 	}
@@ -75,7 +74,7 @@ func RequestRangeFormatting(ctx context.Context, t *Transport, uri, content stri
 		"options": formatOptions(),
 	}
 
-	resp, err := t.Call(ctx, "textDocument/rangeFormatting", params, 1500*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/rangeFormatting", params)
 	if err != nil {
 		return FormatResult{}, err
 	}

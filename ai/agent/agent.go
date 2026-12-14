@@ -12,6 +12,7 @@ import (
 	"github.com/lmorg/ttyphoon/ai/agent/sessiondb"
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 	"github.com/lmorg/ttyphoon/utils/notes"
 )
 
@@ -39,6 +40,7 @@ type Agent struct {
 	mcpLoads          map[string]context.CancelFunc
 	mcpClosed         bool
 	_tools            []aitypes.Tool
+	workspaceProvider aitypes.WorkspaceProviderFunc
 }
 
 type allTheAgentsT struct {
@@ -67,6 +69,12 @@ func (ata *allTheAgentsT) Delete(key string) {
 
 var allTheAgents = allTheAgentsT{_map: map[string]*Agent{}}
 
+var workspaceProviderFactory func(types.Renderer, types.Tile) aitypes.WorkspaceProviderFunc
+
+func SetWorkspaceProviderFactory(factory func(types.Renderer, types.Tile) aitypes.WorkspaceProviderFunc) {
+	workspaceProviderFactory = factory
+}
+
 func New(renderer types.Renderer, tile types.Tile) {
 	agt := &Agent{
 		_mcpServers:       make(map[string]client),
@@ -77,6 +85,9 @@ func New(renderer types.Renderer, tile types.Tile) {
 		toolStates:        make(map[string]string),
 		subagentTools:     make(map[string]bool),
 		toolPermissions:   make(map[string]*toolPermissionState),
+	}
+	if workspaceProviderFactory != nil {
+		agt.workspaceProvider = workspaceProviderFactory(renderer, tile)
 	}
 
 	//agent.setDefaultModel()
@@ -165,6 +176,61 @@ func (agt *Agent) ProjectRoot() string {
 		return ""
 	}
 	return notes.DirProjectRoot(pwd)
+}
+
+func (agt *Agent) SetWorkspaceProvider(provider aitypes.WorkspaceProviderFunc) {
+	agt.workspaceProvider = provider
+}
+
+type toolWorkspaceContextKey struct{}
+
+type toolWorkspaceContext struct {
+	agent     *Agent
+	once      sync.Once
+	workspace *aitypes.WorkspaceContext
+	err       error
+}
+
+func (agt *Agent) WorkspaceContext(ctx context.Context) (*aitypes.WorkspaceContext, error) {
+	if agt == nil {
+		return nil, errors.New("AI agent is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if capture, ok := ctx.Value(toolWorkspaceContextKey{}).(*toolWorkspaceContext); ok && capture.agent == agt {
+		capture.once.Do(func() {
+			capture.workspace, capture.err = agt.resolveWorkspaceContext(ctx)
+		})
+		if capture.err != nil {
+			return nil, capture.err
+		}
+		captured := *capture.workspace
+		return &captured, nil
+	}
+	return agt.resolveWorkspaceContext(ctx)
+}
+
+func (agt *Agent) resolveWorkspaceContext(ctx context.Context) (*aitypes.WorkspaceContext, error) {
+	if agt.workspaceProvider != nil {
+		workspace, err := agt.workspaceProvider(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if workspace == nil {
+			return nil, errors.New("AI workspace is unavailable")
+		}
+		captured := *workspace
+		return &captured, nil
+	}
+	root := agt.ProjectRoot()
+	if strings.TrimSpace(root) == "" {
+		return nil, errors.New("project root is unavailable for the active terminal pane")
+	}
+	return &aitypes.WorkspaceContext{
+		Filesystem:  filesystem.Local(),
+		ProjectRoot: root,
+	}, nil
 }
 
 type toolPermission uint8
@@ -268,19 +334,25 @@ func formatToolPermissionRequestMarkdown(toolName, requestID, description string
 }
 
 func (agt *Agent) RequestToolPermission(ctx context.Context, toolName string) error {
-	return agt.requestToolPermission(ctx, toolName, nil)
+	return agt.requestToolPermission(ctx, toolName, nil, nil)
 }
 
-func (agt *Agent) requestToolPermission(ctx context.Context, toolName string, describeCall func() string) error {
+func (agt *Agent) requestToolPermission(ctx context.Context, toolName string, describeCall func() string, prepareCall func() error) error {
+	prepare := func() error {
+		if prepareCall != nil {
+			return prepareCall()
+		}
+		return nil
+	}
 	state := agt.ToolState(toolName)
 	if state == ToolStateDisabled {
 		return fmt.Errorf("%w: tool %q is disabled", ErrToolPermissionRefused, toolName)
 	}
 	if state == ToolStateAlways {
-		return nil
+		return prepare()
 	}
 	if state == ToolStateSession {
-		return nil
+		return prepare()
 	}
 	if state == ToolStateDenied {
 		return fmt.Errorf("%w: tool %q is denied", ErrToolPermissionRefused, toolName)
@@ -298,7 +370,7 @@ func (agt *Agent) requestToolPermission(ctx context.Context, toolName string, de
 		switch permission.decision {
 		case toolPermissionAllowedPrompt:
 			agt.toolPermissionMu.Unlock()
-			return nil
+			return prepare()
 		case toolPermissionDeniedPrompt:
 			reason := permission.reason
 			agt.toolPermissionMu.Unlock()
@@ -321,6 +393,13 @@ func (agt *Agent) requestToolPermission(ctx context.Context, toolName string, de
 		wait := permission.wait
 		agt.toolPermissionMu.Unlock()
 
+		if err := prepare(); err != nil {
+			agt.toolPermissionMu.Lock()
+			permission.prompting = false
+			close(wait)
+			agt.toolPermissionMu.Unlock()
+			return err
+		}
 		reqID, decisionCh := newWritePermissionRequest(agt.Workspace(), toolName)
 		description := ""
 		if describeCall != nil {

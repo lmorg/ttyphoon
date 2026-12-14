@@ -49,7 +49,7 @@ typedef struct {
 }
 @end
 
-int ttyphoon_print_window(void) {
+int ttyphoon_print_window(void *nativeWindow) {
     if (NSApp == nil) {
         return 1;
     }
@@ -60,7 +60,9 @@ int ttyphoon_print_window(void) {
             @autoreleasepool {
             TtyphoonPrintCompletion *completion = nil;
                 @try {
-                    NSWindow *window = NSApp.mainWindow ?: NSApp.keyWindow;
+                    NSWindow *window = nativeWindow != NULL
+                        ? (NSWindow *)nativeWindow
+                        : (NSApp.mainWindow ?: NSApp.keyWindow);
                     WKWebView *webView = findWebView(window.contentView);
                     if (webView == nil) {
                         pending->result = 1;

@@ -30,6 +30,29 @@ func TestScanFilesUsesCapturedRoots(t *testing.T) {
 	}
 }
 
+func TestRemoteContextDoesNotScanLocalProject(t *testing.T) {
+	project, global := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, "project.md"), []byte("local project"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(global, "global.md"), []byte("global"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	roots := FileContext{
+		PathProjectRoot: project, PathGlobalNotes: global + string(filepath.Separator),
+		RemoteLocation: "remote",
+	}
+	result := ScanFiles(context.Background(), roots)
+	if result.Err == nil || len(result.Files) != 1 || result.Files[0] != "$GLOBAL/global.md" {
+		t.Fatalf("remote scan = %+v, want only local global notes and an explicit error", result)
+	}
+	for _, root := range FileContextRoots(roots) {
+		if root == project {
+			t.Fatal("remote project was added to the local file index")
+		}
+	}
+}
+
 type cancelOnWalkContext struct {
 	context.Context
 	cancel context.CancelFunc

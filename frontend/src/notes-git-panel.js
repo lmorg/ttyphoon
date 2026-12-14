@@ -40,7 +40,17 @@ export function initNotesGitPanel(elements, api, options = {}) {
         return null;
     }
 
+    if (options.interactiveActionsUnavailable) {
+        elements.gitCommitToggle.hidden = true;
+        elements.gitPush.hidden = true;
+    }
+    if (typeof options.showWorkspaceMenu !== 'function') {
+        elements.gitWorkspace.hidden = true;
+    }
+
     let projectRoot = '';
+    let remoteUnavailable = false;
+    let contextRevision = 0;
     let requestGeneration = 0;
     let currentStatus = null;
     let compareBranch = '';
@@ -58,13 +68,17 @@ export function initNotesGitPanel(elements, api, options = {}) {
     let watchActive = false;
     let remoteRequest = 0;
     let fileFilterRequest = 0;
+    const hasFixedProjectRoot = typeof options.fixedProjectRoot === 'string';
+    const fixedProjectRoot = hasFixedProjectRoot ? options.fixedProjectRoot : '';
     const statusCache = new Map();
 
     const syncStatusWatch = () => {
         if (typeof api.setStatusWatch !== 'function') {
             return;
         }
-        Promise.resolve(api.setStatusWatch(projectRoot, watchActive && Boolean(currentStatus))).catch(() => {});
+        Promise.resolve(api.setStatusWatch(projectRoot, watchActive && Boolean(currentStatus))).catch((error) => {
+            console.error('Failed to update Git status watch:', error);
+        });
     };
 
     const setAvailable = (available) => {
@@ -426,7 +440,9 @@ export function initNotesGitPanel(elements, api, options = {}) {
         const generation = ++requestGeneration;
         if (!projectRoot) {
             currentStatus = null;
-            showMessage('Git operations are unavailable: No project root is selected.');
+            showMessage(remoteUnavailable
+                ? 'Git operations are unavailable for remote Notes.'
+                : 'Git operations are unavailable: No project root is selected.');
             setAvailable(false);
             return false;
         }
@@ -482,7 +498,7 @@ export function initNotesGitPanel(elements, api, options = {}) {
         }
     };
 
-    const setProjectRoot = async (root) => {
+    const setProjectRoot = async (root, remote = false) => {
         const nextRoot = String(root || '').trim();
         if (nextRoot === projectRoot && currentStatus) {
             return true;
@@ -491,6 +507,7 @@ export function initNotesGitPanel(elements, api, options = {}) {
         elements.gitCommitToggle.setAttribute('aria-pressed', 'false');
         elements.gitCommitMessage.value = '';
         projectRoot = nextRoot;
+        remoteUnavailable = remote;
         fileFilterRequest++;
         if (elements.gitFileFilter) elements.gitFileFilter.value = '';
         filenameSearch = false;
@@ -594,7 +611,10 @@ export function initNotesGitPanel(elements, api, options = {}) {
             const result = await api.runGitAction(projectRoot, 'commit', { message });
             const { mode, ...output } = result || {};
             if (output.error) {
-                options.notify?.('Commit failed. See terminal for output', 'error');
+                options.notify?.(
+                    options.interactiveActionsUnavailable ? output.error : 'Commit failed. See terminal for output',
+                    'error',
+                );
                 return;
             }
             elements.gitCommitMessage.value = '';
@@ -744,12 +764,18 @@ export function initNotesGitPanel(elements, api, options = {}) {
     });
 
     if (typeof api.eventsOn === 'function') {
-        api.eventsOn('notesContextChanged', (context) => {
-            void setProjectRoot(context?.projectRoot || '');
-        });
+        if (!hasFixedProjectRoot) {
+            api.eventsOn('notesContextChanged', (context) => {
+                contextRevision++;
+                void setProjectRoot(context?.remoteLocation ? '' : context?.projectRoot || '', Boolean(context?.remoteLocation));
+            });
+        }
         api.eventsOn('notesGitStatusChanged', (event) => {
             const root = rootKey(event?.root);
             if (!root) {
+                return;
+            }
+            if (hasFixedProjectRoot && root !== rootKey(fixedProjectRoot)) {
                 return;
             }
             if (event?.error) {
@@ -778,7 +804,22 @@ export function initNotesGitPanel(elements, api, options = {}) {
         });
     }
 
-    void api.getCurrentProject().then(setProjectRoot).catch(() => setProjectRoot(''));
+    if (hasFixedProjectRoot) {
+        void setProjectRoot(fixedProjectRoot);
+    } else {
+        const revision = contextRevision;
+        const initialContext = typeof api.getCurrentContext === 'function'
+            ? api.getCurrentContext()
+            : api.getCurrentProject().then((projectRoot) => ({ projectRoot }));
+        void initialContext.then((context) => {
+            if (revision !== contextRevision) return;
+            void setProjectRoot(context?.remoteLocation ? '' : context?.projectRoot || '', Boolean(context?.remoteLocation));
+        }).catch((error) => {
+            if (revision !== contextRevision) return;
+            console.error('Failed to get Git project context:', error);
+            void setProjectRoot('');
+        });
+    }
 
     return {
         refresh,

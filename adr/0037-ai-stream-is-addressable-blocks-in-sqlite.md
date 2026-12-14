@@ -127,6 +127,11 @@ is not its only copy.
 
 `ListPromptLogs` reads SQLite prompt metadata only.
 
+Starting a run replaces any leftover provisional prompt (ID `0`) for that
+session. This prevents an interrupted run from blocking metadata for later
+prompts. Finalization must match the new run's provisional row; if it is
+missing, the transaction fails rather than committing unlisted stream blocks.
+
 - `ListAIStreamBlocks(sessionID, promptID)` supplies a metadata-only block index.
 - `GetAIStreamBlockContent(sessionID, promptID, blockID)` hydrates individual
   bodies.

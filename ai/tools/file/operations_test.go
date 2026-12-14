@@ -2,13 +2,311 @@ package filetools
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
 	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
+	"github.com/lmorg/ttyphoon/app"
+	"github.com/lmorg/ttyphoon/config"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
+
+type aiRemoteMappedFS struct {
+	filesystem.Filesystem
+	root string
+}
+
+func loadFilesystemToolTestConfig(t *testing.T, contents string) {
+	t.Helper()
+	previousDirs := xdg.ConfigDirs
+	xdg.ConfigDirs = []string{t.TempDir()}
+	t.Cleanup(func() {
+		xdg.ConfigDirs = previousDirs
+		if err := config.LoadConfig(); err != nil {
+			t.Errorf("restore configuration: %v", err)
+		}
+	})
+	dir := filepath.Join(xdg.ConfigDirs[0], app.DirName)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "test.yaml"), []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFilesystemToolsHonorConfiguredTraversalAndSearchLimits(t *testing.T) {
+	t.Run("entry limits", func(t *testing.T) {
+		loadFilesystemToolTestConfig(t, "AI:\n  Directory:\n    MaxEntries: 1\n  Search:\n    MaxEntries: 1\n")
+		root := t.TempDir()
+		for _, name := range []string{"a.txt", "b.txt"} {
+			if err := os.WriteFile(filepath.Join(root, name), []byte("needle"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		agt := &directoryTestAgent{pathTestAgent: pathTestAgent{projectRoot: root}, renderer: directoryTestRenderer{}}
+		if _, err := (&Directory{agent: agt}).CallStructured(context.Background(), &directoryInputT{}); err == nil || !strings.Contains(err.Error(), "entry limit") {
+			t.Fatalf("directory ignored configured entry limit: %v", err)
+		}
+		if got := (&Grep{agent: agt}).newSearch(context.Background(), &grepInputT{Query: "needle"}); !strings.Contains(got.Error, "entry limit") {
+			t.Fatalf("search ignored configured entry limit: %+v", got)
+		}
+	})
+	for _, test := range []struct {
+		name, contents, expected string
+		fileMB                   int
+	}{
+		{"file size", strings.Repeat("needle\n", (1<<20)/7+1), "exceeds the 1 MiB limit", 1},
+		{"line size", strings.Repeat("x", (1<<20)+1), "token too long", 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			loadFilesystemToolTestConfig(t, fmt.Sprintf("AI:\n  Search:\n    MaxFileSizeMB: %d\n    MaxLineSizeMB: 1\n", test.fileMB))
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "large.txt"), []byte(test.contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got := (&Grep{agent: &pathTestAgent{projectRoot: root}}).newSearch(context.Background(), &grepInputT{Query: "needle"})
+			if !strings.Contains(got.Error, test.expected) {
+				t.Fatalf("configured %s limit ignored: %+v", test.name, got)
+			}
+		})
+	}
+}
+
+type changingWorkspaceAgent struct {
+	directoryTestAgent
+	calls   int
+	provide func(int) (*aitypes.WorkspaceContext, error)
+}
+
+func (a *changingWorkspaceAgent) WorkspaceContext(context.Context) (*aitypes.WorkspaceContext, error) {
+	a.calls++
+	return a.provide(a.calls)
+}
+
+func TestRemoteFileOperationsCaptureOneWorkspace(t *testing.T) {
+	for _, operation := range []string{"read", "write", "rename"} {
+		t.Run(operation, func(t *testing.T) {
+			firstFS := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: t.TempDir()}
+			secondFS := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: t.TempDir()}
+			for _, name := range []string{"a.txt", "b.txt"} {
+				if err := workspaceWriteFile(&aitypes.WorkspaceContext{Filesystem: firstFS, Remote: true}, "/project/"+name, []byte("first host")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			agt := &changingWorkspaceAgent{
+				directoryTestAgent: directoryTestAgent{renderer: directoryTestRenderer{}},
+				provide: func(call int) (*aitypes.WorkspaceContext, error) {
+					fs, location := firstFS, "first"
+					if call > 1 {
+						fs, location = secondFS, "second"
+					}
+					return &aitypes.WorkspaceContext{Filesystem: fs, ProjectRoot: "/project", Remote: true, Location: location}, nil
+				},
+			}
+			var output string
+			var err error
+			switch operation {
+			case "read":
+				output, err = (&ReadFiles{agent: agt}).callRequest(context.Background(), &readFilesInputT{
+					Files: []readFileInputT{{Path: "a.txt"}, {Path: "b.txt"}},
+				})
+				if strings.Count(output, "first host") != 2 {
+					t.Fatalf("read switched hosts: %q", output)
+				}
+			case "write":
+				output, err = (&Write{agent: agt}).writeFiles(context.Background(), "-- c.txt --\nc\n-- d.txt --\nd\n")
+				for _, name := range []string{"c.txt", "d.txt"} {
+					if _, err := firstFS.Stat("/project/" + name); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "rename":
+				output, err = (&RenamePath{agent: agt}).renameContext(context.Background(), "a.txt", "new/a.txt")
+				if _, err := firstFS.Stat("/project/new/a.txt"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err != nil || strings.Contains(output, "ERROR") || agt.calls != 1 {
+				t.Fatalf("operation=%s, output=%q, error=%v, workspace calls=%d", operation, output, err, agt.calls)
+			}
+		})
+	}
+}
+
+func TestWorkspaceResolutionNeverFallsBackToLocalOnProviderFailure(t *testing.T) {
+	root := t.TempDir()
+	agt := &changingWorkspaceAgent{
+		directoryTestAgent: directoryTestAgent{pathTestAgent: pathTestAgent{projectRoot: root}},
+		provide:            func(int) (*aitypes.WorkspaceContext, error) { return nil, errors.New("remote offline") },
+	}
+	if _, err := resolveWorkspacePath(agt, "private.txt"); err == nil || !strings.Contains(err.Error(), "remote offline") {
+		t.Fatalf("workspace resolution fell back to local: %v", err)
+	}
+	if _, err := resolveAnyPath(agt, filepath.Join(root, "private.txt")); err == nil {
+		t.Fatal("unrestricted resolver ignored provider failure")
+	}
+}
+
+func TestRemotePathChecksRootAndSymlinkAncestors(t *testing.T) {
+	fs := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: t.TempDir()}
+	workspace := &aitypes.WorkspaceContext{Filesystem: fs, ProjectRoot: "/", Remote: true}
+	if got, err := resolveCapturedWorkspacePath(workspace, "/new/file.txt"); err != nil || got != "/new/file.txt" {
+		t.Fatalf("filesystem-root project rejected valid path: %q, %v", got, err)
+	}
+	if err := os.Symlink(t.TempDir(), fs.mapPath("/link")); err != nil {
+		t.Fatal(err)
+	}
+	workspace.ProjectRoot = "/link/project"
+	if _, err := resolveCapturedWorkspacePath(workspace, "private.txt"); err == nil {
+		t.Fatal("symlink ancestor of project was accepted")
+	}
+}
+
+func TestRemoteMutationsRefuseProjectRootAndDirectorySelfMove(t *testing.T) {
+	files := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: t.TempDir()}
+	if err := files.MkdirAll("/folder"); err != nil {
+		t.Fatal(err)
+	}
+	agt := &directoryTestAgent{
+		pathTestAgent: pathTestAgent{workspace: &aitypes.WorkspaceContext{
+			Filesystem: files, ProjectRoot: "/", Remote: true, Location: "remote",
+		}},
+		renderer: directoryTestRenderer{},
+	}
+	if result, err := (&DeleteDirectory{agent: agt}).remove("/"); err != nil || !strings.Contains(result, "project root") {
+		t.Fatalf("delete remote root = %q, %v", result, err)
+	}
+	rename := &RenamePath{agent: agt}
+	if result, err := rename.renameContext(context.Background(), "/", "/elsewhere"); err != nil || !strings.Contains(result, "project root") {
+		t.Fatalf("rename remote root = %q, %v", result, err)
+	}
+	if result, err := rename.renameContext(context.Background(), "/folder", "/folder/new"); err != nil || !strings.Contains(result, "into itself") {
+		t.Fatalf("remote directory self-move = %q, %v", result, err)
+	}
+	if _, err := files.Stat("/folder"); err != nil {
+		t.Fatalf("refused move changed source: %v", err)
+	}
+	if _, err := files.Stat("/folder/new"); !os.IsNotExist(err) {
+		t.Fatalf("refused move created destination: %v", err)
+	}
+}
+
+func (f aiRemoteMappedFS) mapPath(name string) string {
+	return filepath.Join(f.root, strings.TrimPrefix(name, "/"))
+}
+func (f aiRemoteMappedFS) OpenFile(name string, flag int) (filesystem.File, error) {
+	return f.Filesystem.OpenFile(f.mapPath(name), flag)
+}
+func (f aiRemoteMappedFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	return f.Filesystem.ReadDir(f.mapPath(name))
+}
+func (f aiRemoteMappedFS) Stat(name string) (fs.FileInfo, error) {
+	return f.Filesystem.Stat(f.mapPath(name))
+}
+func (f aiRemoteMappedFS) Lstat(name string) (fs.FileInfo, error) {
+	return f.Filesystem.Lstat(f.mapPath(name))
+}
+func (f aiRemoteMappedFS) MkdirAll(name string) error {
+	return f.Filesystem.MkdirAll(f.mapPath(name))
+}
+func (f aiRemoteMappedFS) Remove(name string) error {
+	return f.Filesystem.Remove(f.mapPath(name))
+}
+func (f aiRemoteMappedFS) Rename(oldName, newName string) error {
+	return f.Filesystem.Rename(f.mapPath(oldName), f.mapPath(newName))
+}
+
+func TestRemoteAIFileToolsUseRemoteFilesystem(t *testing.T) {
+	localRoot := t.TempDir()
+	remoteFS := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: localRoot}
+	workspace := &aitypes.WorkspaceContext{
+		Filesystem: remoteFS, ProjectRoot: "/project", Location: "remote-one", Remote: true,
+	}
+	agt := &directoryTestAgent{
+		pathTestAgent: pathTestAgent{projectRoot: "/project", workspace: workspace},
+		renderer:      directoryTestRenderer{},
+	}
+
+	writeTool := &Write{agent: agt, enabled: true}
+	output, err := writeTool.writeFiles(context.Background(), "-- remote.txt --\nremote contents\n")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote write = %q, %v", output, err)
+	}
+	readTool := &ReadFiles{agent: agt, enabled: true}
+	readOutput, err := readTool.callRequest(context.Background(), &readFilesInputT{Files: []readFileInputT{{Path: "remote.txt"}}})
+	if err != nil || !strings.Contains(readOutput, "remote contents") {
+		t.Fatalf("remote read = %q, %v", readOutput, err)
+	}
+	directoryTool := &Directory{agent: agt, enabled: true}
+	listOutput, err := directoryTool.CallStructured(context.Background(), &directoryInputT{})
+	if err != nil || !strings.Contains(listOutput, "remote.txt") {
+		t.Fatalf("remote directory = %q, %v", listOutput, err)
+	}
+	grepTool := &Grep{agent: agt, enabled: true}
+	searchOutput, err := grepTool.CallStructured(context.Background(), &grepInputT{Query: "remote", Options: grepOptionsInputT{}})
+	if err != nil || !strings.Contains(searchOutput, "remote.txt") {
+		t.Fatalf("remote grep = %q, %v", searchOutput, err)
+	}
+	deleteTool := &DeleteFile{agent: agt, enabled: true}
+	output, err = deleteTool.removeContext(context.Background(), "remote.txt")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote delete = %q, %v", output, err)
+	}
+
+	patchTool := &PatchFile{agent: agt, enabled: true}
+	output, err = patchTool.apply(context.Background(), &patchInputT{
+		File: "patch.txt", Edits: []patchEditT{{Old: "before", New: "after"}},
+	})
+	if err != nil || !strings.Contains(output, "ERROR") {
+		t.Fatalf("remote patch missing-file result = %q, %v", output, err)
+	}
+	writeTool = &Write{agent: agt, enabled: true}
+	output, err = writeTool.writeFiles(context.Background(), "-- patch.txt --\nbefore\n")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("prepare remote patch = %q, %v", output, err)
+	}
+	output, err = patchTool.apply(context.Background(), &patchInputT{
+		File: "patch.txt", Edits: []patchEditT{{Old: "before", New: "after"}},
+	})
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote patch = %q, %v", output, err)
+	}
+
+	insertTool := &InsertLines{agent: agt, enabled: true}
+	output, err = insertTool.apply(context.Background(), &insertLinesInputT{
+		File: "patch.txt", Inserts: []insertT{{Line: 1, Text: "inserted"}},
+	})
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote insert = %q, %v", output, err)
+	}
+
+	createTool := &CreateDirectory{agent: agt, enabled: true}
+	output, err = createTool.createContext(context.Background(), "nested/dir")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote create directory = %q, %v", output, err)
+	}
+	deleteDirTool := &DeleteDirectory{agent: agt, enabled: true}
+	output, err = deleteDirTool.removeContext(context.Background(), "nested/dir")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote delete directory = %q, %v", output, err)
+	}
+
+	renameTool := &RenamePath{agent: agt, enabled: true}
+	output, err = renameTool.renameContext(context.Background(), "patch.txt", "moved.txt")
+	if err != nil || strings.Contains(output, "ERROR") {
+		t.Fatalf("remote rename = %q, %v", output, err)
+	}
+}
 
 func TestFilesystemManagementToolsDefaultEnabledAndRequireApproval(t *testing.T) {
 	root := t.TempDir()

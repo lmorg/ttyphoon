@@ -155,6 +155,7 @@ func (index *FileIndex) flushChanges(root string, generation uint64) {
 	index.queue = append(index.queue, rootScanJob{
 		ctx: ctx, root: root, entry: entry, generation: entry.generation,
 		paths: paths, base: append([]string{}, entry.snapshot.Files...), baseEntries: entry.entries,
+		baseDirectories: append([]IndexDirectory{}, entry.snapshot.Directories...),
 	})
 	index.dispatchLocked()
 }
@@ -167,7 +168,7 @@ func (index *FileIndex) NotifyPaths(paths ...string) {
 	}
 	for root := range index.active {
 		for _, path := range paths {
-			path = indexRoot(path)
+			path = index.normalizeRoot(path)
 			if !ignoredIndexPath(root, path) {
 				index.recordChangeLocked(root, index.entries[root], dirwatch.Change{Path: path})
 			}
@@ -175,8 +176,12 @@ func (index *FileIndex) NotifyPaths(paths ...string) {
 	}
 }
 
-func reconcileIndexPaths(ctx context.Context, root string, base, paths []string, entries int) RootScanResult {
+func reconcileIndexPaths(ctx context.Context, root string, base, paths []string, entries int, baseDirectories ...IndexDirectory) RootScanResult {
 	files := make(map[string]bool, len(base))
+	directories := make(map[string]IndexDirectory, len(baseDirectories))
+	for _, directory := range baseDirectories {
+		directories[directory.Path] = directory
+	}
 	for _, file := range base {
 		files[file] = true
 	}
@@ -195,6 +200,12 @@ func reconcileIndexPaths(ctx context.Context, root string, base, paths []string,
 		for file := range files {
 			if relative == "." || file == relative || strings.HasPrefix(file, relative+string(filepath.Separator)) {
 				delete(files, file)
+				entries--
+			}
+		}
+		for directory := range directories {
+			if relative == "." || directory == relative || strings.HasPrefix(directory, relative+string(filepath.Separator)) {
+				delete(directories, directory)
 				entries--
 			}
 		}
@@ -217,6 +228,11 @@ func reconcileIndexPaths(ctx context.Context, root string, base, paths []string,
 				return ScanIndexRoot(ctx, root)
 			}
 			entries += result.Entries
+			directories[relative] = IndexDirectory{Path: relative, State: "loaded"}
+			for _, directory := range result.Directories {
+				directory.Path = filepath.Join(relative, directory.Path)
+				directories[directory.Path] = directory
+			}
 			for _, file := range result.Files {
 				joined := filepath.Join(relative, file)
 				if !ignoredIndexPath(root, filepath.Join(root, joined)) {
@@ -235,6 +251,10 @@ func reconcileIndexPaths(ctx context.Context, root string, base, paths []string,
 	for file := range files {
 		result.Files = append(result.Files, file)
 	}
+	for _, directory := range directories {
+		result.Directories = append(result.Directories, directory)
+	}
+	sort.Slice(result.Directories, func(i, j int) bool { return result.Directories[i].Path < result.Directories[j].Path })
 	sort.Strings(result.Files)
 	return result
 }
@@ -254,6 +274,7 @@ func equalIndexFiles(first, second []string) bool {
 func indexEvent(snapshot FileIndexSnapshot, previousVersion uint64, previousFiles []string) FileIndexEvent {
 	event := FileIndexEvent{Root: snapshot.Root, Version: snapshot.Version, Revision: snapshot.Revision,
 		BaseVersion: previousVersion, State: snapshot.State, Stale: snapshot.Stale, Truncated: snapshot.Truncated, Error: snapshot.Error}
+	event.Directories, event.Progress = snapshot.Directories, snapshot.Progress
 	previous := make(map[string]bool, len(previousFiles))
 	for _, file := range previousFiles {
 		previous[file] = true

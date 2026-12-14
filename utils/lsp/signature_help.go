@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 type signatureHelpWire struct {
@@ -38,7 +37,7 @@ func RequestSignatureHelp(ctx context.Context, t *Transport, uri, content string
 		"context":      sigContext,
 	}
 
-	resp, err := t.Call(ctx, "textDocument/signatureHelp", params, 1200*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/signatureHelp", params)
 	if err != nil {
 		return "", err
 	}

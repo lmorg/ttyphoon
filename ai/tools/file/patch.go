@@ -45,6 +45,7 @@ func (t *PatchFile) Enabled() bool { return t.enabled }
 func (t *PatchFile) Toggle()       { t.enabled = !t.enabled }
 
 func (t *PatchFile) Name() string            { return "patchFile" }
+func (t *PatchFile) RequiresWorkspace()      {}
 func (t *PatchFile) Path() string            { return "internal" }
 func (t *PatchFile) Description() string     { return patchFileDescription }
 func (t *PatchFile) InputType() reflect.Type { return reflect.TypeOf(patchInputT{}) }
@@ -67,7 +68,7 @@ func (t *PatchFile) CallStructured(ctx context.Context, input any) (string, erro
 	if !ok || patch == nil {
 		return "", fmt.Errorf("patchFile received an invalid structured input %T", input)
 	}
-	return t.apply(patch)
+	return t.apply(ctx, patch)
 }
 
 func (t *PatchFile) CallDescription(_ context.Context, input any) string {
@@ -83,7 +84,7 @@ func (t *PatchFile) CallDescription(_ context.Context, input any) string {
 	return description.String()
 }
 
-func (t *PatchFile) apply(patch *patchInputT) (string, error) {
+func (t *PatchFile) apply(ctx context.Context, patch *patchInputT) (string, error) {
 	debug.Log(patch)
 	if strings.TrimSpace(patch.File) == "" {
 		return "ERROR: 'file' is required", nil
@@ -92,14 +93,14 @@ func (t *PatchFile) apply(patch *patchInputT) (string, error) {
 		return "ERROR: 'edits' must contain at least one edit", nil
 	}
 
-	filename, err := resolveWorkspacePath(t.agent, patch.File)
+	filename, workspace, err := resolveWorkspacePathContext(ctx, t.agent, patch.File)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", patch.File, err)), nil
 	}
 
 	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" patching file: "+patch.File)
 
-	info, err := os.Stat(filename)
+	info, err := workspace.Filesystem.Stat(filename)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': cannot open file for patching, use writeFile to create new files: %s", patch.File, err)), nil
 	}
@@ -107,7 +108,7 @@ func (t *PatchFile) apply(patch *patchInputT) (string, error) {
 		return t.fail(fmt.Sprintf("ERROR '%s': path is a directory", patch.File)), nil
 	}
 
-	b, err := os.ReadFile(filename)
+	b, err := workspaceReadFile(ctx, workspace, filename)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", patch.File, err)), nil
 	}
@@ -117,9 +118,17 @@ func (t *PatchFile) apply(patch *patchInputT) (string, error) {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", patch.File, err)), nil
 	}
 
-	// Written via a temp file in the same directory so a failed write can't
-	// truncate the original.
-	if err := writeFileAtomic(filename, []byte(patched), info.Mode().Perm()); err != nil {
+	if workspace.Remote {
+		err = workspaceWriteFile(workspace, filename, []byte(patched))
+	} else {
+		err = writeFileAtomic(filename, []byte(patched), info.Mode().Perm())
+	}
+	if err != nil {
+		if workspace.Remote {
+			message := fmt.Sprintf("ERROR '%s': remote save failed (file may be incomplete): %s", patch.File, err)
+			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, message)
+			return message, nil
+		}
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", patch.File, err)), nil
 	}
 

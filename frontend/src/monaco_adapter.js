@@ -162,8 +162,10 @@ export function attachMonacoFontMetricsRefresh(monaco, editor, fonts = document.
     };
 }
 
+// Monaco rebuilds getDomNode() on every setModel(), so DOM listeners go on the
+// container passed to create(), which lasts for the editor's lifetime.
 export function attachMonacoSpellcheckContextMenu(editor, findMisspelling, replaceMisspelling) {
-    const domNode = editor.getDomNode();
+    const domNode = editor.getContainerDomNode();
     const handler = (event) => {
         const position = editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position;
         if (!position) return;
@@ -183,6 +185,98 @@ export function attachMonacoSpellcheckContextMenu(editor, findMisspelling, repla
     return {
         dispose() {
             domNode?.removeEventListener('contextmenu', handler, true);
+        },
+    };
+}
+
+export function registerMonacoDefinitionOpener(monaco, editor, openDefinition) {
+    return monaco.editor.registerEditorOpener({
+        openCodeEditor: async (source, resource, selectionOrPosition) => {
+            if (source !== editor) {
+                return false;
+            }
+
+            return await openDefinition({
+                model: editor.getModel(),
+                uri: resource.toString(),
+                position: selectionOrPosition,
+            }) === true;
+        },
+    });
+}
+
+export function attachMonacoDefinitionCursor(editor, eventTarget = window) {
+    const container = editor.getContainerDomNode();
+    const platform = String(navigator.userAgentData?.platform || navigator.platform || '');
+    const isMac = /mac|iphone|ipad|ipod/i.test(platform);
+    const className = 'notes-monaco-definition-modifier-held';
+    let modifierHeld = false;
+    let hoveredWord = null;
+    let decoratedRange = '';
+    const decorations = editor.createDecorationsCollection();
+
+    const updateCursor = () => {
+        const range = modifierHeld ? hoveredWord : null;
+        container?.classList.toggle(className, Boolean(range));
+        const rangeKey = range ? `${range.startLineNumber}:${range.startColumn}:${range.endColumn}` : '';
+        if (rangeKey !== decoratedRange) {
+            decoratedRange = rangeKey;
+            decorations.set(range ? [{
+                range,
+                options: { inlineClassName: 'notes-monaco-definition-underline' },
+            }] : []);
+        }
+    };
+    const modifierIsPressed = (event) => (
+        isMac ? event?.metaKey === true : event?.ctrlKey === true
+    );
+    const onModifierChange = (event) => {
+        modifierHeld = modifierIsPressed(event);
+        updateCursor();
+    };
+    const mouseMoveDisposable = editor.onMouseMove((event) => {
+        const browserEvent = event?.event?.browserEvent;
+        if (browserEvent) {
+            modifierHeld = modifierIsPressed(browserEvent);
+        }
+        const position = event?.target?.position;
+        const word = position && editor.getModel()?.getWordAtPosition(position);
+        hoveredWord = word ? {
+            startLineNumber: position.lineNumber,
+            startColumn: word.startColumn,
+            endLineNumber: position.lineNumber,
+            endColumn: word.endColumn,
+        } : null;
+        updateCursor();
+    });
+    const onMouseLeave = () => {
+        hoveredWord = null;
+        updateCursor();
+    };
+    const onWindowBlur = () => {
+        modifierHeld = false;
+        hoveredWord = null;
+        updateCursor();
+    };
+    const modelChangeDisposable = editor.onDidChangeModel(onMouseLeave);
+    const contentChangeDisposable = editor.onDidChangeModelContent(onMouseLeave);
+
+    eventTarget.addEventListener('keydown', onModifierChange, true);
+    eventTarget.addEventListener('keyup', onModifierChange, true);
+    eventTarget.addEventListener('blur', onWindowBlur);
+    container?.addEventListener('mouseleave', onMouseLeave);
+
+    return {
+        dispose() {
+            mouseMoveDisposable.dispose();
+            modelChangeDisposable.dispose();
+            contentChangeDisposable.dispose();
+            eventTarget.removeEventListener('keydown', onModifierChange, true);
+            eventTarget.removeEventListener('keyup', onModifierChange, true);
+            eventTarget.removeEventListener('blur', onWindowBlur);
+            container?.removeEventListener('mouseleave', onMouseLeave);
+            container?.classList.remove(className);
+            decorations.clear();
         },
     };
 }
@@ -238,7 +332,7 @@ export function attachMonacoEditorHooks(editor, options, onEscape) {
         });
     });
 
-    const domNode = editor.getDomNode();
+    const domNode = editor.getContainerDomNode();
     const onEscapeHandler = typeof onEscape === 'function'
         ? (event) => {
             if (event.key !== 'Escape' || event.defaultPrevented) {
@@ -615,6 +709,19 @@ function normalizeVimModeLabel(mode, subMode) {
     return '';
 }
 
+// Typos underlines belong to the text model, so every editor showing a
+// document shows them (ADR 0100 Stage 8).
+const typosByModel = new WeakMap();
+
+function modelTypos(model) {
+    let typos = typosByModel.get(model);
+    if (!typos) {
+        typos = { ids: [], list: [] };
+        typosByModel.set(model, typos);
+    }
+    return typos;
+}
+
 export async function createMonacoAdapter(container, options = {}) {
     if (!container) {
         return null;
@@ -669,7 +776,15 @@ export async function createMonacoAdapter(container, options = {}) {
     const initialLanguage = resolveMonacoLanguage(options.language || 'plaintext');
     const fontMetrics = toFontMetrics(options);
 
-    const model = monaco.editor.createModel(initialValue, initialLanguage);
+    // The editor shows one model at a time. Documents each own a model
+    // (createDocumentModel) and are shown with showModel; this placeholder is
+    // shown when no document is.
+    const placeholderModel = monaco.editor.createModel(initialValue, initialLanguage);
+    let model = placeholderModel;
+    let shownHandle = null;
+    // This editor's selection in each document model it has shown, so two
+    // editors of one model keep their own cursors (ADR 0100 Stage 8).
+    const handleSelections = new WeakMap();
     const themeName = 'ttyphoon-monaco';
     let vimAdapter = null;
     let vimIndicator = null;
@@ -797,6 +912,7 @@ export async function createMonacoAdapter(container, options = {}) {
         model,
         automaticLayout: true,
         contextmenu: false,
+        multiCursorModifier: 'alt',
         lightbulb: { enabled: false },
         quickSuggestions: false,
         suggestOnTriggerCharacters: false,
@@ -845,7 +961,7 @@ export async function createMonacoAdapter(container, options = {}) {
     });*/
 
     function setMonacoVimActiveClass(enabled) {
-        const root = editor.getDomNode();
+        const root = editor.getContainerDomNode();
         if (!root) {
             return;
         }
@@ -1110,8 +1226,6 @@ export async function createMonacoAdapter(container, options = {}) {
     let lspCodeActionCommandDisposable = null;
     let lspGeneration = 0;
     let inlayHintsChangeEmitter = null;
-    let typosDecorationIds = [];
-    let currentTyposMisspellings = [];
 
     function disposeLsp() {
         lspGeneration++;
@@ -1132,7 +1246,8 @@ export async function createMonacoAdapter(container, options = {}) {
 
     function setTyposDecorations(list) {
         const misspellings = Array.isArray(list) ? list : [];
-        currentTyposMisspellings = misspellings
+        const typos = modelTypos(model);
+        typos.list = misspellings
             .map((item) => ({
                 ...item,
                 wordStart: Math.max(0, Math.min(Number(item?.wordStart) || 0, model.getValueLength())),
@@ -1173,12 +1288,12 @@ export async function createMonacoAdapter(container, options = {}) {
             })
             .filter((item) => item.range.endLineNumber >= item.range.startLineNumber);
 
-        typosDecorationIds = editor.deltaDecorations(typosDecorationIds, next);
+        typos.ids = model.deltaDecorations(typos.ids, next);
     }
 
     function getMisspellingAtOffset(offset) {
         const safeOffset = Math.max(0, Math.min(Number(offset) || 0, model.getValueLength()));
-        return currentTyposMisspellings.find((item) => {
+        return modelTypos(model).list.find((item) => {
             const start = Math.max(0, Number(item?.wordStart) || 0);
             const length = Math.max(1, Number(item?.wordLength) || 1);
             return safeOffset >= start && safeOffset < start + length;
@@ -1242,7 +1357,136 @@ export async function createMonacoAdapter(container, options = {}) {
         }
     }
 
-    return {
+    const toOffsetRange = (textModel, start, end) => {
+        const length = textModel.getValueLength();
+        const safeStart = Math.max(0, Math.min(Number(start) || 0, length));
+        const safeEnd = Math.max(safeStart, Math.min(Number(end) || safeStart, length));
+        const startPos = textModel.getPositionAt(safeStart);
+        const endPos = textModel.getPositionAt(safeEnd);
+        return {
+            startLineNumber: startPos.lineNumber,
+            startColumn: startPos.column,
+            endLineNumber: endPos.lineNumber,
+            endColumn: endPos.column,
+        };
+    };
+
+    // Stops showing the current document model, keeping this editor's
+    // selection in it. If this was its active editor, the selection is also
+    // kept with the model for whichever editor shows it next.
+    const releaseShownHandle = () => {
+        const handle = shownHandle;
+        if (!handle) {
+            return;
+        }
+        shownHandle = null;
+        handle.shownBy.delete(api);
+        const selection = api.getSelectionOffsets();
+        if (handle.activeEditor === api) {
+            handle.storedSelection = selection;
+            handle.storedSelectionVersion += 1;
+            handle.activeEditor = null;
+        }
+        handleSelections.set(handle, { selection, version: handle.storedSelectionVersion });
+    };
+
+    const api = {
+        // A document's own model. It has the editing API a document buffer
+        // attaches to (getValue, setValue, selection, replaceRange) and works
+        // whether or not an editor shows it: edits to a hidden model keep their
+        // own undo history, and its selection is kept until it is shown.
+        // Several editors can show one model; selection and edits go through
+        // the one that showed it last, its active editor. onChange fires for
+        // every content change of this model.
+        createDocumentModel({ value = '', language = 'plaintext', onChange } = {}) {
+            const textModel = monaco.editor.createModel(String(value || ''), resolveMonacoLanguage(language));
+            const contentDisposable = typeof onChange === 'function'
+                ? textModel.onDidChangeContent(() => onChange())
+                : null;
+            const handle = {
+                textModel,
+                shownBy: new Set(),
+                activeEditor: null,
+                storedSelection: { start: 0, end: 0 },
+                // Bumped whenever storedSelection changes, so an editor's own
+                // saved selection is only restored if nothing newer was set.
+                storedSelectionVersion: 0,
+                getValue: () => textModel.getValue(),
+                setValue(next) {
+                    const text = String(next || '');
+                    if (textModel.getValue() !== text) {
+                        textModel.setValue(text);
+                    }
+                },
+                getSelectionOffsets() {
+                    return handle.activeEditor ? handle.activeEditor.getSelectionOffsets() : { ...handle.storedSelection };
+                },
+                setSelectionOffsets(start, end) {
+                    if (handle.activeEditor) {
+                        handle.activeEditor.setSelectionOffsets(start, end);
+                        return;
+                    }
+                    const length = textModel.getValueLength();
+                    const safeStart = Math.max(0, Math.min(Number(start) || 0, length));
+                    handle.storedSelection = {
+                        start: safeStart,
+                        end: Math.max(safeStart, Math.min(Number(end) || safeStart, length)),
+                    };
+                    handle.storedSelectionVersion += 1;
+                },
+                replaceRange(start, end, text, source) {
+                    if (handle.activeEditor) {
+                        handle.activeEditor.replaceRange(start, end, text, source);
+                        return;
+                    }
+                    textModel.pushStackElement();
+                    textModel.pushEditOperations([], [{
+                        range: toOffsetRange(textModel, start, end),
+                        text: String(text || ''),
+                        forceMoveMarkers: true,
+                    }], () => null);
+                    textModel.pushStackElement();
+                },
+                setLanguage(language) {
+                    monaco.editor.setModelLanguage(textModel, resolveMonacoLanguage(language));
+                },
+                dispose() {
+                    for (const shownBy of [...handle.shownBy]) {
+                        shownBy.showModel(null);
+                    }
+                    contentDisposable?.dispose();
+                    textModel.dispose();
+                },
+            };
+            return handle;
+        },
+
+        // Shows a document model (or the placeholder for null) and makes this
+        // the model's active editor. Decorations and LSP markers stay with
+        // their model.
+        showModel(handle) {
+            const next = handle?.textModel || placeholderModel;
+            if (next === model) {
+                if (handle) {
+                    handle.activeEditor = api;
+                }
+                return;
+            }
+            releaseShownHandle();
+            model = next;
+            shownHandle = handle || null;
+            editor.setModel(model);
+            if (shownHandle) {
+                shownHandle.shownBy.add(api);
+                shownHandle.activeEditor = api;
+                const own = handleSelections.get(shownHandle);
+                const selection = own?.version === shownHandle.storedSelectionVersion
+                    ? own.selection
+                    : shownHandle.storedSelection;
+                api.setSelectionOffsets(selection.start, selection.end);
+            }
+        },
+
         getValue() {
             return editor.getValue();
         },
@@ -1282,6 +1526,10 @@ export async function createMonacoAdapter(container, options = {}) {
             inlayHintsChangeEmitter?.fire();
         },
 
+        getModelUri() {
+            return model.uri.toString();
+        },
+
         configureLsp(callbacks = {}) {
             disposeLsp();
 
@@ -1294,7 +1542,7 @@ export async function createMonacoAdapter(container, options = {}) {
                     return;
                 }
                 const result = await callbacks.applyCodeAction(args || {});
-                if (result && result.changed === true && typeof result.content === 'string') {
+                if (result && result.changed === true && typeof result.content === 'string' && args?.model === model) {
                     editor.setValue(String(result.content || ''));
                 }
             });
@@ -1305,7 +1553,7 @@ export async function createMonacoAdapter(container, options = {}) {
                 void (async () => {
                     let first = null;
                     try {
-                        first = await callbacks.semanticTokens();
+                        first = await callbacks.semanticTokens({ model });
                     } catch {
                         return;
                     }
@@ -1318,51 +1566,58 @@ export async function createMonacoAdapter(container, options = {}) {
                         ? first.legend.tokenModifiers
                         : [];
 
+                    // Providers apply to every model of this language, so fallback
+                    // tokens are kept per model and the probe only serves this one.
                     let pending = first;
-                    let lastGood = Array.isArray(first?.data) && first.data.length > 0 ? first : null;
-                    let lastResultId = typeof first?.resultId === 'string' ? first.resultId : null;
+                    const lastGoodByModel = new WeakMap();
+                    if (Array.isArray(first?.data) && first.data.length > 0) {
+                        lastGoodByModel.set(model, first);
+                    }
                     lspDisposables.push(monaco.languages.registerDocumentSemanticTokensProvider(languageId, {
                         getLegend: () => ({ tokenTypes, tokenModifiers }),
-                        provideDocumentSemanticTokens: async () => {
+                        provideDocumentSemanticTokens: async (targetModel) => {
                             // The probe response is reused once, then discarded so
                             // later calls always reflect current document state.
-                            const result = pending || await callbacks.semanticTokens();
-                            pending = null;
+                            let result = null;
+                            if (pending && targetModel === model) {
+                                result = pending;
+                                pending = null;
+                            } else {
+                                result = await callbacks.semanticTokens({ model: targetModel });
+                            }
                             const data = result?.data;
                             if (Array.isArray(data) && data.length > 0) {
-                                lastGood = result;
-                                lastResultId = typeof result?.resultId === 'string' ? result.resultId : lastResultId;
+                                lastGoodByModel.set(targetModel, result);
                                 return { data: new Uint32Array(data) };
                             }
+                            const lastGood = lastGoodByModel.get(targetModel);
                             if (lastGood && Array.isArray(lastGood.data) && lastGood.data.length > 0) {
                                 return { data: new Uint32Array(lastGood.data) };
                             }
                             return null;
                         },
-                        provideDocumentSemanticTokensEdits: async (previousResultId) => {
-                            const result = await callbacks.semanticTokens({ previousResultId });
+                        provideDocumentSemanticTokensEdits: async (targetModel, previousResultId) => {
+                            const result = await callbacks.semanticTokens({ model: targetModel, previousResultId });
                             const edits = Array.isArray(result?.edits) ? result.edits : [];
                             const nextResultId = typeof result?.resultId === 'string' ? result.resultId : previousResultId || null;
+                            const lastGood = lastGoodByModel.get(targetModel);
                             if (Array.isArray(result?.data) && result.data.length > 0) {
-                                lastGood = result;
-                                lastResultId = nextResultId;
+                                lastGoodByModel.set(targetModel, result);
                                 return {
                                     resultId: nextResultId,
                                     edits: [{ start: 0, deleteCount: 0, data: Array.from(result.data) }],
                                 };
                             }
                             if (edits.length === 0 && lastGood && Array.isArray(lastGood.data) && lastGood.data.length > 0) {
-                                lastResultId = nextResultId || lastResultId;
                                 return {
-                                    resultId: lastResultId,
+                                    resultId: nextResultId || previousResultId || null,
                                     edits: [{ start: 0, deleteCount: 0, data: Array.from(lastGood.data) }],
                                 };
                             }
                             if (edits.length === 0) {
                                 return { resultId: nextResultId || previousResultId || null, edits: [] };
                             }
-                            lastGood = result;
-                            lastResultId = nextResultId;
+                            lastGoodByModel.set(targetModel, result);
                             return { resultId: nextResultId || previousResultId || null, edits: edits.map((edit) => ({
                                 start: Number(edit?.start) || 0,
                                 deleteCount: Number(edit?.deleteCount) || 0,
@@ -1378,8 +1633,8 @@ export async function createMonacoAdapter(container, options = {}) {
                 inlayHintsChangeEmitter = new monaco.Emitter();
                 lspDisposables.push(monaco.languages.registerInlayHintsProvider(languageId, {
                     onDidChangeInlayHints: inlayHintsChangeEmitter.event,
-                    provideInlayHints: async () => {
-                        const hints = await callbacks.inlayHints();
+                    provideInlayHints: async (targetModel) => {
+                        const hints = await callbacks.inlayHints({ model: targetModel });
                         if (!Array.isArray(hints) || hints.length === 0) {
                             return { hints: [], dispose: () => {} };
                         }
@@ -1403,11 +1658,11 @@ export async function createMonacoAdapter(container, options = {}) {
 
             lspDisposables.push(monaco.languages.registerSignatureHelpProvider(languageId, {
                 signatureHelpTriggerCharacters: ['(', ','],
-                provideSignatureHelp: async (_model, position) => {
+                provideSignatureHelp: async (targetModel, position) => {
                     if (typeof callbacks.signature !== 'function') {
                         return null;
                     }
-                    const text = await callbacks.signature({ line: position.lineNumber - 1, character: position.column - 1 });
+                    const text = await callbacks.signature({ model: targetModel, line: position.lineNumber - 1, character: position.column - 1 });
                     if (!text) {
                         return null;
                     }
@@ -1423,44 +1678,45 @@ export async function createMonacoAdapter(container, options = {}) {
             }));
 
             lspDisposables.push(monaco.languages.registerDocumentFormattingEditProvider(languageId, {
-                provideDocumentFormattingEdits: async () => {
+                provideDocumentFormattingEdits: async (targetModel) => {
                     if (typeof callbacks.formatDocument !== 'function') {
                         return [];
                     }
-                    const result = await callbacks.formatDocument();
+                    const result = await callbacks.formatDocument({ model: targetModel });
                     if (!result || !result.changed || typeof result.content !== 'string') {
                         return [];
                     }
-                    const fullRange = model.getFullModelRange();
+                    const fullRange = targetModel.getFullModelRange();
                     return [{ range: fullRange, text: String(result.content || '') }];
                 },
             }));
 
             lspDisposables.push(monaco.languages.registerDocumentRangeFormattingEditProvider(languageId, {
-                provideDocumentRangeFormattingEdits: async (_model, range) => {
+                provideDocumentRangeFormattingEdits: async (targetModel, range) => {
                     if (typeof callbacks.formatRange !== 'function') {
                         return [];
                     }
                     const result = await callbacks.formatRange({
+                        model: targetModel,
                         start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
                         end: { line: range.endLineNumber - 1, character: range.endColumn - 1 },
                     });
                     if (!result || !result.changed || typeof result.content !== 'string') {
                         return [];
                     }
-                    const fullRange = model.getFullModelRange();
+                    const fullRange = targetModel.getFullModelRange();
                     return [{ range: fullRange, text: String(result.content || '') }];
                 },
             }));
 
             lspDisposables.push(monaco.languages.registerDefinitionProvider(languageId, {
-                provideDefinition: async (_model, position) => {
+                provideDefinition: async (targetModel, position) => {
                     if (typeof callbacks.definition !== 'function') {
                         return [];
                     }
-                    const defs = await callbacks.definition({ line: position.lineNumber - 1, character: position.column - 1 });
+                    const defs = await callbacks.definition({ model: targetModel, line: position.lineNumber - 1, character: position.column - 1 });
                     return (Array.isArray(defs) ? defs : []).map((item) => ({
-                        uri: monaco.Uri.parse(String(item?.uri || model.uri.toString())),
+                        uri: monaco.Uri.parse(String(item?.uri || targetModel.uri.toString())),
                         range: {
                             startLineNumber: (Number(item?.line) || 0) + 1,
                             startColumn: (Number(item?.character) || 0) + 1,
@@ -1471,12 +1727,18 @@ export async function createMonacoAdapter(container, options = {}) {
                 },
             }));
 
+            lspDisposables.push(attachMonacoDefinitionCursor(editor));
+
+            if (typeof callbacks.openDefinition === 'function') {
+                lspDisposables.push(registerMonacoDefinitionOpener(monaco, editor, callbacks.openDefinition));
+            }
+
             lspDisposables.push(monaco.languages.registerRenameProvider(languageId, {
-                resolveRenameLocation: async (_model, position) => {
+                resolveRenameLocation: async (targetModel, position) => {
                     if (typeof callbacks.prepareRename !== 'function') {
                         return null;
                     }
-                    const prepared = await callbacks.prepareRename({ line: position.lineNumber - 1, character: position.column - 1 });
+                    const prepared = await callbacks.prepareRename({ model: targetModel, line: position.lineNumber - 1, character: position.column - 1 });
                     if (!prepared || prepared.canRename !== true) {
                         return { rejectReason: 'Rename not available at this position' };
                     }
@@ -1491,11 +1753,12 @@ export async function createMonacoAdapter(container, options = {}) {
                         text: String(prepared.placeholder || ''),
                     };
                 },
-                provideRenameEdits: async (_model, position, newName) => {
+                provideRenameEdits: async (targetModel, position, newName) => {
                     if (typeof callbacks.rename !== 'function') {
                         return { edits: [] };
                     }
                     const result = await callbacks.rename({
+                        model: targetModel,
                         line: position.lineNumber - 1,
                         character: position.column - 1,
                         newName,
@@ -1505,9 +1768,9 @@ export async function createMonacoAdapter(container, options = {}) {
                     }
                     return {
                         edits: [{
-                            resource: model.uri,
+                            resource: targetModel.uri,
                             textEdit: {
-                                range: model.getFullModelRange(),
+                                range: targetModel.getFullModelRange(),
                                 text: String(result.content || ''),
                             },
                         }],
@@ -1516,11 +1779,12 @@ export async function createMonacoAdapter(container, options = {}) {
             }));
 
             lspDisposables.push(monaco.languages.registerCodeActionProvider(languageId, {
-                provideCodeActions: async (_model, range) => {
+                provideCodeActions: async (targetModel, range) => {
                     if (typeof callbacks.codeActions !== 'function') {
                         return { actions: [], dispose: () => {} };
                     }
                     const payload = {
+                        model: targetModel,
                         line: range.startLineNumber - 1,
                         character: range.startColumn - 1,
                     };
@@ -1531,7 +1795,7 @@ export async function createMonacoAdapter(container, options = {}) {
                         command: {
                             id: codeActionCommandId,
                             title: String(action?.title || 'Code action'),
-                            arguments: [action],
+                            arguments: [{ ...action, ...payload }],
                         },
                     }));
                     return { actions: mapped, dispose: () => {} };
@@ -1573,21 +1837,15 @@ export async function createMonacoAdapter(container, options = {}) {
         },
 
         replaceRange(start, end, text, source = 'notes-monaco-edit') {
-            const safeStart = Math.max(0, Math.min(Number(start) || 0, model.getValueLength()));
-            const safeEnd = Math.max(safeStart, Math.min(Number(end) || safeStart, model.getValueLength()));
-            const startPos = model.getPositionAt(safeStart);
-            const endPos = model.getPositionAt(safeEnd);
-
+            // Undo stops keep each programmatic edit a separate undo step
+            // rather than merging it with adjacent typing or edits.
+            editor.pushUndoStop();
             editor.executeEdits(source, [{
-                range: {
-                    startLineNumber: startPos.lineNumber,
-                    startColumn: startPos.column,
-                    endLineNumber: endPos.lineNumber,
-                    endColumn: endPos.column,
-                },
+                range: toOffsetRange(model, start, end),
                 text: String(text || ''),
                 forceMoveMarkers: true,
             }]);
+            editor.pushUndoStop();
         },
 
         findMatches(query, options = {}) {
@@ -1613,6 +1871,16 @@ export async function createMonacoAdapter(container, options = {}) {
                 const end = model.getOffsetAt(match.range.getEndPosition());
                 return { start, end };
             });
+        },
+
+        saveViewState() {
+            return editor.saveViewState();
+        },
+
+        restoreViewState(viewState) {
+            if (viewState) {
+                editor.restoreViewState(viewState);
+            }
         },
 
         revealOffset(offset) {
@@ -1709,11 +1977,12 @@ export async function createMonacoAdapter(container, options = {}) {
                 const disposable = fallbackProviderDisposables.pop();
                 disposable?.dispose?.();
             }
-            setTyposDecorations([]);
+            releaseShownHandle();
             editor.dispose();
-            model.dispose();
+            placeholderModel.dispose();
         },
     };
+    return api;
 }
 
 export async function createMonacoDiffAdapter(container, options = {}) {

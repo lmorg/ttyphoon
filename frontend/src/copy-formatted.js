@@ -92,7 +92,7 @@ function captureRanges(container, ranges) {
     return fragment.childNodes.length ? { fragment, images } : null;
 }
 
-function snapshotSVG(svg) {
+export function snapshotSVG(svg) {
     const clone = svg.cloneNode(true);
     const originals = [svg, ...svg.querySelectorAll('*')];
     const copies = [clone, ...clone.querySelectorAll('*')];

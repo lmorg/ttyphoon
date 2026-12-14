@@ -23,6 +23,7 @@
 - [How It Works](#how-it-works)
 - [Whats Left To Do](#whats-left-to-do)
   - [Escape Codes](#escape-codes)
+    - [TTYphoon / mxtty commands](#ttyphoon--mxtty-commands)
     - [VT100](#vt100)
     - [VT52 mode](#vt52-mode)
     - [VT200 mode](#vt200-mode)
@@ -33,9 +34,7 @@
   - [Application Usability](#application-usability)
 - [Supported Platforms](#supported-platforms)
 - [Install Guide](#install-guide)
-  - [VT Debugging](#vt-debugging)
-  - [AI Tracing](#ai-tracing)
-  - [AI Web Search](#ai-web-search)
+  - [Configuration reference](#configuration-reference)
 - [How To Support](#how-to-support)
 
 ## Multimedia Terminal Emulator
@@ -111,6 +110,9 @@ they can be copied to clipboard
 
 ![1791026082](README.md.d/1791026082.png)
 
+Clipboard images can also be uploaded to S3. See the
+[configuration reference](docs/Configuration.md#socials3).
+
 ### Tmux Support
 
 Terminal multiplexing support is built in using tmux's control plane. This allows for the power of
@@ -129,27 +131,22 @@ Search terms can be highlighted to quickly find instances of that term
 
 ## IDE
 
+Notes and AI file tools have experimental SSH access to remote projects. See
+the [remote access guide](docs/Remote-Notes.md) for setup and important
+limitations.
+
 ### Programming Language Tools (LSP)
 
-Current LSP support includes:
-
-- diagnostics with gutter markers and inline squiggles
-- hover and signature help
-- completion
-- go to definition
-- workspace symbol
-- inlay hints
-- code lens actions
-- semantic tokens
-- document and range formatting
-- code actions / quick fixes
-- rename symbol
-- document symbols
-
+See the [configuration reference](docs/Configuration.md#notes-language-servers-and-executable-notebooks)
+for language server and spellchecker settings.
 
 ### Markdown Viewer
 
 You can write notes in markdown alongside your terminal sessions. View readme's, have your documentation with you instead of switching between windows
+
+Right-click a rendered Mermaid diagram in Notes or AI output to copy it as a
+PNG image or copy its Mermaid source. The same actions are available in
+fullscreen.
 
 ![1791027069](README.md.d/1791027069.png)
 
@@ -179,6 +176,8 @@ Or use markdown tables if you want to build your own formula functions
 
 The Notes editor and Jupyter code blocks support Vim-style keyboard navigation. See [docs/Vim-Editor-Keys.md](docs/Vim-Editor-Keys.md) for the full keybinding reference.
 
+For Notes document tabs and split-view shortcuts, see [docs/Notes-Shortcuts.md](docs/Notes-Shortcuts.md).
+
 ### Swagger
 
 Native support for Swagger and OpenAPI files. So you don't need to be a `curl` expert all of the time
@@ -194,6 +193,10 @@ Sometimes you just need to view the raw bytes of a file
 ### Non-Intrusive AI
 
 AI is crammed everywhere - even where you don't want it. TTYphoon integrates AI but does so non-intrusively. It's there if you need to quickly debug something. Or want to quickly generate code. Or not there if you prefer. It isn't a clown constantly fighting you for your attention.
+
+AI prompt dialogs let you choose an existing workspace session or start a new one. New sessions are created when you submit the prompt and are named from it automatically; cancelling or saving a draft leaves the current session unchanged.
+
+For GitHub Copilot setup and sign-in, see the [Copilot setup guide](docs/AI-Copilot.md).
 
 ![ai-explain](images/ai-explain.png)
 
@@ -304,7 +307,7 @@ eg `xterm` and similar terminal emulators
 - [x] Hyperlink support
   - [x] Auto-hyperlink files
   - [x] Auto-hyperlink URLs
-  - [x] OSC 8 application-provided hyperlinks (`Terminal.OSC8Hyperlinks`, enabled by default)
+  - [x] OSC 8 application-provided hyperlinks (enabled by default)
 - [ ] Bracketed paste mode
 - [x] Inlining images
   - [x] TTYphoon codes
@@ -369,6 +372,7 @@ Support for the following platforms is planned:
 ## Install Guide
 
 Currently TTYphoon can only be compiled from source.
+See [INSTALL.md](INSTALL.md) for build and runtime dependencies.
 
 To do so you will need the following installed:
 - C compiler (eg GNU C)
@@ -379,136 +383,10 @@ To do so you will need the following installed:
 Aside from that, it's as easy as running `make build` from the git repository
 root directory.
 
-### VT Debugging
+### Configuration reference
 
-The terminal emulator functions can provide verbose logging for debugging. To
-enable this, build with `-tags debug` flag. Please note that this will add a
-lot of noise to the stdout of the terminal used to launch TTYphoon.
-
-### AI Tracing
-
-The AI features, prompts sent to LLMs and messages between MCP tools can be
-traced for debugging. To enable this, build with `-tags trace`. Trace messages
-are sent to the stdout of the terminal used to launch TTYphoon.
-
-### AI Web Search
-
-| Environment Variable | Default | Meaning |
-| --- | --- | --- |
-| `TTYPHOON_WEB_SEARCH_PROVIDER` | `duckduckgo` | Select `duckduckgo` or `searxng`. Unset or empty preserves DuckDuckGo. |
-| `TTYPHOON_SEARXNG_URL` | Unset | Required for `searxng`: an absolute HTTP(S) instance URL, optionally with a path prefix or `/search`. Credentials, query parameters, and fragments are not allowed. |
-| `TTYPHOON_SEARXNG_HEADERS` | No extra headers | Optional JSON object of header names to string values, up to 32 KiB. Supports private-instance authentication; requires HTTPS except on loopback. Invalid or reserved headers are rejected. |
-| `TTYPHOON_SEARXNG_MAX_CONCURRENT` | `2` | Integer from `1` to `16`. Shared limit for active search and discovery requests to the same instance across agents. |
-
-These are application launch-environment settings, not active-pane environment
-settings. Set them before launching TTYphoon and restart after changing them;
-exporting them inside an already-running terminal pane does not reconfigure the
-application. The three `TTYPHOON_SEARXNG_*` settings are ignored when the provider
-is DuckDuckGo.
-
-The existing web-search tool defaults to DuckDuckGo's Instant Answer API. To
-use a SearXNG instance instead, set these variables in the environment that
-launches TTYphoon, then restart the application:
-
-```sh
-export TTYPHOON_WEB_SEARCH_PROVIDER=searxng
-export TTYPHOON_SEARXNG_URL=http://127.0.0.1:8080
-```
-
-Private instances can use authentication headers configured in the launch
-environment, never in AI tool arguments:
-
-```sh
-export TTYPHOON_SEARXNG_HEADERS='{"Authorization":"Bearer REPLACE_WITH_TOKEN"}'
-export TTYPHOON_SEARXNG_MAX_CONCURRENT=2
-```
-
-The headers variable is a JSON object; custom authentication headers such as
-`X-API-Key`, Basic authorization, and cookies are also supported. Keep real
-values in a private launcher environment or secret manager, not source control
-or tool prompts. Credential-bearing URLs and reserved routing/framing headers
-are rejected. Authentication requires HTTPS except for loopback instances.
-Configured credential values are redacted from tool output and errors, and are
-never applied to DuckDuckGo or forwarded through redirects. Changing these
-settings requires an application restart.
-
-SearXNG search and discovery share a per-instance concurrency limit across
-agents: two requests by default, configurable from 1 to 16. The slot remains
-held until the response body is closed; queued requests can be cancelled. HTTP
-429 and 503 responses start a shared cooldown using `Retry-After` seconds or an
-HTTP date. A missing or invalid value uses 30 seconds. During cooldown, new
-outbound requests fail promptly with the remaining delay and UTC retry time;
-they are not automatically retried or sent to another provider. Existing
-in-flight requests are not aborted, and cached discovery remains usable.
-
-The URL may include an instance path prefix or end in `/search`. The instance
-must permit JSON responses in its `settings.yml`:
-
-```yaml
-search:
-  formats:
-    - html
-    - json
-```
-
-Many public instances disable JSON or rate-limit automated requests; a private
-instance is preferable. Searches return titles, URLs, and plain-text snippets,
-not complete pages. The existing `scrapeWebPage` tool can read a selected page.
-The tool is exposed as `webSearch` regardless of the configured provider.
-
-SearXNG accepts optional categories, engines, language, and time-range filters,
-plus bounded pagination and result limits:
-
-```json
-{"query":"Go release notes","categories":["general"],"language":"en","time_range":"month","page":2,"limit":5}
-```
-
-`page` defaults to 1 and accepts 1-10; `limit` defaults to 10 and accepts 1-50.
-The limit applies to unique URL results returned to the AI, not an upstream
-engine's page size. Additional pages are never fetched automatically. DuckDuckGo
-also accepts `limit`, but its Instant Answer API does not support later pages.
-
-Results preserve publication dates, publishers/source labels, and contributing
-engines when supplied. Missing dates are reported as unknown. Known tracking
-parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`) are removed for URL
-deduplication; meaningful query parameters and fragments are retained. Duplicate
-URLs merge engine provenance, not independent corroboration.
-
-SearXNG may also return suggested queries, corrections, direct answers, and
-source-linked infobox summaries. These are bounded supplements, not automatic
-follow-up actions. Answers lacking attribution say so; infoboxes without a valid
-source URL are omitted. Search output is capped at 64 KiB, with a truncation
-notice when necessary. Image metadata and image downloading are not included.
-
-To discover your instance's engine names, shortcuts, categories, and support
-for paging, language filters, time ranges, and safe search, call the same tool
-without a search query:
-
-```json
-{"action":"discover"}
-```
-
-Discovery uses the instance's `/config` endpoint. Results are cached for ten
-minutes per search-tool instance; use `{"action":"discover","refresh":true}`
-to reload them. Engine `enabled` means enabled by default, not current engine
-health. Missing capability flags remain unknown. Discovery does not send a
-query to upstream search engines, and an inaccessible `/config` endpoint does
-not prevent normal searches. Normal searches do not fetch discovery metadata
-automatically. Large responses report their full engine count and whether the
-returned metadata was truncated.
-
-When fresh discovery metadata is cached, unknown engine/category names are
-rejected with a refresh hint. Known engine shortcuts are resolved to full names.
-Truncated caches cannot definitively reject an unlisted name, and missing or
-expired discovery never blocks searching. Advertised paging, language,
-time-range, default-enablement, and category mismatches produce advisories rather
-than silently changing the request. This validation does not fetch `/config`.
-
-Use category and engine names supported by your instance. Time ranges are
-`day`, `month`, or `year`; support varies by upstream engine. SearXNG errors do
-not silently fall back to another provider, and search redirects are not
-followed. To restore DuckDuckGo, unset `TTYPHOON_WEB_SEARCH_PROVIDER` or set it
-to `duckduckgo`. These optional filters require the SearXNG backend.
+See the [configuration reference](docs/Configuration.md) for supported files,
+locations and schemas.
 
 ## How To Support
 

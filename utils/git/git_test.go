@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -469,6 +470,102 @@ func TestListCommitsIncludesMetadataAndGraph(t *testing.T) {
 	}
 }
 
+func TestHistoryForFileFollowsRenamesAndUsesCommitter(t *testing.T) {
+	root := initGitTestRepo(t)
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "mv", "--", "tracked file.txt", "file[1].txt")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "-m", "renamed", "-m", "Full message body", "--author", "Other Author <author@example.invalid>")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "--allow-empty", "-m", "unrelated")
+	runGitTestCommand(t, gitPath, root, "branch", "side")
+	runGitTestCommand(t, gitPath, root, "checkout", "--quiet", "side")
+	if err := os.WriteFile(filepath.Join(root, "file[1].txt"), []byte("side branch\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "--literal-pathspecs", "add", "--", "file[1].txt")
+	runGitTestCommand(t, gitPath, root, "commit", "--quiet", "-m", "side only")
+	runGitTestCommand(t, gitPath, root, "checkout", "--quiet", "main")
+
+	history, err := HistoryForFile(root, "file[1].txt", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !history.Tracked || len(history.Commits) != 2 {
+		t.Fatalf("history = %+v", history)
+	}
+	first := history.Commits[0]
+	if first.Subject != "renamed" || first.Message != "renamed\n\nFull message body" ||
+		first.Committer != "Test User" || first.CommitterEmail != "test@example.invalid" ||
+		len(first.Date) != 19 || len(first.Hash) < 7 || !strings.HasPrefix(first.FullHash, first.Hash) {
+		t.Fatalf("commit metadata = %+v", first)
+	}
+	if history.Commits[1].Subject != "initial" {
+		t.Fatalf("rename history = %+v", history.Commits)
+	}
+	tracked, err := HistoryForFile(root, "file[1].txt", false)
+	if err != nil || !tracked.Tracked || len(tracked.Commits) != 0 {
+		t.Fatalf("tracking check = %+v, %v", tracked, err)
+	}
+	if _, err := HistoryForFile(root, "../outside", true); err == nil {
+		t.Fatal("accepted a path outside the repository")
+	}
+	untracked, err := HistoryForFile(root, "missing.txt", true)
+	if err != nil || untracked.Tracked || len(untracked.Commits) != 0 {
+		t.Fatalf("untracked history = %+v, %v", untracked, err)
+	}
+}
+
+func TestHistoryForFileStagedInUnbornRepository(t *testing.T) {
+	root := t.TempDir()
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	runGitTestCommand(t, gitPath, root, "init", "--quiet")
+	if err := os.WriteFile(filepath.Join(root, "new.txt"), []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGitTestCommand(t, gitPath, root, "add", "--", "new.txt")
+	history, err := HistoryForFile(root, "new.txt", true)
+	if err != nil || !history.Tracked || len(history.Commits) != 0 {
+		t.Fatalf("staged history = %+v, %v", history, err)
+	}
+}
+
+func TestHistoryForFileHasNoCommitLimit(t *testing.T) {
+	root := initGitTestRepo(t)
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := exec.Command(gitPath, "-C", root, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input strings.Builder
+	for i := 0; i < 105; i++ {
+		message := fmt.Sprintf("change %d", i)
+		content := fmt.Sprintf("content %d\n", i)
+		fmt.Fprintf(&input, "commit refs/heads/main\ncommitter Test User <test@example.invalid> %d +0000\ndata %d\n%s\n",
+			1700000000+i, len(message), message)
+		if i == 0 {
+			fmt.Fprintf(&input, "from %s\n", strings.TrimSpace(string(head)))
+		}
+		fmt.Fprintf(&input, "M 100644 inline tracked file.txt\ndata %d\n%s\n\n", len(content), content)
+	}
+	cmd := exec.Command(gitPath, "-C", root, "fast-import", "--quiet")
+	cmd.Stdin = strings.NewReader(input.String())
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fast-import: %v: %s", err, output)
+	}
+	history, err := HistoryForFile(root, "tracked file.txt", true)
+	if err != nil || len(history.Commits) != 106 {
+		t.Fatalf("history has %d commits, want 106: %v", len(history.Commits), err)
+	}
+}
+
 func TestListCommitsPreservesMergeGraphAndLimit(t *testing.T) {
 	root := initGitTestRepo(t)
 	gitPath, err := exec.LookPath("git")
@@ -734,7 +831,7 @@ func TestRunActionUsesInteractivePolicyForRemoteOperations(t *testing.T) {
 		{name: "fetch-branch", parameters: map[string]string{"branch": "main"}, wantArgs: []string{"fetch", "--", "origin", "refs/heads/main:refs/remotes/origin/main"}},
 		{name: "pull-tags", wantArgs: []string{"fetch", "origin", "refs/tags/*:refs/tags/*"}},
 		{name: "push-tag", parameters: map[string]string{"tag": "v1.2.3"}, wantArgs: []string{"push", "origin", "refs/tags/v1.2.3"}},
-		{name: "push", wantArgs: []string{"push"}},
+		{name: "push", wantArgs: []string{"-c", "push.autoSetupRemote=true", "push"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var called bool
@@ -749,6 +846,59 @@ func TestRunActionUsesInteractivePolicyForRemoteOperations(t *testing.T) {
 			})
 			if result["mode"] != string(ActionModeInteractive) || result["error"] != "" || !called {
 				t.Fatalf("RunAction() = %v, interactive runner called = %v; want interactive execution", result, called)
+			}
+		})
+	}
+}
+
+func TestRunActionPushSetsUpstreamAndPreservesConfiguredRemote(t *testing.T) {
+	for _, remote := range []string{"origin", "other"} {
+		t.Run(remote, func(t *testing.T) {
+			root := initGitTestRepo(t)
+			gitPath := mustLookPathGit(t)
+			remoteRoot := t.TempDir()
+			runGitTestCommand(t, gitPath, remoteRoot, "init", "--quiet", "--bare")
+			if remote != "origin" {
+				originRoot := t.TempDir()
+				runGitTestCommand(t, gitPath, originRoot, "init", "--quiet", "--bare")
+				runGitTestCommand(t, gitPath, root, "remote", "add", "origin", originRoot)
+				runGitTestCommand(t, gitPath, root, "config", "remote.pushDefault", remote)
+			}
+			runGitTestCommand(t, gitPath, root, "remote", "add", remote, remoteRoot)
+			runGitTestCommand(t, gitPath, root, "config", "push.default", "simple")
+			runGitTestCommand(t, gitPath, root, "config", "push.autoSetupRemote", "false")
+			runGitTestCommand(t, gitPath, root, "checkout", "-b", "feature/new")
+
+			push := func() {
+				t.Helper()
+				result := RunAction(root, ActionRequest{Name: "push"}, func(command string, complete func(InteractiveActionResult)) error {
+					output, err := exec.Command("sh", "-c", command).CombinedOutput()
+					exitCode := 0
+					if err != nil {
+						exitCode = 1
+					}
+					complete(InteractiveActionResult{Output: string(output), ExitCode: exitCode, Err: err})
+					return nil
+				})
+				if result["error"] != "" {
+					t.Fatalf("push failed: %v", result)
+				}
+			}
+			push()
+			upstream, err := runGit(gitPath, root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+			if err != nil || strings.TrimSpace(string(upstream)) != remote+"/feature/new" {
+				t.Fatalf("upstream = %q, error = %v", upstream, err)
+			}
+			runGitTestCommand(t, gitPath, remoteRoot, "--git-dir", remoteRoot, "show-ref", "--verify", "refs/heads/feature/new")
+			runGitTestCommand(t, gitPath, root, "commit", "--quiet", "--allow-empty", "-m", "second")
+			push()
+			localHead, err := runGit(gitPath, root, "rev-parse", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			remoteHead, err := runGit(gitPath, remoteRoot, "--git-dir", remoteRoot, "rev-parse", "refs/heads/feature/new")
+			if err != nil || string(remoteHead) != string(localHead) {
+				t.Fatalf("remote head = %q, local head = %q, error = %v", remoteHead, localHead, err)
 			}
 		})
 	}

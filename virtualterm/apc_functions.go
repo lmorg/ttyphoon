@@ -126,6 +126,7 @@ func (term *Term) mxapcBeginOutputBlock(apc *types.ApcSlice) {
 		EnvVarsBase64 string
 	}
 
+	hasEnvironment := false
 	if err := apc.Parameters(&params); err != nil {
 		params.CmdLine = apc.Index(2)
 		params.EnvVars = map[string]string{}
@@ -137,8 +138,16 @@ func (term *Term) mxapcBeginOutputBlock(apc *types.ApcSlice) {
 		}
 		params.CmdLine = commandLine
 		params.EnvVars = envVars
+		hasEnvironment = true
+	} else {
+		hasEnvironment = params.EnvVars != nil
 	}
 
+	if hasEnvironment {
+		if reporter, ok := term.tile.(interface{ ReportEnvironment(map[string]string) }); ok {
+			reporter.ReportEnvironment(params.EnvVars)
+		}
+	}
 	term.beginOutputBlock([]rune(params.CmdLine), params.EnvVars)
 }
 

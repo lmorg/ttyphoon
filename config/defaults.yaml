@@ -4,14 +4,45 @@
 # PublicBaseURL is the bucket root; Prefix is appended to it.
 # Social:
 #   S3:
+#     EnvFiles: [s3.vars] # optional; relative paths use ttyphoon XDG config directories
 #     Endpoint: "" # optional HTTPS S3-compatible endpoint; path-style requests
-#     Region: us-east-1
-#     AccessKeyID: "YOUR_ACCESS_KEY_ID" # literal config value, no env expansion
+#     Region: us-east-1 # or AWS_REGION / AWS_DEFAULT_REGION
+#     AccessKeyID: "YOUR_ACCESS_KEY_ID" # or AWS_ACCESS_KEY_ID
 #     SecretAccessKey: "YOUR_SECRET_ACCESS_KEY"
-#     SessionToken: "" # optional temporary-credential token
+#     SessionToken: "" # optional; AWS_SESSION_TOKEN when omitted
 #     Bucket: my-bucket
 #     Prefix: clipboard/images
 #     PublicBaseURL: https://cdn.example.com
+
+# Optional SSH overrides for OSC 7 hostnames. Unset fields use SSH config.
+# Remote:
+#   SSH:
+#     server.example:
+#       User: myuser
+#       Port: 2222
+#       Address: 192.0.2.10
+
+Remote:
+  Notes:
+    CaptureTimeout: 30s
+    PollInterval: 2s
+    PollDocumentLimit: 16
+    PollTimeout: 5s
+    RetryBackoff: 10s
+    CleanupTimeout: 3s
+    SFTPReconnectTimeout: 5s
+    SSHReconnectTimeout: 10s
+    MaxPollFileSizeMB: 16
+  Manager:
+    ReadyPollInterval: 100ms
+    ReadyTimeout: 1s
+    ShutdownTimeout: 3s
+    MaxDiagnosticSizeKB: 64
+  PromptTransport:
+    Timeout: 5s
+    MaxMessageSizeKB: 16
+  HomeDiscovery:
+    MaxOutputSizeKB: 32
 
 Tmux:
   # tmux is a terminal multiplexer. This terminal emulator supports tmux
@@ -21,6 +52,9 @@ Tmux:
   # If `tmux` executable is not in $PATH then this terminal emulator will
   # revert to the $SHELLs defined below
   Enabled: true
+  # Restore ttyphoon's last reported pane context when attaching. This can be
+  # stale if another client used the session while ttyphoon was disconnected.
+  RestorePaneContext: true
 
 # If tmux is not available, then default to the following $SHELLs instead
 Shell:
@@ -83,6 +117,8 @@ Terminal:
   JumpScrollLineCount: -1
 
   #ColorTheme: "~/Chalk.itermcolors"
+  # EnvFiles are used only for expanding ColorTheme, not terminal panes.
+  #EnvFiles: [theme.vars]
 
   # Turn anything that looks like a URL or file on disk into a hyperlink.
   AutoHyperlink: true
@@ -138,6 +174,9 @@ TypeFace:
   Ligatures: true
 
 Notes:
+  FileIndex:
+    ScanConcurrency: 10
+    ProgressInterval: 75ms
   # Maximum size of files that can be opened in Notes
   # Units: megabytes (MB)
   MaxFileSizeMB: 100
@@ -146,6 +185,29 @@ Notes:
   StructViewMaxSizeKB: 1024
 
   MaxLogLines: 1000
+
+  # LSP request deadlines in milliseconds, keyed by JSON-RPC method.
+  LspTimeouts:
+    initialize: 8000
+    shutdown: 400
+    textDocument/hover: 1500
+    textDocument/completion: 1500
+    textDocument/definition: 1500
+    textDocument/signatureHelp: 1200
+    textDocument/semanticTokens/full: 3000
+    textDocument/semanticTokens/full/delta: 1500
+    textDocument/documentSymbol: 2000
+    textDocument/inlayHint: 2000
+    textDocument/references: 1500
+    textDocument/formatting: 1500
+    textDocument/rangeFormatting: 1500
+    textDocument/prepareRename: 1500
+    textDocument/rename: 1500
+    textDocument/codeAction: 1500
+    textDocument/codeLens: 1500
+    textDocument/resolveCodeLens: 1500
+    workspace/symbol: 1500
+    workspace/executeCommand: 3000
 
   ExcludeDirectories:
     ".git": true
@@ -171,7 +233,8 @@ Notes:
     TyposLsp:
       # Command/argv used to launch the typos-lsp server. Leave empty to disable
       # typos-lsp and always use aspell.
-      command: [ typos-lsp ]
+      Command: [ typos-lsp ]
+      # EnvFiles: [typos-lsp.vars]
 
 Window:
   StatusBar: true
@@ -193,6 +256,12 @@ Window:
   AlwaysOnTop: false
 
 AI:
+  Directory:
+    MaxEntries: 5000
+  Search:
+    MaxEntries: 5000
+    MaxFileSizeMB: 16
+    MaxLineSizeMB: 10
   # Set false to authenticate MCP servers in your external browser instead.
   OAuthUseBuiltinWebview: true
   MaxIterations: 10
@@ -206,6 +275,13 @@ AI:
   DefaultService: anthropic-default
   
   Services:
+    copilot:
+      Label: GitHub Copilot
+      Description: GitHub Copilot subscription
+      Provider: copilot
+      Models: [auto]
+      DefaultModel: auto
+
     openai:
       Label: "OpenAI (default)"
       Description: Default service for OpenAI

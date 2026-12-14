@@ -146,19 +146,24 @@ type Tmux struct {
 
 	allowExit bool
 
-	appWindow      *types.AppWindowTerms
-	activeWindow   *WindowT
-	renderer       types.Renderer
-	initialEnvVars map[string]string
+	appWindow             *types.AppWindowTerms
+	activeWindow          *WindowT
+	renderer              types.Renderer
+	initialEnvVars        map[string]string
+	restorePaneContext    bool
+	attachContextReady    chan struct{}
+	attachContextOnce     sync.Once
+	attachPaneContextKeys map[string]bool
 
 	pendingPaneStateMu sync.Mutex
 	pendingPaneState   map[string]paneStartupState
 
 	paneCreationMu sync.Mutex
 
-	limiter    sync.Mutex
-	readerDead atomic.Bool
-	prefixTtl  time.Time
+	limiter            sync.Mutex
+	readerDead         atomic.Bool
+	privateEnvironment atomic.Bool
+	prefixTtl          time.Time
 
 	layoutRefreshMu      sync.Mutex
 	layoutRefreshRunning bool
@@ -211,6 +216,11 @@ func NewStartSession(renderer types.Renderer, size *types.XY, startCommand strin
 		initialEnvVars:    environmentMap(initialEnvironment),
 		pendingPaneState:  make(map[string]paneStartupState),
 	}
+	tmux.restorePaneContext = startCommand == START_ATTACH_SESSION && config.Config.Tmux.RestorePaneContext
+	if tmux.restorePaneContext {
+		tmux.attachContextReady = make(chan struct{})
+		defer tmux.signalAttachContextReady()
+	}
 
 	var err error
 	debug.Log("tmux tty Start()... ")
@@ -238,7 +248,9 @@ func NewStartSession(renderer types.Renderer, size *types.XY, startCommand strin
 
 		for scanner.Scan() {
 			b := scanner.Bytes()
-			debug.Log(b)
+			if !tmux.privateEnvironment.Load() {
+				debug.Log(b)
+			}
 
 			prefix := bytes.SplitN(b, []byte{' '}, 2)
 
@@ -592,7 +604,9 @@ func _respDefault(tmux *Tmux, b []byte) {
 
 func __respIgnored(tmux *Tmux, b []byte) {
 	// do nothing
-	debug.Log(b)
+	if !tmux.privateEnvironment.Load() {
+		debug.Log(b)
+	}
 }
 
 func __respPanic(tmux *Tmux, b []byte) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // DefinitionLocation is a normalized textDocument/definition target.
@@ -24,7 +23,7 @@ func RequestDefinition(ctx context.Context, t *Transport, uri, content string, l
 		"position":     map[string]int{"line": line, "character": serverChar},
 	}
 
-	resp, err := t.Call(ctx, "textDocument/definition", params, 1200*time.Millisecond)
+	resp, err := t.callConfigured(ctx, "textDocument/definition", params)
 	if err != nil {
 		return nil, err
 	}
