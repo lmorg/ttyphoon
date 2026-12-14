@@ -26,7 +26,8 @@ TTYphoon asks for connection approval even for a known host, and asks
 separately before trusting an unknown host key. Check the displayed destination
 and host-key fingerprint. Changed host keys are rejected. Password and key
 passphrase prompts are separate from host-key confirmation. The password
-dialog also lets you edit the prefilled SSH username; changing it restarts
+dialog has Username and Password labels beside the input fields and lets you
+edit the prefilled SSH username; changing it restarts
 authentication for the chosen account. A successful chosen username is reused
 for that host for the app session, not saved to configuration.
 
@@ -74,6 +75,14 @@ file size limit. Successful remote rename
 and deletion operations update the captured workspace's history, including
 folder descendants and surviving cursor positions. If history reconciliation
 fails, the error states that the remote file has already changed.
+
+Local and remote trees share a concurrent background walker, with a default
+global limit of ten directory reads. Completed directory listings appear
+progressively; pending folders can be expanded to prioritize their queued
+reads. Empty folders are shown, and failed folders show an error without
+preventing independent siblings from loading. Configure concurrency and
+progress batching under
+[`Notes.FileIndex`](Configuration.md#file-tree-indexing).
 
 AI file tools can read, write, list, search, patch, insert, create, rename and
 delete through the owning agent pane's remote workspace. Each tool invocation

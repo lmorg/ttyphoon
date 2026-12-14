@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/utils/filesystem"
@@ -51,6 +52,85 @@ func TestRemoteNotesScanProjectEnforcesEntryLimit(t *testing.T) {
 type mappedRemoteNotesFS struct {
 	filesystem.Filesystem
 	root string
+}
+
+type slowRemoteDirectory struct {
+	filesystem.Filesystem
+	started chan struct{}
+	release chan struct{}
+}
+
+func (f slowRemoteDirectory) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == "/project/slow" {
+		close(f.started)
+		<-f.release
+	}
+	return f.Filesystem.ReadDir(name)
+}
+
+func TestRemoteNotesIndexPublishesSiblingBeforeSlowDirectory(t *testing.T) {
+	local := t.TempDir()
+	mapped := mappedRemoteNotesFS{filesystem.Local(), local}
+	for _, directory := range []string{"/project/slow", "/project/fast", "/project/empty"} {
+		if err := mapped.MkdirAll(directory); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(mapped.mapPath("/project/fast/file.md"), []byte("text"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	slow := slowRemoteDirectory{Filesystem: mapped, started: make(chan struct{}), release: make(chan struct{})}
+	remote := &remoteNotesFiles{filesystem: slow}
+	events := make(chan notes.FileIndexEvent, 32)
+	index := notes.NewFileIndex(context.Background(), 4, 1, remote.scanProject, func(event notes.FileIndexEvent) {
+		events <- event
+	})
+	defer func() {
+		select {
+		case <-slow.release:
+		default:
+			close(slow.release)
+		}
+		index.Close()
+	}()
+	index.Activate([]string{"/project"})
+	select {
+	case <-slow.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("remote directory read did not start")
+	}
+	loaded := false
+	deadline := time.After(3 * time.Second)
+	for !loaded {
+		select {
+		case event := <-events:
+			if event.Progress != nil {
+				for _, listing := range event.Progress.Listings {
+					loaded = loaded || listing.Path == "fast" && listing.State == "loaded" && len(listing.Files) == 1
+				}
+			}
+		case <-deadline:
+			t.Fatal("slow remote directory prevented sibling publication")
+		}
+	}
+	snapshot := index.Snapshots([]string{"/project"})[0]
+	if snapshot.Progress == nil || snapshot.Version != 0 || len(snapshot.Files) != 0 {
+		t.Fatalf("remote preview replaced complete cache: %+v", snapshot)
+	}
+	close(slow.release)
+	for {
+		select {
+		case event := <-events:
+			if event.State == "ready" {
+				if len(event.Directories) != 3 || event.Progress != nil {
+					t.Fatalf("remote completion lost empty directories: %+v", event)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("remote scan did not finalize")
+		}
+	}
 }
 
 func TestRemoteNotesScanProjectRespectsExclusionsAndCancellation(t *testing.T) {

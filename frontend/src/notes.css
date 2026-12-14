@@ -1487,6 +1487,12 @@ body {
     background-color: rgba(var(--selection-rgb), 0.25);
 }
 
+.notes-tree-scan-state {
+    opacity: 0.65;
+    font-size: 0.85em;
+    margin-left: 0.5em;
+}
+
 .notes-tree-folder[data-expanded="false"] .notes-tree-label {
     font-style: italic;
 }

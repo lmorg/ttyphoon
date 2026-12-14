@@ -326,6 +326,7 @@ vi.mock('./wails-bindings.js', () => ({
     ListFiles: listFilesMock,
     ListFilesForContext: listFilesMock,
     GetNotesFilesSnapshot: getNotesFilesSnapshotMock,
+    PrioritizeNotesDirectory: vi.fn(() => Promise.resolve()),
     GetGitStatus: getGitStatusMock,
     GetGitBrowserLink: getGitBrowserLinkMock,
     GetGitBranchDiffFiles: vi.fn(() => Promise.resolve([])),
@@ -6596,19 +6597,143 @@ describe('notes rendering', () => {
         });
         await importNotesModule();
         const status = document.getElementById('notes-file-index-status');
+        const warning = document.getElementById('notes-file-index-warning');
         expect(status.hidden).toBe(false);
-        expect(status.title).toContain('truncated');
-        expect(document.getElementById('notes-file-index-warning').hidden).toBe(false);
+        expect(status.hasAttribute('title')).toBe(false);
+        expect(status.dataset.tooltip).toContain('truncated');
+        expect(warning.hidden).toBe(false);
+        warning.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 30, clientY: 40 }));
+        await flushPromises();
+        const tooltip = document.getElementById('ttyphoon-shared-tooltip');
+        expect(tooltip.style.display).toBe('block');
+        expect(tooltip.textContent).toContain('truncated');
+        warning.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        expect(tooltip.style.display).toBe('none');
 
+        const error = 'Permission denied: <private> & **file**\nTry again';
         getNotesFilesSnapshotMock.mockResolvedValue({
-            files: ['$PROJECT/cached.md'], roots: [], state: 'error', error: 'Permission denied', truncated: false,
+            files: ['$PROJECT/cached.md'], roots: [], state: 'error', error, truncated: false,
         });
         getEventHandler('notesFileIndexChanged')({ root: '/project', version: 1, revision: 4 });
         await flushPromises();
         await flushPromises();
         expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).not.toBeNull();
-        expect(status.title).toContain('Permission denied');
+        expect(status.getAttribute('aria-label')).toBe(error);
+        status.focus();
+        await flushPromises();
+        expect(tooltip.style.display).toBe('block');
+        expect(tooltip.textContent).toContain('Permission denied: <private> & **file**');
+        expect(tooltip.querySelector('private, strong')).toBeNull();
+        expect(status.dataset.tooltip.split('\n').every((line) => line.startsWith('- '))).toBe(true);
+        expect(Array.from(tooltip.querySelectorAll('li')).map((item) => item.textContent)).toEqual([
+            'Permission denied: <private> & **file**', 'Try again',
+        ]);
+        status.blur();
+        expect(tooltip.style.display).toBe('none');
         expect(document.getElementById('notes-file-index-spinner').hidden).toBe(true);
+
+        status.focus();
+        await flushPromises();
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$PROJECT/cached.md'], roots: [], state: 'ready', error: '', truncated: false,
+        });
+        getEventHandler('notesFileIndexChanged')({ root: '/project', version: 1, revision: 5 });
+        await flushPromises();
+        await flushPromises();
+        expect(status.hidden).toBe(true);
+        expect(status.dataset.tooltip).toBeUndefined();
+        expect(tooltip.style.display).toBe('none');
+    });
+
+    it('renders progressive pending and empty directories and preserves explicit expansion', async () => {
+        const bindings = await import('./wails-bindings.js');
+        getCurrentProjectMock.mockResolvedValue('/project');
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$PROJECT/cached.md'], state: 'refreshing',
+            roots: [{ root: '/project', files: ['cached.md'], version: 1, revision: 1, state: 'refreshing' }],
+        });
+        await importNotesModule();
+        const changed = getEventHandler('notesFileIndexChanged');
+        const progress = (revision, listings, generation = 2) => ({
+            root: '/project', baseVersion: 1, version: 1, revision, state: 'refreshing',
+            progress: { generation, sequence: revision - 1, listings },
+        });
+        changed(progress(2, [{ path: '', state: 'loaded', directories: ['slow', 'empty', 'fast'] }]));
+        await flushPromises();
+        const folder = (name) => document.querySelector(`.notes-tree-folder[data-folder-key="$PROJECT/${name}"]`);
+        expect(folder('slow')?.dataset.expanded).toBe('false');
+        expect(folder('slow')?.dataset.scanState).toBe('pending');
+        folder('slow').click();
+        expect(bindings.PrioritizeNotesDirectory).toHaveBeenCalledWith(
+            expect.objectContaining({ projectRoot: '/project' }), '$PROJECT', 'slow',
+        );
+        changed(progress(3, [
+            { path: 'fast', state: 'loaded', files: ['fast/new.md'] },
+            { path: 'empty', state: 'loaded' },
+        ]));
+        await flushPromises();
+        expect(document.querySelector('[data-file="$PROJECT/fast/new.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).not.toBeNull();
+        expect(folder('slow')?.dataset.expanded).toBe('true');
+        expect(folder('empty')?.dataset.scanState).toBe('loaded');
+        folder('slow').click();
+        changed(progress(4, [{ path: 'slow', state: 'error', error: 'Permission denied' }]));
+        await flushPromises();
+        expect(folder('slow')?.dataset.expanded).toBe('false');
+        expect(folder('slow')?.getAttribute('aria-label')).toContain('Permission denied');
+        // Old revisions cannot restore superseded directory previews.
+        changed(progress(2, [{ path: 'wrong', state: 'loaded', files: ['wrong/stale.md'] }], 1));
+        changed({
+            root: '/project', baseVersion: 1, version: 2, revision: 5, state: 'ready',
+            added: ['fast/new.md'], removed: ['cached.md'],
+            directories: [{ path: 'fast', state: 'loaded' }, { path: 'empty', state: 'loaded' }],
+        });
+        await flushPromises();
+        expect(folder('slow')).toBeNull();
+        expect(folder('empty')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/cached.md"]')).toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/wrong/stale.md"]')).toBeNull();
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads an in-progress snapshot even when its complete file cache is empty', async () => {
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: [], state: 'scanning',
+            roots: [{ root: '/project', files: [], version: 0, revision: 1, state: 'scanning',
+                progress: { generation: 1, listings: [
+                    { path: '', state: 'loaded', directories: ['empty', 'waiting'] },
+                    { path: 'empty', state: 'loaded' },
+                ] } }],
+        });
+        getCurrentProjectMock.mockResolvedValue('/project');
+        await importNotesModule();
+        expect(document.querySelector('[data-folder-key="$PROJECT/empty"]')).not.toBeNull();
+        expect(document.querySelector('[data-folder-key="$PROJECT/waiting"]')?.dataset.expanded).toBe('false');
+        expect(document.getElementById('notes-empty')).toBeNull();
+    });
+
+    it('recovers missed directory batches from a snapshot without requesting another scan', async () => {
+        getCurrentProjectMock.mockResolvedValue('/project');
+        const root = { root: '/project', files: [], version: 0, revision: 1, state: 'scanning' };
+        getNotesFilesSnapshotMock.mockResolvedValue({ files: [], state: 'scanning', roots: [root] });
+        await importNotesModule();
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: [], state: 'scanning', roots: [{ ...root, revision: 4, progress: {
+                generation: 1, sequence: 3, full: true, listings: [
+                    { path: '', state: 'loaded', directories: ['recovered'] },
+                    { path: 'recovered', state: 'loaded', files: ['recovered/new.md'] },
+                ],
+            } }],
+        });
+        getEventHandler('notesFileIndexChanged')({
+            root: '/project', baseVersion: 0, version: 0, revision: 4, state: 'scanning',
+            progress: { generation: 1, sequence: 3, listings: [{ path: 'recovered', state: 'loading' }] },
+        });
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector('[data-file="$PROJECT/recovered/new.md"]')).not.toBeNull();
+        expect(getNotesFilesSnapshotMock).toHaveBeenLastCalledWith(expect.anything(), false);
+        expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(2);
     });
 
     it('applies file index deltas and recovers a version gap without rescanning', async () => {

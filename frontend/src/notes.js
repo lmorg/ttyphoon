@@ -9,7 +9,7 @@ import {
     SwitchGitWorktree, RemoveGitWorktree, ShowGitWorktreeInfo, ShowGitRefInfo,
     NotesTableSort, NotesTableClearSort, NotesTableFilter, NotesTableReconcile, NotesTableRestore, NotesTableSetGraph, NotesTableRenderGraph, NotesTableDisposeAll,
     GetNotesStructViewMaxSizeKB,
-    GetNotesContext, GetNotesHost, GetNotesFilesSnapshot, GetFileForWindow, GetFileMetaMarkdownForWindow,
+    GetNotesContext, GetNotesHost, GetNotesFilesSnapshot, PrioritizeNotesDirectory, GetFileForWindow, GetFileMetaMarkdownForWindow,
     GetCurrentProjectForWindow, ResolveFilePathForWindow,
     OpenNotesDocumentWindow, OpenNotesDocumentWindowForWindow,
     SaveFile, SaveFileForContext, SaveFileForWindow, SaveBinaryFile, SaveBinaryFileForContext, SaveBinaryFileForWindow,
@@ -3628,31 +3628,38 @@ function sortTreeNodes(nodes) {
     });
 }
 
-function buildFileTree(files) {
+function buildFileTree(files, directories = []) {
     const root = [];
+    const folders = new Map();
+    const ensureFolder = (segments) => {
+        let level = root;
+        let folder;
+        segments.forEach((segment, index) => {
+            const path = segments.slice(0, index + 1).join(PRIMARY_PATH_SEPARATOR);
+            folder = folders.get(path);
+            if (!folder) {
+                folder = { type: 'folder', name: segment, path, children: [] };
+                folders.set(path, folder);
+                level.push(folder);
+            }
+            level = folder.children;
+        });
+        return folder;
+    };
 
     files.forEach((file) => {
         const { relativePath } = splitCategoryPath(file);
         const segments = getPathParts(relativePath);
-        let level = root;
-
-        segments.forEach((segment, index) => {
-            const isLeaf = index === segments.length - 1;
-            let node = level.find((entry) => entry.name === segment && entry.type === (isLeaf ? 'file' : 'folder'));
-
-            if (!node) {
-                node = isLeaf
-                    ? { type: 'file', name: segment, file }
-                    : { type: 'folder', name: segment, path: segments.slice(0, index + 1).join(PRIMARY_PATH_SEPARATOR), children: [] };
-                level.push(node);
-            }
-
-            if (!isLeaf) {
-                level = node.children;
-            }
-        });
+        const parent = ensureFolder(segments.slice(0, -1));
+        (parent ? parent.children : root).push({ type: 'file', name: segments.at(-1), file });
     });
-
+    for (const directory of directories) {
+        const folder = ensureFolder(getPathParts(directory.path));
+        if (folder) {
+            folder.state = directory.state;
+            folder.error = directory.error;
+        }
+    }
     sortTreeNodes(root);
     return root;
 }
@@ -3699,10 +3706,20 @@ function renderTreeNodeItem(container, category, node, depth, continueAtLevels, 
         folder.appendChild(label);
 
         const folderKey = `${category}${PRIMARY_PATH_SEPARATOR}${node.path}`;
-        const expanded = state.expandedFolders[folderKey] !== false;
+        const expanded = state.expandedFolders[folderKey]
+            ?? (!node.state || node.state === 'loaded');
         folder.dataset.folderKey = folderKey;
         folder.dataset.expanded = expanded ? 'true' : 'false';
+        folder.dataset.scanState = node.state || 'loaded';
         folder.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        if (node.state && node.state !== 'loaded') {
+            const status = document.createElement('span');
+            status.className = 'notes-tree-scan-state';
+            status.textContent = node.state === 'error' ? '(failed)' : node.state === 'loading' ? '(loading)' : '(pending)';
+            folder.appendChild(status);
+            folder.setAttribute('aria-label', `${node.name}: ${node.error || node.state}`);
+            if (node.error) folder.dataset.tooltip = escapeHtml(node.error);
+        }
         container.appendChild(folder);
 
         // Render children if expanded
@@ -8368,11 +8385,56 @@ function indexedFileList(context, roots) {
         const location = field === 'projectRoot' ? context.remoteLocation || '' : '';
         const snapshot = roots.get(fileIndexRootKey(context[field], location));
         if (!snapshot) continue;
-        for (const path of snapshot.files || []) {
+        const paths = new Set(snapshot.files || []);
+        for (const listing of snapshot.progress?.listings || []) {
+            for (const path of listing.files || []) paths.add(path);
+        }
+        for (const path of paths) {
             if (recursive || !/[\\/]/.test(path)) files.push(`${prefix}/${path}`);
         }
     }
     return files;
+}
+
+function indexedDirectories(category) {
+    if (category !== '$PROJECT' || !requestedFileContext) return [];
+    const snapshot = fileIndexRoots.get(fileIndexRootKey(
+        requestedFileContext.projectRoot, requestedFileContext.remoteLocation || '',
+    ));
+    if (!snapshot) return [];
+    const directories = new Map((snapshot.directories || []).map((directory) => [directory.path, directory]));
+    for (const listing of snapshot.progress?.listings || []) {
+        for (const path of listing.directories || []) {
+            if (!directories.has(path)) directories.set(path, { path, state: 'pending' });
+        }
+    }
+    for (const listing of snapshot.progress?.listings || []) {
+        if (listing.path) directories.set(listing.path, {
+            path: listing.path, state: listing.state, error: listing.error,
+        });
+    }
+    return Array.from(directories.values());
+}
+
+function mergeIndexProgress(previous, incoming) {
+    if (!incoming) return undefined;
+    const listings = new Map((!incoming.full && previous?.generation === incoming.generation ? previous.listings || [] : [])
+        .map((listing) => [listing.path, listing]));
+    for (const listing of incoming.listings || []) listings.set(listing.path, listing);
+    return { ...incoming, listings: Array.from(listings.values()) };
+}
+
+let fileIndexRenderQueued = false;
+function queueFileIndexRender() {
+    if (fileIndexRenderQueued) return;
+    fileIndexRenderQueued = true;
+    const context = requestedFileContext;
+    queueMicrotask(() => {
+        fileIndexRenderQueued = false;
+        if (!requestedFileContext || requestedFileContext !== context) return;
+        state.files = indexedFileList(requestedFileContext, fileIndexRoots);
+        void applyFileFilter();
+    });
 }
 
 function indexedFileStatus(roots) {
@@ -8394,7 +8456,16 @@ function renderFileIndexStatus(snapshot) {
     status.hidden = !busy && !problem;
     const label = busy ? 'Refreshing files'
         : snapshot.error || (snapshot.truncated ? 'File list truncated at the filesystem entry limit' : '');
-    status.title = label;
+    if (label) {
+        status.dataset.tooltip = label.split(/\r?\n/).filter((line) => line.trim())
+            .map((line) => `- ${escapeHtml(line).replace(
+                /[\\`*_[\]{}()#+.!|~-]/g,
+                (character) => `&#${character.charCodeAt(0)};`,
+            )}`).join('\n');
+    } else if (status.dataset.tooltip) {
+        delete status.dataset.tooltip;
+        closeSharedTooltip();
+    }
     status.setAttribute('aria-label', label);
     elements.list.setAttribute('aria-busy', busy ? 'true' : 'false');
 }
@@ -8452,7 +8523,8 @@ async function refreshFiles(options = {}) {
         if (sequence !== fileListRefreshSequence) return;
         renderFileIndexStatus(snapshot);
         fileIndexRoots = new Map((snapshot.roots || []).map((root) => [fileIndexRootKey(root.root, root.location), root]));
-        state.files = Array.isArray(snapshot.files) ? snapshot.files : [];
+        state.files = fileIndexRoots.size > 0
+            ? indexedFileList(context, fileIndexRoots) : Array.isArray(snapshot.files) ? snapshot.files : [];
         state.filteredFiles = null;
         renderFileList();
         const isCurrent = () => sequence === fileListRefreshSequence;
@@ -8866,8 +8938,9 @@ function renderFileList() {
 
     const filteredFiles = getFilteredFiles();
     const hasActiveFilter = state.fileFilterQuery.trim() !== '';
+    const projectDirectories = hasActiveFilter ? [] : indexedDirectories('$PROJECT');
 
-    if (state.files.length === 0) {
+    if (state.files.length === 0 && projectDirectories.length === 0) {
         const empty = document.createElement('div');
         empty.id = 'notes-empty';
         empty.textContent = 'No notes found.';
@@ -8878,7 +8951,7 @@ function renderFileList() {
         return;
     }
 
-    if (filteredFiles.length === 0) {
+    if (filteredFiles.length === 0 && projectDirectories.length === 0) {
         const empty = document.createElement('div');
         empty.id = 'notes-empty';
         empty.textContent = 'No matching files.';
@@ -8914,11 +8987,12 @@ function renderFileList() {
     // Render each category
     Object.keys(categories).forEach((category) => {
         const files = categories[category];
-        if (files.length === 0) {
+        const directories = category === '$PROJECT' ? projectDirectories : [];
+        if (files.length === 0 && directories.length === 0) {
             return;
         }
 
-        const categoryTree = buildFileTree(files);
+        const categoryTree = buildFileTree(files, directories);
 
         const categoryExpanded = hasActiveFilter ? true : state.expandedCategories[category];
 
@@ -8978,8 +9052,15 @@ function toggleCategory(category) {
     renderFileList();
 }
 
-function toggleFolder(folderKey) {
-    state.expandedFolders[folderKey] = !(state.expandedFolders[folderKey] !== false);
+function toggleFolder(folderKey, currentlyExpanded, scanState) {
+    state.expandedFolders[folderKey] = !currentlyExpanded;
+    if (!currentlyExpanded && (scanState === 'pending' || scanState === 'loading') && requestedFileContext) {
+        const [category, ...parts] = getPathParts(folderKey);
+        void PrioritizeNotesDirectory(requestedFileContext, category, parts.join('/')).catch((err) => {
+            console.error('Failed to prioritize Notes directory:', err);
+            notifyTerminal('Unable to prioritize directory: ' + String(err), 'error');
+        });
+    }
     saveProjectCache();
     renderFileList();
 }
@@ -9009,7 +9090,7 @@ function collectFolderKeys(category, nodes) {
 // handler, which no longer keeps per-node tree references around after render).
 function getCategoryTreeNodes(category) {
     const files = getFilteredFiles().filter((file) => splitCategoryPath(file).category === category);
-    return buildFileTree(files);
+    return buildFileTree(files, state.fileFilterQuery.trim() ? [] : indexedDirectories(category));
 }
 
 function findFolderNodeByPath(nodes, path) {
@@ -14756,6 +14837,15 @@ EventsOn('notesFileIndexChanged', (event) => {
         queueFileIndexRefresh();
         return;
     }
+    if (event.progress && !event.progress.full && Number.isInteger(event.progress.sequence)) {
+        const previous = snapshot.progress;
+        if (previous && event.progress.generation < previous.generation) return;
+        const sequence = previous?.generation === event.progress.generation ? previous.sequence || 0 : 0;
+        if (event.progress.sequence !== sequence + 1) {
+            queueFileIndexRefresh();
+            return;
+        }
+    }
     const files = new Set(snapshot.files || []);
     for (const path of event.removed || []) files.delete(path);
     for (const path of event.added || []) files.add(path);
@@ -14763,12 +14853,13 @@ EventsOn('notesFileIndexChanged', (event) => {
         root: event.root, location, files: Array.from(files).sort(), version: event.version,
         revision: event.revision, state: event.state, stale: event.stale,
         truncated: event.truncated, error: event.error,
+        directories: event.directories ?? snapshot.directories,
+        progress: mergeIndexProgress(snapshot.progress, event.progress),
     });
     renderFileIndexStatus(indexedFileStatus(fileIndexRoots));
-    if (event.version !== snapshot.version) {
+    if (event.version !== snapshot.version || event.progress || snapshot.progress || event.directories) {
         fileListRefreshSequence++;
-        state.files = indexedFileList(requestedFileContext, fileIndexRoots);
-        void applyFileFilter();
+        queueFileIndexRender();
     }
 });
 
@@ -17941,10 +18032,12 @@ if (elements.list) {
             closeSharedTooltip();
         }
     };
-    elements.list.addEventListener('mouseover', showFileTooltip);
-    elements.list.addEventListener('mouseout', hideFileTooltip);
-    elements.list.addEventListener('focusin', showFileTooltip);
-    elements.list.addEventListener('focusout', hideFileTooltip);
+    for (const target of [elements.list, document.getElementById('notes-file-index-status')]) {
+        target.addEventListener('mouseover', showFileTooltip);
+        target.addEventListener('mouseout', hideFileTooltip);
+        target.addEventListener('focusin', showFileTooltip);
+        target.addEventListener('focusout', hideFileTooltip);
+    }
     elements.list.addEventListener('scroll', () => {
         closeSharedTooltip();
         if (!isProjectFindListModeActive()) {
@@ -17969,7 +18062,7 @@ if (elements.list) {
 
         const folderButton = event.target.closest('.notes-tree-folder');
         if (folderButton) {
-            toggleFolder(folderButton.dataset.folderKey);
+            toggleFolder(folderButton.dataset.folderKey, folderButton.dataset.expanded === 'true', folderButton.dataset.scanState);
             return;
         }
 

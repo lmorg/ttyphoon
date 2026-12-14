@@ -52,10 +52,16 @@ type AIFileSearchConfig struct {
 	MaxLineSizeMB int64 `yaml:"MaxLineSizeMB"`
 }
 
+type FileIndexConfig struct {
+	ScanConcurrency  int           `yaml:"ScanConcurrency"`
+	ProgressInterval time.Duration `yaml:"ProgressInterval"`
+}
+
 type filesystemRuntimeConfig struct {
 	remote    RemoteConfig
 	directory AIFileDirectoryConfig
 	search    AIFileSearchConfig
+	fileIndex FileIndexConfig
 }
 
 var filesystemRuntime atomic.Pointer[filesystemRuntimeConfig]
@@ -73,13 +79,21 @@ func SearchSettings() AIFileSearchConfig {
 	return filesystemRuntime.Load().search
 }
 
+func FileIndexSettings() FileIndexConfig {
+	return filesystemRuntime.Load().fileIndex
+}
+
 func publishFilesystemSettings() {
 	filesystemRuntime.Store(&filesystemRuntimeConfig{
 		remote: Config.Remote, directory: Config.Ai.Directory, search: Config.Ai.Search,
+		fileIndex: Config.Notes.FileIndex,
 	})
 }
 
 func validateFilesystemSettings() error {
+	if Config.Notes.FileIndex.ScanConcurrency <= 0 {
+		return fmt.Errorf("Notes.FileIndex.ScanConcurrency: concurrency must be positive")
+	}
 	for _, setting := range []struct {
 		name  string
 		value time.Duration
@@ -94,6 +108,7 @@ func validateFilesystemSettings() error {
 		{"Remote.Manager.ReadyPollInterval", Config.Remote.Manager.ReadyPollInterval},
 		{"Remote.Manager.ReadyTimeout", Config.Remote.Manager.ReadyTimeout},
 		{"Remote.Manager.ShutdownTimeout", Config.Remote.Manager.ShutdownTimeout},
+		{"Notes.FileIndex.ProgressInterval", Config.Notes.FileIndex.ProgressInterval},
 	} {
 		if setting.value <= 0 {
 			return fmt.Errorf("%s: duration must be positive", setting.name)

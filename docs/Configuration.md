@@ -172,6 +172,36 @@ dialogs retain their captured settings. AI search settings are independent of
 
 ### Notes, language servers and executable notebooks
 
+#### File tree indexing
+
+Local and remote Notes trees use the same background directory walker:
+
+```yaml
+Notes:
+  FileIndex:
+    ScanConcurrency: 10
+    ProgressInterval: 75ms
+```
+
+`ScanConcurrency` is a positive integer limiting simultaneous directory reads
+across all Notes indexes, local and remote, including multiple windows.
+`ProgressInterval` is a positive duration string controlling how frequently
+directory progress is batched for the UI. Invalid settings reject the reload.
+New scans capture their worker count and progress batches use the current
+interval. Reloading the concurrency limit also changes the shared admission
+budget; already-running reads are allowed to finish.
+
+The tree appears progressively in breadth-first order. Expanding a pending
+folder prioritizes its queued directory read. Pending/loading folders initially
+appear collapsed and show their state; explicit expansion choices survive
+updates. Empty folders are included. Cached files remain available during
+refresh, and an incomplete or failed scan never replaces the complete cache.
+The existing 5,000-entry cap and `Notes.ExcludeDirectories` still apply.
+
+Concurrency helps independent directories make progress but cannot accelerate
+a single large or stalled directory read. A filesystem call already in
+progress may not be interruptible by cancellation.
+
 | Key | Type | Purpose |
 | --- | --- | --- |
 | `Notes.MaxFileSizeMB`, `Notes.StructViewMaxSizeKB` | integer | File and structured-view size limits. |

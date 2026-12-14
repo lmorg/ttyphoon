@@ -2,74 +2,94 @@ package notes
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/utils/file/dirwatch"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 type RootScanResult struct {
-	Files     []string
-	Truncated bool
-	Err       error
-	Entries   int
+	Files       []string
+	Directories []IndexDirectory
+	Truncated   bool
+	Err         error
+	Entries     int
 }
 
 type FileIndexSnapshot struct {
-	Root      string   `json:"root"`
-	Location  string   `json:"location,omitempty"`
-	Files     []string `json:"files"`
-	Version   uint64   `json:"version"`
-	Revision  uint64   `json:"revision"`
-	State     string   `json:"state"`
-	Stale     bool     `json:"stale"`
-	Error     string   `json:"error"`
-	Truncated bool     `json:"truncated"`
+	Root        string             `json:"root"`
+	Location    string             `json:"location,omitempty"`
+	Files       []string           `json:"files"`
+	Version     uint64             `json:"version"`
+	Revision    uint64             `json:"revision"`
+	State       string             `json:"state"`
+	Stale       bool               `json:"stale"`
+	Error       string             `json:"error"`
+	Truncated   bool               `json:"truncated"`
+	Directories []IndexDirectory   `json:"directories"`
+	Progress    *FileIndexProgress `json:"progress,omitempty"`
+}
+
+type FileIndexProgress struct {
+	Generation uint64             `json:"generation"`
+	Sequence   uint64             `json:"sequence"`
+	Full       bool               `json:"full"`
+	Listings   []DirectoryListing `json:"listings"`
 }
 
 type FileIndexEvent struct {
-	Root        string   `json:"root"`
-	Location    string   `json:"location,omitempty"`
-	Version     uint64   `json:"version"`
-	Revision    uint64   `json:"revision"`
-	BaseVersion uint64   `json:"baseVersion"`
-	Added       []string `json:"added"`
-	Removed     []string `json:"removed"`
-	State       string   `json:"state"`
-	Stale       bool     `json:"stale"`
-	Truncated   bool     `json:"truncated"`
-	Error       string   `json:"error"`
+	Root        string             `json:"root"`
+	Location    string             `json:"location,omitempty"`
+	Version     uint64             `json:"version"`
+	Revision    uint64             `json:"revision"`
+	BaseVersion uint64             `json:"baseVersion"`
+	Added       []string           `json:"added"`
+	Removed     []string           `json:"removed"`
+	State       string             `json:"state"`
+	Stale       bool               `json:"stale"`
+	Truncated   bool               `json:"truncated"`
+	Error       string             `json:"error"`
+	Directories []IndexDirectory   `json:"directories"`
+	Progress    *FileIndexProgress `json:"progress,omitempty"`
 }
 
 type rootIndexEntry struct {
-	snapshot        FileIndexSnapshot
-	cancel          context.CancelFunc
-	generation      uint64
-	startup         bool
-	pending         bool
-	used            uint64
-	watchCancel     context.CancelFunc
-	watchReady      chan struct{}
-	watchGeneration uint64
-	changes         map[string]bool
-	changeSequence  uint64
-	changeTimer     *time.Timer
-	rescan          bool
-	entries         int
+	snapshot         FileIndexSnapshot
+	cancel           context.CancelFunc
+	generation       uint64
+	startup          bool
+	pending          bool
+	used             uint64
+	watchCancel      context.CancelFunc
+	watchReady       chan struct{}
+	watchGeneration  uint64
+	changes          map[string]bool
+	changeSequence   uint64
+	changeTimer      *time.Timer
+	rescan           bool
+	entries          int
+	progress         map[string]DirectoryListing
+	progressDelta    map[string]DirectoryListing
+	progressTimer    *time.Timer
+	progressSequence uint64
+	priority         map[string]bool
 }
 
 type rootScanJob struct {
-	ctx         context.Context
-	root        string
-	entry       *rootIndexEntry
-	generation  uint64
-	paths       []string
-	base        []string
-	baseEntries int
+	ctx             context.Context
+	root            string
+	entry           *rootIndexEntry
+	generation      uint64
+	paths           []string
+	base            []string
+	baseEntries     int
+	baseDirectories []IndexDirectory
 }
 
 type FileIndex struct {
@@ -234,12 +254,15 @@ func (index *FileIndex) Snapshots(roots []string) []FileIndexSnapshot {
 		entry.used = index.clock
 		snapshot := entry.snapshot
 		snapshot.Files = append([]string{}, snapshot.Files...)
+		snapshot.Directories = append([]IndexDirectory{}, snapshot.Directories...)
+		snapshot.Progress = index.progressLocked(entry)
 		snapshots = append(snapshots, snapshot)
 	}
 	return snapshots
 }
 
 func (index *FileIndex) startLocked(root string, entry *rootIndexEntry, startup bool) {
+	index.clearProgressLocked(entry)
 	ctx, cancel := context.WithCancel(index.ctx)
 	entry.cancel = cancel
 	entry.startup = startup
@@ -291,9 +314,17 @@ func (index *FileIndex) run(job rootScanJob) {
 	var result RootScanResult
 	if ctx.Err() == nil {
 		if job.paths != nil {
-			result = reconcileIndexPaths(ctx, root, job.base, job.paths, job.baseEntries)
+			result = reconcileIndexPaths(ctx, root, job.base, job.paths, job.baseEntries, job.baseDirectories...)
 		} else {
-			result = index.scan(ctx, root)
+			scanCtx := context.WithValue(ctx, scanObserverKey{}, scanObserver{
+				report: func(listing DirectoryListing) { index.recordProgress(job, listing) },
+				priority: func() map[string]bool {
+					index.mu.Lock()
+					defer index.mu.Unlock()
+					return maps.Clone(entry.priority)
+				},
+			})
+			result = index.scan(scanCtx, root)
 		}
 	}
 	index.mu.Lock()
@@ -311,6 +342,7 @@ func (index *FileIndex) run(job rootScanJob) {
 			entry.snapshot.Error = result.Err.Error()
 		} else {
 			entry.snapshot.Files = append([]string{}, result.Files...)
+			entry.snapshot.Directories = append([]IndexDirectory{}, result.Directories...)
 			sort.Strings(entry.snapshot.Files)
 			if entry.snapshot.Version == 0 || !equalIndexFiles(entry.snapshot.Files, previousFiles) {
 				entry.snapshot.Version++
@@ -330,6 +362,15 @@ func (index *FileIndex) run(job rootScanJob) {
 			entry.snapshot.State = "truncated"
 		}
 	}
+	if entry.progressTimer != nil {
+		entry.progressTimer.Stop()
+		entry.progressTimer = nil
+	}
+	if ctx.Err() != nil || generation != entry.generation || result.Err == nil {
+		entry.progress = nil
+	}
+	entry.progressDelta = nil
+	entry.snapshot.Progress = index.progressLocked(entry)
 	cancel()
 	index.revision++
 	entry.snapshot.Revision = index.revision
@@ -390,10 +431,8 @@ func ScanIndexRoot(ctx context.Context, root string) RootScanResult {
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		return RootScanResult{Files: []string{}}
 	}
-	result := ScanFiles(ctx, FileContext{PathProjectRoot: root})
-	files := make([]string, 0, len(result.Files))
-	for _, file := range result.Files {
-		files = append(files, strings.TrimPrefix(file, "$PROJECT"+string(filepath.Separator)))
+	if config.Config.Notes.ExcludeDirectories[filepath.Base(root)] {
+		return RootScanResult{Files: []string{}, Entries: 1}
 	}
-	return RootScanResult{Files: files, Truncated: result.Truncated, Err: result.Err, Entries: result.Entries}
+	return ScanDirectoryTree(ctx, filesystem.Local(), root, filepath.Join)
 }

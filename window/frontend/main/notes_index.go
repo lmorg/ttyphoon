@@ -27,7 +27,9 @@ func (a *WApp) notesFileIndexLocked() *notes.FileIndex {
 			if a.ctx != nil {
 				runtime.EventsEmit(a.ctx, "notesFileIndexChanged", event)
 			}
-			a.refreshGitStatusForFileIndex(event.Root, event)
+			if event.Progress == nil {
+				a.refreshGitStatusForFileIndex(event.Root, event)
+			}
 		})
 		a.notesIndexUnsubscribe = notes.SubscribeFileChanges(a.notesFileIndex.NotifyPaths)
 		a.notesFileIndex.EnableWatching()
@@ -120,6 +122,38 @@ func (a *WApp) GetNotesFilesSnapshot(roots notes.FileContext, refresh bool) (Not
 		}
 	}
 	return composeNotesFilesSnapshot(roots, snapshots), nil
+}
+
+func (a *WApp) PrioritizeNotesDirectory(roots notes.FileContext, category, relative string) error {
+	a.notesListMu.Lock()
+	defer a.notesListMu.Unlock()
+	if a.notesIndexClosed || a.notesWindows == nil || !a.notesWindows.hasContext(roots) {
+		return context.Canceled
+	}
+	root := ""
+	switch category {
+	case "$PROJECT":
+		root = roots.PathProjectRoot
+	case "$NOTES":
+		root = roots.PathUserNotes
+	case "$GLOBAL":
+		root = roots.PathGlobalNotes
+	default:
+		return errors.New("unknown Notes directory category")
+	}
+	if root == "" {
+		return errors.New("Notes directory root is unavailable")
+	}
+	index := a.notesFileIndexLocked()
+	if category == "$PROJECT" && roots.RemoteLocation != "" {
+		var err error
+		index, err = a.remoteNotesIndexLocked(roots.RemoteLocation)
+		if err != nil {
+			return err
+		}
+		return index.PrioritizeDirectory(root, relative)
+	}
+	return index.PrioritizeDirectory(root, filepath.FromSlash(relative))
 }
 
 func composeNotesFilesSnapshot(roots notes.FileContext, snapshots []notes.FileIndexSnapshot) NotesFilesSnapshot {

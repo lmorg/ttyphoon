@@ -12,10 +12,13 @@ export function initRemoteSSH() {
         <div class="inputbox-dialog" role="dialog" aria-modal="true" aria-labelledby="remote-ssh-title">
             <div class="inputbox-title"><h3 id="remote-ssh-title"></h3></div>
             <div class="inputbox-confirmation-message remote-ssh-message"></div>
-            <label class="remote-ssh-user-label" hidden>Username
+            <label class="remote-ssh-field remote-ssh-user-label" hidden><span>Username</span>
                 <input class="inputbox-input remote-ssh-user" type="text" autocomplete="off" spellcheck="false">
             </label>
-            <input class="inputbox-input remote-ssh-secret" type="password" autocomplete="off" aria-label="Password or passphrase" hidden>
+            <label class="remote-ssh-secret-label" hidden>
+                <span class="remote-ssh-secret-caption" hidden>Password</span>
+                <input class="inputbox-input remote-ssh-secret" type="password" autocomplete="off" aria-label="Password or passphrase" hidden>
+            </label>
             <div class="remote-ssh-error" role="alert" hidden></div>
             <div class="inputbox-buttons">
                 <button type="button" class="inputbox-btn inputbox-ok">Continue</button>
@@ -26,6 +29,8 @@ export function initRemoteSSH() {
     const title = overlay.querySelector('#remote-ssh-title');
     const message = overlay.querySelector('.remote-ssh-message');
     const input = overlay.querySelector('.remote-ssh-secret');
+    const secretLabel = overlay.querySelector('.remote-ssh-secret-label');
+    const secretCaption = overlay.querySelector('.remote-ssh-secret-caption');
     const userLabel = overlay.querySelector('.remote-ssh-user-label');
     const userInput = overlay.querySelector('.remote-ssh-user');
     const error = overlay.querySelector('.remote-ssh-error');
@@ -138,10 +143,15 @@ export function initRemoteSSH() {
         title.textContent = request.kind === 'approval' ? 'Connect over SSH' :
             request.kind === 'confirm' ? 'Confirm SSH request' : 'SSH authentication';
         const target = `${request.user}@${request.address}:${request.port} (${request.host})`;
+        const passwordLogin = request.kind === 'secret' && request.changeUser === true;
         message.textContent = request.kind === 'approval'
             ? `Connect to ${target}?`
-            : `${target}\n\n${request.message || ''}`;
+            : passwordLogin ? target : `${target}\n\n${request.message || ''}`;
         input.hidden = request.kind !== 'secret';
+        secretLabel.hidden = input.hidden;
+        secretLabel.classList.toggle('remote-ssh-field', passwordLogin);
+        secretCaption.hidden = !passwordLogin;
+        input.setAttribute('aria-label', passwordLogin ? 'Password' : 'Password or passphrase');
         userLabel.hidden = request.changeUser !== true;
         userInput.value = request.user || '';
         input.value = '';

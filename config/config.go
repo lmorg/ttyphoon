@@ -44,6 +44,8 @@ func LoadConfig() (err error) {
 	previousS3 := Config.Social.S3
 	previousRemote := Config.Remote
 	previousDirectory, previousSearch := Config.Ai.Directory, Config.Ai.Search
+	previousFileIndex := Config.Notes.FileIndex
+	Config.Notes.FileIndex = FileIndexConfig{}
 	Config.Remote = RemoteConfig{}
 	Config.Ai.Directory, Config.Ai.Search = AIFileDirectoryConfig{}, AIFileSearchConfig{}
 	previousLspTimeouts := Config.Notes.LspTimeouts
@@ -66,6 +68,7 @@ func LoadConfig() (err error) {
 			Config.Social.S3 = previousS3
 			Config.Remote = previousRemote
 			Config.Ai.Directory, Config.Ai.Search = previousDirectory, previousSearch
+			Config.Notes.FileIndex = previousFileIndex
 			Config.Terminal.ColorTheme, Config.Terminal.EnvFiles = previousTheme, previousThemeFiles
 			for language, files := range previousLSPFiles {
 				if settings := Config.Notes.Languages[language]; settings != nil {
@@ -293,9 +296,10 @@ type configT struct {
 	} `yaml:"Window"`
 
 	Notes struct {
-		MaxFileSize       int64 `yaml:"MaxFileSizeMB"`
-		StructViewMaxSize int64 `yaml:"StructViewMaxSizeKB"`
-		MaxLogLines       int   `yaml:"MaxLogLines"`
+		FileIndex         FileIndexConfig `yaml:"FileIndex"`
+		MaxFileSize       int64           `yaml:"MaxFileSizeMB"`
+		StructViewMaxSize int64           `yaml:"StructViewMaxSizeKB"`
+		MaxLogLines       int             `yaml:"MaxLogLines"`
 
 		ExcludeDirectories map[string]bool `yaml:"ExcludeDirectories"`
 

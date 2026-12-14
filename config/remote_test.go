@@ -66,6 +66,10 @@ Remote:
     MaxMessageSizeKB: 1
   HomeDiscovery:
     MaxOutputSizeKB: 1
+Notes:
+  FileIndex:
+    ScanConcurrency: 3
+    ProgressInterval: 20ms
 AI:
   Directory:
     MaxEntries: 2
@@ -80,7 +84,8 @@ AI:
 	if got := RemoteSettings(); got.Notes.CaptureTimeout != 45*time.Second ||
 		got.Notes.PollDocumentLimit != 3 || got.Manager.MaxDiagnosticSizeKB != 1 ||
 		got.PromptTransport.Timeout != 750*time.Millisecond || got.HomeDiscovery.MaxOutputSizeKB != 1 ||
-		DirectorySettings().MaxEntries != 2 || SearchSettings().MaxFileSizeMB != 1 {
+		DirectorySettings().MaxEntries != 2 || SearchSettings().MaxFileSizeMB != 1 ||
+		FileIndexSettings().ScanConcurrency != 3 || FileIndexSettings().ProgressInterval != 20*time.Millisecond {
 		t.Fatalf("custom filesystem settings were not published: %+v", got)
 	}
 	accepted := filesystemRuntime.Load()
@@ -96,6 +101,10 @@ AI:
 		"AI:\n  Search:\n    MaxFileSizeMB: 9223372036854775807\n",
 		"AI:\n  Search:\n    MaxLineSizeMB: -1\n",
 		"Remote:\n  Notes:\n    PollIntervall: 2s\n",
+		"Notes:\n  FileIndex:\n    ScanConcurrency: 0\n",
+		"Notes:\n  FileIndex:\n    ScanConcurrency: -1\n",
+		"Notes:\n  FileIndex:\n    ProgressInterval: 0s\n",
+		"Notes:\n  FileIndex:\n    ProgressInterval: invalid\n",
 	} {
 		write(invalid)
 		if err := LoadConfig(); err == nil {
@@ -103,6 +112,7 @@ AI:
 		}
 		if !reflect.DeepEqual(Config.Remote, accepted.remote) ||
 			Config.Ai.Directory != accepted.directory || Config.Ai.Search != accepted.search ||
+			Config.Notes.FileIndex != accepted.fileIndex ||
 			filesystemRuntime.Load() != accepted {
 			t.Fatal("failed reload replaced active filesystem settings")
 		}
@@ -114,7 +124,8 @@ AI:
 	if RemoteSettings().Notes.CaptureTimeout != 30*time.Second || RemoteSettings().Notes.PollDocumentLimit != 16 ||
 		RemoteSettings().Manager.MaxDiagnosticSizeKB != 64 || RemoteSettings().PromptTransport.MaxMessageSizeKB != 16 ||
 		RemoteSettings().HomeDiscovery.MaxOutputSizeKB != 32 ||
-		DirectorySettings().MaxEntries != 5000 || SearchSettings().MaxFileSizeMB != 16 {
+		DirectorySettings().MaxEntries != 5000 || SearchSettings().MaxFileSizeMB != 16 ||
+		FileIndexSettings().ScanConcurrency != 10 || FileIndexSettings().ProgressInterval != 75*time.Millisecond {
 		t.Fatal("removed overrides did not restore existing defaults")
 	}
 }

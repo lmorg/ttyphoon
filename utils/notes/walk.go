@@ -3,14 +3,11 @@ package notes
 import (
 	"context"
 	"errors"
-	"fmt"
-	"log"
-	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 type FileContext struct {
@@ -36,8 +33,6 @@ type ListFilesReturnT struct {
 }
 
 const MAX_FILES = 5_000
-
-var errFileScanLimit = errors.New("filesystem entry limit reached")
 
 func ListFiles(ctx context.Context, renderer types.Renderer) *ListFilesReturnT {
 	tile := renderer.ActiveTile()
@@ -113,80 +108,19 @@ func ScanFiles(ctx context.Context, roots FileContext) *ListFilesReturnT {
 		return ulf
 	}
 
-	var (
-		projectFiles []string
-		count        int
-		scanError    error
-	)
-
-	err := filepath.WalkDir(ulf.PathProjectRoot, func(path string, d os.DirEntry, err error) error {
-		count++
-
-		if count > MAX_FILES {
-			return fmt.Errorf("%w: MAX_FILES=%d", errFileScanLimit, MAX_FILES)
-		}
-
-		if ctx != nil {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-		}
-
-		if err != nil {
-			log.Printf("filesystem walk: %v", err)
-			scanError = err
-			return nil
-		}
-		if d.IsDir() {
-			if len(d.Name()) == 0 {
-				return filepath.SkipDir
-			}
-			for dir, ignore := range config.Config.Notes.ExcludeDirectories {
-				if ignore && dir == d.Name() {
-					return filepath.SkipDir
-				}
-			}
-			return nil
-		}
-		if len(d.Name()) == 0 /*|| d.Name()[0] == '.'*/ {
-			return nil
-		}
-
-		if isSystemFileName(d.Name()) {
-			return nil
-		}
-
-		filename := strings.Replace(path, ulf.PathProjectRoot, "$PROJECT", 1)
-		projectFiles = append(projectFiles, filename)
-
-		return nil
-	})
-
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-		ulf.Err = ctx.Err()
-		if ulf.Err == nil {
-			ulf.Err = err
-		}
+	if config.Config.Notes.ExcludeDirectories[filepath.Base(ulf.PathProjectRoot)] {
+		ulf.Entries = 1
+		return ulf
+	}
+	result := ScanDirectoryTree(ctx, filesystem.Local(), ulf.PathProjectRoot, filepath.Join)
+	ulf.Err, ulf.Truncated, ulf.Entries = result.Err, result.Truncated, result.Entries
+	if result.Err != nil {
 		ulf.Files = nil
 		return ulf
 	}
-
-	if errors.Is(err, errFileScanLimit) {
-		ulf.Truncated = true
-	} else if err != nil {
-		ulf.Err = err
+	for _, file := range result.Files {
+		ulf.Files = append(ulf.Files, "$PROJECT"+string(filepath.Separator)+file)
 	}
-	if scanError != nil {
-		ulf.Err = scanError
-	}
-	if ulf.Err != nil {
-		ulf.Files = nil
-		return ulf
-	}
-	ulf.Entries = min(count, MAX_FILES)
-	ulf.Files = append(ulf.Files, projectFiles...)
 
 	return ulf
 }

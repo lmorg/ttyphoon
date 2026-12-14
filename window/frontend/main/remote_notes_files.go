@@ -12,7 +12,6 @@ import (
 	"path"
 	"strings"
 
-	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/utils/filesystem"
 	"github.com/lmorg/ttyphoon/utils/notes"
 	"github.com/lmorg/ttyphoon/utils/remote"
@@ -153,44 +152,10 @@ func (r *remoteNotesFiles) scanProject(ctx context.Context, root string) notes.R
 	if err := remoteNotesPath(root); err != nil {
 		return notes.RootScanResult{Err: err}
 	}
-	type directory struct{ absolute, relative string }
-	pending := []directory{{absolute: path.Clean(root)}}
-	result := notes.RootScanResult{Files: []string{}, Entries: 1}
-	for len(pending) > 0 {
-		if err := ctx.Err(); err != nil {
-			return notes.RootScanResult{Err: err}
-		}
-		dir := pending[len(pending)-1]
-		pending = pending[:len(pending)-1]
-		entries, err := r.list(dir.absolute)
-		if err != nil {
-			return notes.RootScanResult{Err: err}
-		}
-		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
-				return notes.RootScanResult{Err: err}
-			}
-			name := entry.Name()
-			if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
-				return notes.RootScanResult{Err: fmt.Errorf("invalid remote directory entry %q", name)}
-			}
-			if result.Entries >= notes.MAX_FILES {
-				result.Truncated = true
-				return result
-			}
-			result.Entries++
-			relative := path.Join(dir.relative, name)
-			if entry.IsDir() {
-				if !config.Config.Notes.ExcludeDirectories[name] {
-					pending = append(pending, directory{absolute: path.Join(dir.absolute, name), relative: relative})
-				}
-			} else if !notes.IsSystemFileName(name) {
-				result.Files = append(result.Files, relative)
-			}
-		}
-	}
-	return result
+	return notes.ScanDirectoryTree(ctx, r, path.Clean(root), path.Join)
 }
+
+func (r *remoteNotesFiles) ReadDir(name string) ([]fs.DirEntry, error) { return r.list(name) }
 
 func (r *remoteNotesFiles) mkdir(name string) error {
 	if err := remoteNotesPath(name); err != nil {

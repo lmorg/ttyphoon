@@ -4,12 +4,17 @@
 
 .remote-ssh-overlay[hidden],
 .remote-ssh-secret[hidden],
+.remote-ssh-secret-label[hidden],
+.remote-ssh-secret-caption[hidden],
 .remote-ssh-user-label[hidden] {
     display: none;
 }
 
-.remote-ssh-user-label {
-    display: block;
+.remote-ssh-field {
+    display: grid;
+    grid-template-columns: 10ch minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
 }
 
 .remote-ssh-message {

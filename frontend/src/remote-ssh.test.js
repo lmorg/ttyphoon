@@ -60,6 +60,11 @@ describe('SSH prompts', () => {
         const user = document.querySelector('.remote-ssh-user');
         const password = document.querySelector('.remote-ssh-secret');
         expect(document.querySelector('.remote-ssh-user-label').hidden).toBe(false);
+        expect(user.labels[0].querySelector('span').textContent).toBe('Username');
+        expect(password.labels[0].querySelector('span').textContent).toBe('Password');
+        expect(password.labels[0].classList.contains('remote-ssh-field')).toBe(true);
+        expect(password.getAttribute('aria-label')).toBe('Password');
+        expect(document.querySelector('.remote-ssh-message').textContent).toBe('assumed-user@server:22 (server)');
         expect(user.value).toBe('assumed-user');
         user.value = 'actual-user';
         password.value = 'test-secret';
@@ -75,6 +80,7 @@ describe('SSH prompts', () => {
         handlers.remoteSSHPrompt({
             id: 'invalid-user', kind: 'secret', user: 'assumed-user', changeUser: true,
         });
+
         const user = document.querySelector('.remote-ssh-user');
         const password = document.querySelector('.remote-ssh-secret');
         user.value = '';
@@ -86,6 +92,19 @@ describe('SSH prompts', () => {
         expect(document.activeElement).toBe(user);
         user.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
         expect(document.activeElement).toBe(password);
+    });
+
+    it('preserves the original message and single input for key passphrases', () => {
+        const message = 'Enter passphrase for key "/home/alice/.ssh/id_ed25519":';
+        handlers.remoteSSHPrompt({
+            id: 'key-passphrase', kind: 'secret', user: 'alice', address: 'server',
+            port: 22, host: 'server', message,
+        });
+        expect(document.querySelector('.remote-ssh-message').textContent).toContain(message);
+        expect(document.querySelector('.remote-ssh-user-label').hidden).toBe(true);
+        expect(document.querySelector('.remote-ssh-secret-caption').hidden).toBe(true);
+        expect(document.querySelector('.remote-ssh-secret-label').hidden).toBe(false);
+        expect(document.querySelector('.remote-ssh-secret').hidden).toBe(false);
     });
 
     it('cancels username/password entry without sending the password', async () => {
