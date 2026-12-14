@@ -49,6 +49,9 @@ func (a *WApp) RunNoteForWindow(windowID, docPath, id, runID string, code, langu
 }
 
 func (a *WApp) runNote(windowID notesWindowID, roots notes.FileContext, docPath, id, runID, code, language string) error {
+	if roots.RemoteLocation != "" {
+		return errors.New("code execution is unavailable in remote Notes")
+	}
 	if runID == "" {
 		return errors.New("run ID is empty")
 	}
@@ -172,6 +175,9 @@ func (a *WApp) RunFunctionForWindow(windowID, docPath, functionName, cellId, cod
 }
 
 func (a *WApp) runFunction(roots notes.FileContext, docPath, functionName, cellId, code string, parameters []string, language string) RunFunctionReturnT {
+	if roots.RemoteLocation != "" {
+		return RunFunctionReturnT{Output: "code execution is unavailable in remote Notes", IsError: true, CellId: cellId}
+	}
 	projectRoot := roots.PathProjectRoot
 	bookID := jupyter.BookId(projectRoot, a.filePathForContext(docPath, roots, ""))
 	output, err := jupyter.RunFunction(context.Background(), projectRoot, bookID, functionName, code, parameters, language)
@@ -204,6 +210,9 @@ func (a *WApp) FormatCodeBlockForWindow(windowID, docPath, codeId, code, languag
 }
 
 func (a *WApp) formatCodeBlock(roots notes.FileContext, docPath, codeId, code, language string) *jupyter.FormatCodeReturnT {
+	if roots.RemoteLocation != "" {
+		return &jupyter.FormatCodeReturnT{Err: "formatting is unavailable in remote Notes", HasFormatter: true}
+	}
 	projectRoot := roots.PathProjectRoot
 	bookId := jupyter.BookId(projectRoot, a.filePathForContext(docPath, roots, ""))
 	return jupyter.FormatCode(context.Background(), bookId, "lsp_"+codeId, projectRoot, code, language)
@@ -227,12 +236,19 @@ func (a *WApp) FormatNotesContentForWindow(windowID, docPath, content, language 
 }
 
 func (a *WApp) formatNotesContent(roots notes.FileContext, docPath, content, language string) *jupyter.FormatCodeReturnT {
+	if roots.RemoteLocation != "" {
+		return &jupyter.FormatCodeReturnT{Err: "formatting is unavailable in remote Notes", HasFormatter: true}
+	}
 	projectRoot := roots.PathProjectRoot
 	bookId := jupyter.BookId(projectRoot, a.filePathForContext(docPath, roots, ""))
 	return jupyter.FormatNotesContent(context.Background(), bookId, "editor", projectRoot, content, language)
 }
 
 func (a *WApp) FormatCodeFile(docPath, language string) {
+	if a.currentNotesContext().RemoteLocation != "" {
+		log.Printf("[warn] notes: formatting is unavailable in remote Notes")
+		return
+	}
 	filePath := a.filePathWithProject(docPath, a.GetCurrentProject())
 	log.Printf(`[debug] FormatCodeFile: pwd="%s" docPath="%s" language="%s"`, a.GetCurrentProject(), filePath, language)
 	jupyter.FormatFile(context.Background(), a.GetCurrentProject(), filePath, language)

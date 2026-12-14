@@ -2,6 +2,7 @@ package mainwindow
 
 import (
 	"errors"
+	"path"
 	"path/filepath"
 	"sync"
 
@@ -177,8 +178,15 @@ func (a *WApp) notesDocumentIdentity(path string, roots notes.FileContext) notes
 	return a.notesDocumentIdentityWithProject(path, roots, "")
 }
 
-func (a *WApp) notesDocumentIdentityWithProject(path string, roots notes.FileContext, projectPath string) notesDocumentID {
-	resolved := a.filePathForContext(path, roots, projectPath)
+func (a *WApp) notesDocumentIdentityWithProject(name string, roots notes.FileContext, projectPath string) notesDocumentID {
+	files, remotePath, err := a.remoteNotesPathForContext(name, roots, projectPath)
+	if err != nil {
+		return ""
+	}
+	if files != nil {
+		return notesDocumentID("\x00ssh:" + roots.RemoteLocation + "\x00" + path.Clean(remotePath))
+	}
+	resolved := a.filePathForContext(name, roots, projectPath)
 	if resolved == "" {
 		return ""
 	}

@@ -87,6 +87,89 @@ Terminal:
   ColorTheme: "$THEME_PATH"
 ```
 
+### Remote SSH
+
+`Remote.SSH` is a map keyed by the hostname reported by OSC 7. Each entry can
+override OpenSSH's `User`, `Port` (1-65535), and `Address` (the destination
+hostname or IP address). Omitted fields use the effective OpenSSH settings.
+Empty `User` and `Address` values are treated as omitted.
+The SSH password dialog also has an editable username, initially set to the
+effective SSH user. Changing it restarts authentication for that account using
+the password submitted in the same dialog. The successful username is reused
+for that host during the app session; neither the password nor the username
+override is written to configuration. Key passphrase and host-key confirmation
+dialogs do not change the username.
+
+```yaml
+Remote:
+  SSH:
+    server.example:
+      User: developer
+      Port: 2222
+      Address: 192.0.2.10
+```
+
+Remote Notes and AI filesystem access is experimental and requires system
+OpenSSH and an SFTP-capable server. `ProxyJump` configurations are rejected;
+configured `ProxyCommand` programs are responsible for verifying intermediate
+hosts themselves. Remote files and directories use the server's default
+permissions and umask. For connection approval, path behavior, unsupported
+features and important image and confinement limitations, see
+[Remote Notes and AI filesystems](Remote-Notes.md).
+
+#### Remote filesystem tuning
+
+The following are the defaults; omit settings you do not want to override.
+Durations use strings such as `100ms`, `5s` or `1m`. All durations, counts and
+sizes must be positive. `KB` and `MB` mean binary units (1,024 bytes and
+1,048,576 bytes respectively). Invalid or overflowing values reject the
+configuration reload and retain the previous remote filesystem settings.
+
+```yaml
+Remote:
+  Notes:
+    CaptureTimeout: 30s
+    PollInterval: 2s
+    PollDocumentLimit: 16
+    PollTimeout: 5s
+    RetryBackoff: 10s
+    CleanupTimeout: 3s
+    SFTPReconnectTimeout: 5s
+    SSHReconnectTimeout: 10s
+    MaxPollFileSizeMB: 16
+  Manager:
+    ReadyPollInterval: 100ms
+    ReadyTimeout: 1s
+    ShutdownTimeout: 3s
+    MaxDiagnosticSizeKB: 64
+  PromptTransport:
+    Timeout: 5s
+    MaxMessageSizeKB: 16
+  HomeDiscovery:
+    MaxOutputSizeKB: 32
+AI:
+  Directory:
+    MaxEntries: 5000
+  Search:
+    MaxEntries: 5000
+    MaxFileSizeMB: 16
+    MaxLineSizeMB: 10
+```
+
+| Group | Purpose |
+| --- | --- |
+| `Remote.Notes` | Context capture deadline (including approval/authentication), polling interval and per-pass document count, per-document polling deadline, disconnected retry backoff, cancellation cleanup wait, SFTP/master reconnect deadlines and maximum polled file size. |
+| `Remote.Manager` | Master readiness-check interval and per-check deadline, master/SFTP process shutdown wait and maximum retained diagnostic output. |
+| `Remote.PromptTransport` | Askpass socket connection/request-read timeout and maximum JSON message size. These limits are passed to the askpass subprocess; the transport timeout does not cap time spent answering an authenticated dialog. |
+| `Remote.HomeDiscovery` | Maximum output accepted when discovering the remote login home. |
+| `AI.Directory` | Maximum traversed entries for the AI directory listing tool, locally and remotely. |
+| `AI.Search` | Maximum traversed entries, scanned file size and scanner line size for AI file search, locally and remotely. |
+
+Successful reloads apply to subsequent operations. An active polling loop
+adopts an updated interval after its next tick. Existing operations and askpass
+dialogs retain their captured settings. AI search settings are independent of
+`Notes.MaxFileSizeMB`, which limits opening files in Notes.
+
 ### Notes, language servers and executable notebooks
 
 | Key | Type | Purpose |

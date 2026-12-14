@@ -24,7 +24,12 @@ func (term *Term) readLoop() {
 		term.readChar(r)
 		completion := term.pendingInteractiveAction
 		term.pendingInteractiveAction = nil
+		refreshNotes := term.pendingNotesRefresh
+		term.pendingNotesRefresh = false
 		term._mutex.Unlock()
+		if refreshNotes {
+			term.renderer.RefreshNotes()
+		}
 		if completion != nil {
 			if handler, ok := term.Pty.(interface {
 				HandleInteractiveActionCompletion(string, int, []byte)

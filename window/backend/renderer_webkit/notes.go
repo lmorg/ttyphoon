@@ -1,10 +1,55 @@
 package rendererwebkit
 
 import (
+	"errors"
+	"maps"
+
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/notes"
+	"github.com/lmorg/ttyphoon/utils/remote"
 	runtime "github.com/lmorg/ttyphoon/utils/wailsruntime"
 )
+
+// NotesPaneSnapshot is backend-only; the environment must not be sent to a
+// renderer or logged.
+type NotesPaneSnapshot struct {
+	Host        string
+	Directory   string
+	Group       string
+	Environment map[string]string `json:"-"`
+	paneID      string
+}
+
+func (wr *webkitRender) CaptureNotesPane() (NotesPaneSnapshot, error) {
+	if wr == nil {
+		return NotesPaneSnapshot{}, errors.New("Notes renderer is unavailable")
+	}
+	tile := wr.notesActiveTile()
+	if tile == nil || tile.Id() == "" {
+		return NotesPaneSnapshot{}, errors.New("Notes terminal pane is unavailable")
+	}
+	term := tile.GetTerm()
+	if term == nil {
+		return NotesPaneSnapshot{}, errors.New("Notes terminal pane is unavailable")
+	}
+	snapshot := NotesPaneSnapshot{
+		Host: notesTileHost(tile), Directory: tile.Pwd(), Group: tile.GroupName(),
+		paneID: tile.Id(), Environment: maps.Clone(term.GetEnvVars()),
+	}
+	if !wr.NotesPaneSnapshotCurrent(snapshot) {
+		return NotesPaneSnapshot{}, errors.New("Notes terminal pane changed while capturing its context")
+	}
+	return snapshot, nil
+}
+
+func (wr *webkitRender) NotesPaneSnapshotCurrent(snapshot NotesPaneSnapshot) bool {
+	if wr == nil || snapshot.paneID == "" {
+		return false
+	}
+	tile := wr.notesActiveTile()
+	return tile != nil && tile.Id() == snapshot.paneID && notesTileHost(tile) == snapshot.Host &&
+		tile.Pwd() == snapshot.Directory && tile.GroupName() == snapshot.Group
+}
 
 func (wr *webkitRender) RefreshNotes() {
 	if wr == nil || wr.wapp == nil {
@@ -48,6 +93,7 @@ func (wr *webkitRender) NotesFileContext() notes.FileContext {
 	defer wr.notesContextMu.Unlock()
 	tile := wr.notesActiveTile()
 	host := notesTileHost(tile)
+	oldHost := wr.notesHost
 	if host != wr.notesHost {
 		wr.notesHost = host
 		if wr.wapp != nil {
@@ -58,9 +104,29 @@ func (wr *webkitRender) NotesFileContext() notes.FileContext {
 		return notes.FileContext{}
 	}
 	pwd, group := tile.Pwd(), tile.GroupName()
-	if wr.notesResolved.PathGlobalNotes == "" || pwd != wr.notesPwd || group != wr.notesGroup {
+	_, isRemote, classifyErr := remote.ClassifyHost(host)
+	if wr.notesResolved.PathGlobalNotes == "" || pwd != wr.notesPwd || group != wr.notesGroup || host != oldHost {
 		wr.notesPwd, wr.notesGroup = pwd, group
-		wr.notesResolved = notes.ResolveFileContext(tile)
+		if classifyErr != nil || isRemote {
+			wr.notesResolved = notes.ResolveDirectoryContext("", group)
+		} else {
+			wr.notesResolved = notes.ResolveFileContext(tile)
+		}
+	}
+	if classifyErr == nil && isRemote {
+		wr.notesResolved.PathProjectRoot = ""
+		captureKey := host + "\x00" + tile.Id() + "\x00" + pwd + "\x00" + group
+		if captureKey != wr.notesCaptureKey {
+			wr.notesCaptureKey = captureKey
+			if app, ok := wr.app.(interface{ CaptureRemoteNotesContextForCurrentPane() }); ok {
+				app.CaptureRemoteNotesContextForCurrentPane()
+			}
+		}
+	} else {
+		wr.notesCaptureKey = ""
+		if app, ok := wr.app.(interface{ CancelRemoteNotesContextCapture() }); ok {
+			app.CancelRemoteNotesContextCapture()
+		}
 	}
 	roots := wr.notesResolved
 	if roots != wr.notesContext {

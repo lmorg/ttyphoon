@@ -197,6 +197,15 @@ func (t *einoAgentTool) InvokableRun(ctx context.Context, argumentsInJSON string
 	}
 
 	if t.runtime != nil && t.runtime.toolAgent() != nil {
+		// Approval and execution must resolve paths on the same filesystem.
+		ctx = context.WithValue(ctx, toolWorkspaceContextKey{}, &toolWorkspaceContext{agent: t.runtime.toolAgent()})
+		var prepareCall func() error
+		if _, ok := t.delegate.(aitypes.WorkspaceTool); ok {
+			prepareCall = func() error {
+				_, err := t.runtime.toolAgent().WorkspaceContext(ctx)
+				return err
+			}
+		}
 		var describeCall func() string
 		if describer, ok := t.delegate.(aitypes.ToolCallDescriber); ok {
 			callInput := any(argumentsInJSON)
@@ -207,7 +216,7 @@ func (t *einoAgentTool) InvokableRun(ctx context.Context, argumentsInJSON string
 				return describer.CallDescription(ctx, callInput)
 			}
 		}
-		if err := t.runtime.toolAgent().requestToolPermission(ctx, t.delegate.Name(), describeCall); err != nil {
+		if err := t.runtime.toolAgent().requestToolPermission(ctx, t.delegate.Name(), describeCall, prepareCall); err != nil {
 			emitAIStreamToolBlock(ctx, sessiondb.StreamBlockToolError, err.Error())
 			recordContinuationToolObservation(ctx, t.toolObservationForInput(argumentsInJSON, structuredInput, "", err))
 			if errors.Is(err, ErrToolPermissionRefused) {

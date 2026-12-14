@@ -1,5 +1,5 @@
 import {
-    GetWindowStyle, GetNotesMaxLogLines, GetNotesColumnWidths, SetNotesColumnWidths, GetFile,
+    GetWindowStyle, GetNotesMaxLogLines, GetNotesColumnWidths, SetNotesColumnWidths, GetFile, GetFileForContext, GetImage, GetImageForContext, GetImageForWindow,
     GetGitStatus, GetGitBrowserLink, GetGitBranchDiffFiles, GetGitDiff, GetGitDiffAgainstBranch,
     GetGitRefInfo, GetGitWorktreeInfo, GetGitFileHistory,
     RefreshGitStatus, SetGitStatusWatch, StageGitFile, StageAllGitFiles, UnstageGitFile, RunGitAction, ConfirmGitPush,
@@ -12,10 +12,10 @@ import {
     GetNotesContext, GetNotesHost, GetNotesFilesSnapshot, GetFileForWindow, GetFileMetaMarkdownForWindow,
     GetCurrentProjectForWindow, ResolveFilePathForWindow,
     OpenNotesDocumentWindow, OpenNotesDocumentWindowForWindow,
-    SaveFile, SaveFileForWindow, SaveBinaryFile, SaveBinaryFileForWindow,
-    DeleteFile, DeleteFileForWindow, RenameFile, RenameFileForWindow,
+    SaveFile, SaveFileForContext, SaveFileForWindow, SaveBinaryFile, SaveBinaryFileForContext, SaveBinaryFileForWindow,
+    DeleteFile, DeleteFileForContext, DeleteFileForWindow, RenameFile, RenameFileForContext, RenameFileForWindow,
     RunNote, RunNoteForWindow, RunFunction, RunFunctionForWindow, StopNote, SendIpc, SendToTerminal, WatchNotesFiles, WatchNotesFilesForWindow,
-    BeginNotesDocumentMove, CompleteNotesDocumentMove, CancelNotesDocumentMove,
+    BeginNotesDocumentMove, BeginNotesDocumentMoveForContext, CompleteNotesDocumentMove, CancelNotesDocumentMove,
     GetNotesOpenTabs, SetNotesOpenTabs,
     GetLanguageDescriptions, GetAllLanguageDescriptions, TerminalCopyImageDataURL,
     ResolveFilePath, GetHyperlinkMenuActions, RunHyperlinkMenuAction,
@@ -29,14 +29,14 @@ import {
     ListAIPromptLogs,
     ListAIStreamBlocks, GetAIStreamBlockContent, GetAISessionPrompt, ListAILiveStreamBlocks,
     GetAIToolsList, SetAIToolSubagentAllowed, SetAIToolState, ShowAIToolStateMenu, ShowAIToolSubagentMenu, ResolveAIToolPermission, PromptAIToolPermissionReason, GetAIMcpServers, SetAIMcpServerEnabled, ClearAISessionHistory, ClearAILog,
-    ResolveNotesLspLanguage, NotesLspAvailableForRuntime, NotesRecentFiles, NotesRecentFilesForWindow,
-    ResolveNoteLocation, ResolveNoteLocationForWindow, ComposeNoteLocationPath,
-    NotesHistoryPreviousPosition, NotesHistoryPreviousPositionForWindow, NotesHistoryNextPosition, NotesHistoryNextPositionForWindow,
-    NotesHistoryAddPosition, NotesHistoryAddPositionForWindow, NotesHistoryCurrentPosition, NotesHistoryCurrentPositionForWindow,
+    ResolveNotesLspLanguage, NotesLspAvailableForRuntime, NotesRecentFiles, NotesRecentFilesForWindow, NotesRecentFilesForContext,
+    ResolveNoteLocation, ResolveNoteLocationForContext, ResolveNoteLocationForWindow, ComposeNoteLocationPath, NotesFileExistsForContext,
+    NotesHistoryPreviousPosition, NotesHistoryPreviousPositionForWindow, NotesHistoryPreviousPositionForContext, NotesHistoryNextPosition, NotesHistoryNextPositionForWindow, NotesHistoryNextPositionForContext,
+    NotesHistoryAddPosition, NotesHistoryAddPositionForWindow, NotesHistoryAddPositionForContext, NotesHistoryCurrentPosition, NotesHistoryCurrentPositionForWindow, NotesHistoryCurrentPositionForContext,
     NotesGrepStream, NotesGrepStreamForWindow, CancelNotesGrepForWindow,
-    GetProjectCache, GetProjectCacheForWindow, SetProjectCache, SetProjectCacheForWindow,
+    GetProjectCache, GetProjectCacheForWindow, GetProjectCacheForContext, SetProjectCache, SetProjectCacheForWindow, SetProjectCacheForContext,
     GetNotesFindFieldValues, AddNotesFindFieldValue,
-    GetDocumentCache, GetDocumentCacheForWindow, SetDocumentCache, SetDocumentCacheForWindow,
+    GetDocumentCache, GetDocumentCacheForWindow, GetDocumentCacheForContext, SetDocumentCache, SetDocumentCacheForWindow, SetDocumentCacheForContext,
     FormatCodeBlock, FormatCodeBlockForWindow, FormatNotesContent, FormatNotesContentForWindow, CompleteSyntax,
     NotesLspOpenDocument, NotesLspOpenDocumentForWindow, NotesLspChangeDocument, NotesLspChangeDocumentForWindow,
     NotesLspSaveDocument, NotesLspSaveDocumentForWindow, NotesLspCloseDocument, NotesLspCloseDocumentForWindow,
@@ -63,7 +63,7 @@ import { createHyperlinkTooltip } from './hyperlink-tooltip';
 import { captureRenderedElement, captureRenderedElements, createRenderedSelectionCopier } from './copy-formatted';
 import { attachVimMode } from './vim-mode';
 import { attachSpellCheck, createSpellCheckEngine } from './spellcheck';
-import { createNotesDocument, createNotesDocumentRegistry, notesDocumentKey } from './notes_document';
+import { createNotesDocument, createNotesDocumentRegistry, isRemoteNotesPath, notesDocumentKey, notesDocumentPath } from './notes_document';
 import { normaliseLineEndings } from './notes_document_buffer.js';
 import {
     LSP_CHANGE_DEBOUNCE_MS,
@@ -133,34 +133,34 @@ function isNotesWindowEvent(payload) {
     return windowID === String(detachedNotesWindow?.id || 'main');
 }
 
-function getNotesFile(path) {
+function getNotesFile(path, context = null) {
     return detachedNotesWindow
         ? GetFileForWindow(detachedNotesWindow.id, path)
-        : GetFile(path);
+        : context ? GetFileForContext(path, context) : GetFile(path);
 }
 
-function saveNotesFile(path, contents, projectPath = '') {
+function saveNotesFile(path, contents, projectPath = '', context = null) {
     return detachedNotesWindow
         ? SaveFileForWindow(detachedNotesWindow.id, path, contents)
-        : SaveFile(path, contents, projectPath);
+        : context ? SaveFileForContext(path, contents, projectPath, context) : SaveFile(path, contents, projectPath);
 }
 
-function saveNotesBinaryFile(path, contents) {
+function saveNotesBinaryFile(path, contents, context = null) {
     return detachedNotesWindow
         ? SaveBinaryFileForWindow(detachedNotesWindow.id, path, contents)
-        : SaveBinaryFile(path, contents);
+        : context ? SaveBinaryFileForContext(path, contents, context) : SaveBinaryFile(path, contents);
 }
 
-function deleteNotesFile(path) {
+function deleteNotesFile(path, context = null) {
     return detachedNotesWindow
         ? DeleteFileForWindow(detachedNotesWindow.id, path)
-        : DeleteFile(path);
+        : context ? DeleteFileForContext(path, context) : DeleteFile(path);
 }
 
-function renameNotesFile(oldPath, newPath) {
+function renameNotesFile(oldPath, newPath, context = null) {
     return detachedNotesWindow
         ? RenameFileForWindow(detachedNotesWindow.id, oldPath, newPath)
-        : RenameFile(oldPath, newPath);
+        : context ? RenameFileForContext(oldPath, newPath, context) : RenameFile(oldPath, newPath);
 }
 
 function resolveNotesFilePath(path) {
@@ -187,30 +187,36 @@ function printNotesWindow() {
 
 function createNotesLspApi() {
     const pathAware = (method) => (...args) => {
+        requireLocalNotesDocument('Language services');
+        const doc = activeNotesDocument;
         if (!detachedNotesWindow) {
             return method(...args);
         }
         return resolveNotesFilePath(args[0]).then((filePath) => {
+            if (doc !== activeNotesDocument) {
+                throw new Error('Notes document changed');
+            }
             if (!filePath) {
                 throw new Error(`Failed to resolve Notes LSP path: ${args[0]}`);
             }
             return method(filePath, ...args.slice(1));
         });
     };
-    const windowAware = (method, methodForWindow) => (...args) => (
-        detachedNotesWindow
+    const windowAware = (method, methodForWindow, cleanup = false) => (...args) => {
+        if (!cleanup) requireLocalNotesDocument('Language services');
+        return detachedNotesWindow
             ? methodForWindow(detachedNotesWindow.id, ...args)
-            : method(...args)
-    );
+            : method(...args);
+    };
 
     return {
         NotesLspOpenDocument: windowAware(NotesLspOpenDocument, NotesLspOpenDocumentForWindow),
         NotesLspChangeDocument: windowAware(NotesLspChangeDocument, NotesLspChangeDocumentForWindow),
         NotesLspSaveDocument: windowAware(NotesLspSaveDocument, NotesLspSaveDocumentForWindow),
-        NotesLspCloseDocument: windowAware(NotesLspCloseDocument, NotesLspCloseDocumentForWindow),
+        NotesLspCloseDocument: windowAware(NotesLspCloseDocument, NotesLspCloseDocumentForWindow, true),
         NotesTyposOpenDocument: windowAware(NotesTyposOpenDocument, NotesTyposOpenDocumentForWindow),
         NotesTyposChangeDocument: windowAware(NotesTyposChangeDocument, NotesTyposChangeDocumentForWindow),
-        NotesTyposCloseDocument: windowAware(NotesTyposCloseDocument, NotesTyposCloseDocumentForWindow),
+        NotesTyposCloseDocument: windowAware(NotesTyposCloseDocument, NotesTyposCloseDocumentForWindow, true),
         NotesLspApplyCodeAction: pathAware(NotesLspApplyCodeAction),
         NotesLspCodeActions: pathAware(NotesLspCodeActions),
         NotesLspCodeLens: pathAware(NotesLspCodeLens),
@@ -234,21 +240,32 @@ function createNotesLspApi() {
 
 const notesLspApi = createNotesLspApi();
 
+function requireLocalNotesDocument(service) {
+    if (activeNotesDocument?.context?.remoteLocation) {
+        throw new Error(`${service} is unavailable in remote Notes`);
+    }
+}
+
 const notesExecutionApi = {
-    runNote: (...args) => detachedNotesWindow
-        ? RunNoteForWindow(detachedNotesWindow.id, ...args)
-        : RunNote(...args),
-    runFunction: (...args) => detachedNotesWindow
-        ? RunFunctionForWindow(detachedNotesWindow.id, ...args)
-        : RunFunction(...args),
-    formatCodeBlock: (...args) => detachedNotesWindow
-        ? FormatCodeBlockForWindow(detachedNotesWindow.id, ...args)
-        : FormatCodeBlock(...args),
-    formatNotesContent: (...args) => detachedNotesWindow
-        ? FormatNotesContentForWindow(detachedNotesWindow.id, ...args)
-        : FormatNotesContent(...args),
+    runNote: (...args) => {
+        requireLocalNotesDocument('Code execution');
+        return detachedNotesWindow ? RunNoteForWindow(detachedNotesWindow.id, ...args) : RunNote(...args);
+    },
+    runFunction: (...args) => {
+        requireLocalNotesDocument('Code execution');
+        return detachedNotesWindow ? RunFunctionForWindow(detachedNotesWindow.id, ...args) : RunFunction(...args);
+    },
+    formatCodeBlock: (...args) => {
+        requireLocalNotesDocument('Formatting');
+        return detachedNotesWindow ? FormatCodeBlockForWindow(detachedNotesWindow.id, ...args) : FormatCodeBlock(...args);
+    },
+    formatNotesContent: (...args) => {
+        requireLocalNotesDocument('Formatting');
+        return detachedNotesWindow ? FormatNotesContentForWindow(detachedNotesWindow.id, ...args) : FormatNotesContent(...args);
+    },
     stopNote: (...args) => StopNote(...args),
     sendToTerminal: (...args) => {
+        requireLocalNotesDocument('Sending code to the terminal');
         if (detachedNotesWindow) {
             throw new Error('Sending code to the main window terminal is unavailable from a detached Notes window');
         }
@@ -257,49 +274,77 @@ const notesExecutionApi = {
 };
 
 const notesGrepApi = {
-    start: (requestID, query, options) => (
-        NotesGrepStreamForWindow(String(notesRunWindowID), requestID, query, options)
-    ),
+    start: (requestID, query, options) => {
+        if (requestedFileContext?.remoteLocation) {
+            throw new Error('Search is unavailable in remote Notes');
+        }
+        return NotesGrepStreamForWindow(String(notesRunWindowID), requestID, query, options);
+    },
     cancel: (requestID) => CancelNotesGrepForWindow(String(notesRunWindowID), requestID),
 };
 
 const notesHistoryApi = {
-    recentFiles: () => detachedNotesWindow
+    recentFiles: (context = requestedFileContext) => context
+        ? NotesRecentFilesForContext(context)
+        : detachedNotesWindow
         ? NotesRecentFilesForWindow(detachedNotesWindow.id)
         : NotesRecentFiles(),
-    addPosition: (...args) => detachedNotesWindow
-        ? NotesHistoryAddPositionForWindow(detachedNotesWindow.id, ...args)
-        : NotesHistoryAddPosition(...args),
-    currentPosition: () => detachedNotesWindow
+    addPosition: (file, line, context = requestedFileContext) => context
+        ? NotesHistoryAddPositionForContext(context, file, line)
+        : detachedNotesWindow ? NotesHistoryAddPositionForWindow(detachedNotesWindow.id, file, line) : NotesHistoryAddPosition(file, line),
+    currentPosition: (context = requestedFileContext) => context
+        ? NotesHistoryCurrentPositionForContext(context)
+        : detachedNotesWindow
         ? NotesHistoryCurrentPositionForWindow(detachedNotesWindow.id)
         : NotesHistoryCurrentPosition(),
-    previousPosition: () => detachedNotesWindow
+    previousPosition: (context = requestedFileContext) => context
+        ? NotesHistoryPreviousPositionForContext(context)
+        : detachedNotesWindow
         ? NotesHistoryPreviousPositionForWindow(detachedNotesWindow.id)
         : NotesHistoryPreviousPosition(),
-    nextPosition: () => detachedNotesWindow
+    nextPosition: (context = requestedFileContext) => context
+        ? NotesHistoryNextPositionForContext(context)
+        : detachedNotesWindow
         ? NotesHistoryNextPositionForWindow(detachedNotesWindow.id)
         : NotesHistoryNextPosition(),
 };
 
 const notesCacheApi = {
-    getProject: () => detachedNotesWindow
+    getProject: (context = requestedFileContext) => context
+        ? GetProjectCacheForContext(context)
+        : detachedNotesWindow
         ? GetProjectCacheForWindow(detachedNotesWindow.id)
         : GetProjectCache(),
-    setProject: (...args) => detachedNotesWindow
-        ? SetProjectCacheForWindow(detachedNotesWindow.id, ...args)
-        : SetProjectCache(...args),
-    getDocument: (...args) => detachedNotesWindow
-        ? GetDocumentCacheForWindow(detachedNotesWindow.id, ...args)
-        : GetDocumentCache(...args),
-    setDocument: (...args) => detachedNotesWindow
-        ? SetDocumentCacheForWindow(detachedNotesWindow.id, ...args)
-        : SetDocumentCache(...args),
+    setProject: (value, context = requestedFileContext) => context
+        ? SetProjectCacheForContext(context, value)
+        : detachedNotesWindow ? SetProjectCacheForWindow(detachedNotesWindow.id, value) : SetProjectCache(value),
+    getDocument: (file, context = activeNotesDocument?.context) => context
+        ? GetDocumentCacheForContext(context, file)
+        : detachedNotesWindow ? GetDocumentCacheForWindow(detachedNotesWindow.id, file) : GetDocumentCache(file),
+    setDocument: (file, value, context = activeNotesDocument?.context) => context
+        ? SetDocumentCacheForContext(context, file, value)
+        : detachedNotesWindow ? SetDocumentCacheForWindow(detachedNotesWindow.id, file, value) : SetDocumentCache(file, value),
 };
 
-function resolveNotesLocation(path) {
+function resolveNotesLocation(path, context = null) {
     return detachedNotesWindow
         ? ResolveNoteLocationForWindow(detachedNotesWindow.id, path)
-        : ResolveNoteLocation(path);
+        : context ? ResolveNoteLocationForContext(path, context) : ResolveNoteLocation(path);
+}
+
+function captureNotesMutationContext() {
+    const request = detachedNotesWindow ? Promise.resolve(detachedNotesWindow.context) : GetNotesContext();
+    return Promise.resolve(request).then(
+        (context) => ({ context: context ? { ...context } : null }),
+        (error) => ({ error }),
+    );
+}
+
+async function notesMutationContext(captured) {
+    const result = await captured;
+    if (result?.error) throw result.error;
+    if (!result?.context) throw new Error('Notes context is unavailable');
+    return result.context;
 }
 
 // Maximum file size (in KB) for the JSON/YAML structured View mode. Files above
@@ -923,6 +968,7 @@ const state = {
     viewMode: 'viewer',
     renamingFile: null,
     renamingFolder: false,
+    filePromptContext: null,
     historyPositionTimer: null,
     pendingNewFile: null,
     textPromptHandler: null,
@@ -932,6 +978,7 @@ const state = {
     gitWorktreePrompt: null,
     gitBranchPromptHandler: null,
     deletingFile: null,
+    deleteContext: null,
     deleteConfirmAction: null,
     findDocOptions: {
         caseSensitive: false,
@@ -1135,7 +1182,8 @@ function syncWatchedNotesFiles() {
     notesWatchSyncQueued = true;
     queueMicrotask(() => {
         notesWatchSyncQueued = false;
-        const files = notesDocuments.list().map(({ key, path, project }) => ({ key, path, project }));
+        const files = notesDocuments.list().filter((doc) => !doc.unavailable)
+            .map(({ key, path, project, context }) => ({ key, path, project, context }));
         const request = detachedNotesWindow
             ? WatchNotesFilesForWindow(detachedNotesWindow.id, ++notesWatchGeneration, files)
             : WatchNotesFiles(++notesWatchGeneration, files);
@@ -1171,7 +1219,7 @@ function saveNotesOpenTabs() {
             const docs = view.tabs.map(findNotesDocument).filter(Boolean);
             return {
                 id: view.id,
-                tabs: docs.map(({ path, project }) => ({ path, project })),
+                tabs: docs.map(({ path, project, context }) => ({ path, project, context })),
                 active: Math.max(0, docs.indexOf(notesViewDocument(view))),
             };
         });
@@ -1185,8 +1233,14 @@ function saveNotesOpenTabs() {
             return;
         }
         notesTabsLastSaved = saved;
-        Promise.resolve(SetNotesOpenTabs(workspace, layout)).catch((err) => {
+        Promise.resolve(SetNotesOpenTabs(workspace, layout)).then((accepted) => {
+            if (!accepted && notesTabsWorkspace === workspace && state.currentWorkspaceName === workspace) {
+                notesTabsLastSaved = '';
+                notifyTerminal('Failed to save open Notes tabs', 'warn');
+            }
+        }).catch((err) => {
             notesTabsLastSaved = '';
+            notifyTerminal('Failed to save open Notes tabs', 'warn');
             console.error('Failed to save open notes tabs:', err);
         });
     });
@@ -1196,10 +1250,12 @@ function savedNotesViews(saved) {
     return (Array.isArray(saved?.views) ? saved.views : [])
         .map((view) => ({
             id: String(view?.id || ''),
-            files: Array.isArray(view?.files) ? view.files.filter(Boolean) : [],
+            tabs: Array.isArray(view?.tabs) && view.tabs.length
+                ? view.tabs.filter((tab) => tab?.path)
+                : (Array.isArray(view?.files) ? view.files.filter(Boolean).map((path) => ({ path })) : []),
             active: Number(view?.active) || 0,
         }))
-        .filter((view) => view.files.length > 0);
+        .filter((view) => view.tabs.length > 0);
 }
 
 function hasSavedNotesTabs(saved) {
@@ -1242,7 +1298,8 @@ async function restoreNotesOpenTabs(saved, { loadActive = true, isCurrent = () =
     if (savedViews.length === 0) {
         return false;
     }
-    const project = await getNotesCurrentProject();
+    const context = detachedNotesWindow?.context || await GetNotesContext();
+    const project = detachedNotesWindow ? await getNotesCurrentProject() : context.projectRoot || '';
     if (!isCurrent()) {
         return true;
     }
@@ -1258,12 +1315,31 @@ async function restoreNotesOpenTabs(saved, { loadActive = true, isCurrent = () =
             bindNotesView(view);
         }
         ids.set(savedView.id, view.id);
-        const keys = savedView.files.map((path) => notesDocuments.open(path, { project }).key);
+        const docs = savedView.tabs.map((tab) => {
+            if (!tab.remoteHost) {
+                const localContext = context.remoteLocation
+                    ? { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' }
+                    : context;
+                return notesDocuments.open(tab.path, { project, context: localContext });
+            }
+            const available = Boolean(context.remoteLocation) && Boolean(tab.remoteIdentity)
+                && context.remoteHost === tab.remoteHost && context.remoteIdentity === tab.remoteIdentity;
+            const remoteContext = {
+                ...context, projectRoot: tab.project || '', remoteHome: tab.remoteHome || '',
+                remoteHost: tab.remoteHost, remoteIdentity: tab.remoteIdentity || '',
+                remoteLocation: available ? context.remoteLocation : `unavailable:${tab.remoteIdentity || tab.remoteHost}`,
+            };
+            return notesDocuments.open(tab.path, {
+                project: tab.project || '', location: remoteContext.remoteLocation,
+                context: remoteContext, unavailable: !available,
+            });
+        });
+        const keys = docs.map((doc) => doc.key);
         keys.forEach((key) => view.addTab(key));
         if (view !== base) {
             view.shownDocumentKey = keys[savedView.active] || keys[0];
         }
-        return { view, active: savedView.files[savedView.active] || savedView.files[0] };
+        return { view, active: docs[savedView.active] || docs[0] };
     });
     if (tree) {
         notesLayout = renameLayoutViews(tree, ids);
@@ -1274,25 +1350,62 @@ async function restoreNotesOpenTabs(saved, { loadActive = true, isCurrent = () =
     if (!loadActive) {
         return true;
     }
-    for (const { view } of restored) {
-        if (view !== base) {
+    for (const { view, active } of restored) {
+        if (view !== base && !active.unavailable) {
             await focusNotesView(view);
             if (!isCurrent()) {
                 return true;
             }
         }
     }
-    const { active } = restored.find(({ view }) => view === base);
+    let { active } = restored.find(({ view }) => view === base);
+    if (active.unavailable) {
+        notifyTerminal(`Remote note ${active.path} is unavailable until a connection to ${active.context.remoteHost} is available`, 'warn');
+        active = restored.find(({ view }) => view === base).view.tabs
+            .map(findNotesDocument).find((doc) => doc && !doc.unavailable) || null;
+        if (!active && base !== focusedView()) {
+            await focusNotesView(base, '');
+        } else if (!active && state.currentFile && !base.tabs.includes(activeNotesDocument.key)) {
+            if (state.dirty && !savesNotesDocumentAutomatically(activeNotesDocument)) {
+                base.addTab(activeNotesDocument.key);
+                renderNotesTabs(base);
+            } else {
+                if (state.dirty && !await saveFile()) return true;
+                await showNoNotesDocument();
+            }
+        }
+    }
+    if (!active) return true;
     if (base !== focusedView()) {
-        await focusNotesView(base, notesDocuments.get(active, project)?.key);
+        await focusNotesView(base, active.key);
     } else {
-        await loadFile(active);
+        await loadFile(active.path, { document: active });
     }
     return true;
 }
 
-function activateNotesDocument(path, { project = '' } = {}) {
-    const next = notesDocuments.open(path, { project });
+function bindUnavailableNotesDocuments(context) {
+    if (!context?.remoteLocation || !context.remoteHost || !context.remoteIdentity) return;
+    let changed = false;
+    for (const doc of notesDocuments.list()) {
+        if (!doc.unavailable || doc.context.remoteHost !== context.remoteHost
+            || !doc.context.remoteIdentity || doc.context.remoteIdentity !== context.remoteIdentity) continue;
+        const roots = { ...context, projectRoot: doc.project, remoteHome: doc.context.remoteHome };
+        const bound = notesDocuments.open(doc.path, {
+            project: doc.project, location: roots.remoteLocation, context: roots,
+        });
+        for (const view of notesViewList()) view.renameDocument(doc.key, bound.key);
+        notesDocuments.close(doc);
+        changed = true;
+    }
+    if (changed) {
+        syncWatchedNotesFiles();
+        renderAllNotesTabs();
+    }
+}
+
+function activateNotesDocument(path, { project = '', location = '', context = null } = {}) {
+    const next = notesDocuments.open(path, { project, location, context });
     syncWatchedNotesFiles();
     if (next !== activeNotesDocument) {
         setActiveNotesDocument(next);
@@ -1384,7 +1497,7 @@ function releaseNotesDocument(doc, { syncWatchedFiles = true } = {}) {
 }
 
 function isNotesDocumentOpen(doc) {
-    return Boolean(doc) && notesDocuments.get(doc.path, doc.project) === doc;
+    return Boolean(doc) && notesDocuments.get(doc.path, doc.project, doc.location, doc.context) === doc;
 }
 
 function closeActiveNotesDocument() {
@@ -1428,9 +1541,13 @@ function renderNotesTabs(view) {
         tab.dataset.conflicted = String(doc.conflicted === true);
         tab.dataset.deleted = String(doc.deleted === true);
         tab.title = doc.path;
+        if (doc.unavailable) {
+            tab.dataset.unavailable = 'true';
+            tab.setAttribute('aria-label', `${name}, waiting for ${doc.context.remoteHost}`);
+        }
         const label = document.createElement('span');
         label.className = 'notes-doc-tab-name';
-        label.textContent = name;
+        label.textContent = doc.unavailable ? `${name} (offline)` : name;
         tab.append(label);
 
         const close = document.createElement('button');
@@ -1558,7 +1675,7 @@ function isNotesPathMutating(path) {
 async function reloadShownNotesDocument(doc) {
     let result = null;
     try {
-        result = await getNotesFile(doc.path);
+        result = await getNotesFile(doc.path, doc.context);
     } catch (err) {
         console.error(err);
         return;
@@ -1592,7 +1709,7 @@ async function handleNotesDocumentChangedOnDisk(doc) {
     }
     let result = null;
     try {
-        result = await getNotesFile(doc.path);
+        result = await getNotesFile(doc.path, doc.context);
     } catch (err) {
         console.error(err);
     }
@@ -1632,7 +1749,7 @@ async function activateNotesTab(view, key) {
     }
     const doc = findNotesDocument(key);
     if (doc && doc !== activeNotesDocument) {
-        await loadFile(doc.path);
+        await loadFile(doc.path, { document: doc });
     }
 }
 
@@ -1684,7 +1801,7 @@ async function closeNotesTab(view, key, { discard = false, moving = false } = {}
         return;
     }
     if (neighbour) {
-        await loadFile(neighbour.path);
+        await loadFile(neighbour.path, { document: neighbour });
     } else {
         await showNoNotesDocument();
         await closeDetachedNotesWindowIfEmpty();
@@ -1704,7 +1821,8 @@ async function closeDetachedNotesWindowIfEmpty() {
 
 EventsOn('notesDocumentMoveCommitted', async (event) => {
     if (event?.sourceWindowID !== String(detachedNotesWindow?.id || 'main')) return;
-    const doc = notesDocuments.get(event.path, event.project);
+    const doc = notesDocuments.list().find((candidate) =>
+        candidate.key === notesDocumentKey(event.path, event.project, event.location, candidate.context));
     const view = doc && [...notesViews.values()].find((notesView) => notesView.tabs.includes(doc.key));
     try {
         if (doc && view) {
@@ -1731,7 +1849,7 @@ function rememberClosedNotesTab(doc) {
     if (index >= 0) {
         closedNotesTabs.splice(index, 1);
     }
-    closedNotesTabs.push({ key: doc.key, path: doc.path });
+    closedNotesTabs.push({ key: doc.key, path: doc.path, project: doc.project, context: doc.context, unavailable: doc.unavailable });
     if (closedNotesTabs.length > MAX_CLOSED_NOTES_TABS) {
         closedNotesTabs.shift();
     }
@@ -1743,7 +1861,21 @@ async function reopenClosedNotesTab() {
     while (closedNotesTabs.length > 0) {
         const entry = closedNotesTabs.pop();
         if (!focusedView().tabs.includes(entry.key)) {
-            await loadFile(entry.path);
+            let doc = entry;
+            if (entry.unavailable) {
+                doc = notesDocuments.open(entry.path, {
+                    ...entry, location: entry.context.remoteLocation,
+                });
+                focusedView().addTab(doc.key);
+                bindUnavailableNotesDocuments(requestedFileContext);
+                if (requestedFileContext?.remoteLocation && requestedFileContext?.remoteIdentity
+                    && requestedFileContext.remoteHost === entry.context.remoteHost
+                    && requestedFileContext?.remoteIdentity === entry.context.remoteIdentity) {
+                    doc = notesDocuments.get(entry.path, entry.project, requestedFileContext.remoteLocation, entry.context) || doc;
+                }
+                renderNotesTabs(focusedView());
+            }
+            await loadFile(entry.path, { document: doc });
             return;
         }
     }
@@ -1857,6 +1989,11 @@ async function focusNotesView(view, key = view.shownDocumentKey) {
     if (!notesViews.has(view.id)) {
         return;
     }
+    const target = findNotesDocument(key);
+    if (target?.unavailable) {
+        notifyTerminal(`Remote note ${target.path} is unavailable until a connection to ${target.context.remoteHost} is available`, 'warn');
+        return;
+    }
     const previous = focusedView();
     if (view !== previous) {
         rememberShownDocumentState();
@@ -1873,7 +2010,7 @@ async function focusNotesView(view, key = view.shownDocumentKey) {
     }
     const doc = findNotesDocument(key);
     if (doc) {
-        await loadFile(doc.path, { keepUnsavedEdits: true });
+        await loadFile(doc.path, { keepUnsavedEdits: true, document: doc });
         // Focus moved on before the load finished; the view still shows the document.
         if (view !== focusedView() && !view.shownDocumentKey && notesViews.has(view.id)) {
             view.shownDocumentKey = doc.key;
@@ -1895,7 +2032,9 @@ async function closeEmptyNotesView(view) {
         const nextId = ['left', 'up', 'right', 'down']
             .map((side) => neighbourLayoutView(notesLayout, view.id, side))
             .find(Boolean) || layoutViewIds(notesLayout).find((id) => id !== view.id);
-        await focusNotesView(notesViews.get(nextId));
+        const next = notesViews.get(nextId);
+        const nextDocument = findNotesDocument(next.shownDocumentKey);
+        await focusNotesView(next, nextDocument?.unavailable ? '' : next.shownDocumentKey);
     }
     removeNotesView(view);
     return true;
@@ -1982,6 +2121,11 @@ function bindNotesViewFocus(view) {
         event.preventDefault();
         const key = tab.dataset.docKey;
         const splitWith = (direction) => async () => {
+            const doc = findNotesDocument(key);
+            if (doc?.unavailable) {
+                notifyTerminal(`Remote note ${doc.path} is unavailable until a connection to ${doc.context.remoteHost} is available`, 'warn');
+                return;
+            }
             if (view !== focusedView() || activeNotesDocument?.key !== key) {
                 await activateNotesTab(view, key);
             }
@@ -2016,12 +2160,13 @@ async function moveNotesDocumentToNewWindow(view, key) {
         }
         pane.inert = true;
         try {
-            await BeginNotesDocumentMove(
-                doc.path,
-                doc.project,
-                detachedNotesWindow?.id || 'main',
-                viewState ? JSON.stringify(viewState) : '',
-            );
+            const args = [doc.path, doc.project, detachedNotesWindow?.id || 'main',
+                viewState ? JSON.stringify(viewState) : ''];
+            if (doc.context) {
+                await BeginNotesDocumentMoveForContext(...args, doc.context);
+            } else {
+                await BeginNotesDocumentMove(...args);
+            }
         } catch (err) {
             pane.inert = false;
             notifyTerminal(`Failed to move document: ${err instanceof Error ? err.message : err}`, 'error');
@@ -2413,14 +2558,15 @@ function scheduleHistoryPosition(file, offset) {
         return;
     }
 
+    const doc = activeNotesDocument;
     const line = lineNumberAtOffset(getMainEditorValue(), offset);
     clearTimeout(state.historyPositionTimer);
     state.historyPositionTimer = setTimeout(() => {
         state.historyPositionTimer = null;
-        if (file !== state.currentFile || !['editor', 'swagger-edit', 'csv-edit'].includes(state.viewMode)) {
+        if (doc !== activeNotesDocument || file !== state.currentFile || !['editor', 'swagger-edit', 'csv-edit'].includes(state.viewMode)) {
             return;
         }
-        notesHistoryApi.addPosition(file, line).catch((err) => {
+        notesHistoryApi.addPosition(file, line, doc.context).catch((err) => {
             console.error('Failed to save Notes history position:', err);
         });
     }, 500);
@@ -2712,6 +2858,7 @@ function setHexSource(file, sourceType, sourceValue, options = {}) {
 }
 
 async function ensureHexDumpForCurrentFile() {
+    const targetDocument = activeNotesDocument;
     const targetFile = state.currentFile;
     if (!targetFile) {
         return false;
@@ -2727,14 +2874,14 @@ async function ensureHexDumpForCurrentFile() {
         }
 
         if (!state.hexLoadingPromise) {
-            state.hexLoadingPromise = getNotesFile(targetFile)
+            const loading = getNotesFile(targetFile, targetDocument.context)
                 .then((result) => {
                     if (!result || result.error) {
                         notifyTerminal(result && result.error ? result.error : 'Failed to load hex data', 'warn');
                         return false;
                     }
 
-                    if (state.currentFile !== targetFile) {
+                    if (activeNotesDocument !== targetDocument) {
                         return false;
                     }
 
@@ -2750,17 +2897,18 @@ async function ensureHexDumpForCurrentFile() {
                     return false;
                 })
                 .finally(() => {
-                    state.hexLoadingPromise = null;
+                    if (state.hexLoadingPromise === loading) state.hexLoadingPromise = null;
                 });
+            state.hexLoadingPromise = loading;
         }
 
         const loaded = await state.hexLoadingPromise;
-        if (!loaded) {
+        if (!loaded || activeNotesDocument !== targetDocument) {
             return false;
         }
     }
 
-    if (state.hexSourceFile !== targetFile || !state.hexSourceType) {
+    if (activeNotesDocument !== targetDocument || state.hexSourceFile !== targetFile || !state.hexSourceType) {
         return false;
     }
 
@@ -3758,13 +3906,30 @@ function insertFrontmatterCaption(container, present = state.currentFileType ===
 
 let markdownRenderSeq = 0;
 
+function setNotesMarkdown(container, markdown, doc) {
+    if (doc?.location) {
+        const renderer = new marked.Renderer();
+        renderer.image = () => '<span class="notes-remote-image-unavailable">Remote image unavailable</span>';
+        // Raw HTML could load img/srcset/CSS/media resources outside the
+        // captured document. Keep ordinary Markdown, but omit embedded HTML.
+        renderer.html = () => '';
+        container.innerHTML = marked.parse(markdown, { renderer });
+        return;
+    }
+    container.innerHTML = marked.parse(markdown);
+}
+
 // Renders a document's markdown body into a viewer container. Returns false
 // once isCurrent() fails after an await, leaving the container to the newer render.
 async function renderMarkdownPreview(container, doc, markdown, isCurrent, hasFrontmatter) {
-    container.innerHTML = marked.parse(markdown);
+    setNotesMarkdown(container, markdown, doc);
 
     // Apply common markdown processing
-    await processMarkdownContainer(container);
+    if (doc.location) {
+        await processMarkdownContainer(container, { mermaid: false });
+    } else {
+        await processMarkdownContainer(container);
+    }
     if (!isCurrent()) {
         return false;
     }
@@ -3843,7 +4008,7 @@ function renderMirroredNotesViews(doc) {
     for (const view of unfocusedNotesViewsShowing(doc)) {
         const { parts } = view;
         if (parts.htmlViewWrap?.dataset.active === 'true' && parts.htmlViewFrame) {
-            parts.htmlViewFrame.srcdoc = doc.buffer.getValue();
+            parts.htmlViewFrame.srcdoc = prepareNotesHtmlPreview(doc.buffer.getValue(), doc);
         }
         if (parts.previewWrap?.dataset.active !== 'true' || !parts.preview) {
             continue;
@@ -3862,9 +4027,13 @@ function renderHtmlView() {
     if (!elements.htmlViewFrame) {
         return;
     }
-
     // Sandboxed iframe without allow-scripts keeps inline/external JS disabled.
-    elements.htmlViewFrame.srcdoc = mainDocument.getValue();
+    elements.htmlViewFrame.srcdoc = prepareNotesHtmlPreview(mainDocument.getValue(), activeNotesDocument);
+}
+
+function prepareNotesHtmlPreview(html, doc) {
+    if (!doc?.location) return String(html || '');
+    return '<p>Remote HTML previews are unavailable until remote assets can be safely confined.</p>';
 }
 
 function getToCHeadingKey(level, text) {
@@ -4189,9 +4358,18 @@ async function refreshFileMetaMarkdown(file) {
         return;
     }
 
+    const doc = activeNotesDocument;
+    if (doc?.context?.remoteLocation) {
+        state.fileMetaMarkdown = '# Metadata is unavailable for remote Notes';
+        renderMetaView();
+        return;
+    }
     try {
-        state.fileMetaMarkdown = await getNotesFileMetaMarkdown(file);
+        const markdown = await getNotesFileMetaMarkdown(file);
+        if (doc !== activeNotesDocument) return;
+        state.fileMetaMarkdown = markdown;
     } catch (err) {
+        if (doc !== activeNotesDocument) return;
         state.fileMetaMarkdown = '';
         console.error(err);
     }
@@ -4812,7 +4990,13 @@ function getFormulaDependencies(formula, row, col, rowCount, colCount) {
     return refs;
 }
 
-async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, rows, cellId, file = state.currentFile) {
+async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, rows, cellId, file = state.currentFile, doc = activeNotesDocument) {
+    if (doc !== activeNotesDocument) {
+        return '#ERR Notes document changed';
+    }
+    if (doc.context?.remoteLocation) {
+        return '#ERR Code execution is unavailable in remote Notes';
+    }
     const block = findMarkdownFunctionCodeBlock(container, fnName);
     if (!block) {
         return '#ERR';
@@ -4822,7 +5006,7 @@ async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, row
 
     // Create a function executor for nested function calls
     const functionExecutor = async (nestedFnName, nestedFnArgs, nestedRow, nestedCol) => {
-        return runMarkdownTableFunction(container, nestedFnName, nestedFnArgs, nestedRow, nestedCol, rows, currentCellId, file);
+        return runMarkdownTableFunction(container, nestedFnName, nestedFnArgs, nestedRow, nestedCol, rows, currentCellId, file, doc);
     };
 
     // Resolve arguments with support for nested function calls
@@ -4832,6 +5016,9 @@ async function runMarkdownTableFunction(container, fnName, fnArgs, row, col, row
     const resolvedArgs = resolvedArgArrays.flatMap((arr) => arr);
 
     const runtime = await resolveRuntimeForFunctionLanguage(block.language);
+    if (doc !== activeNotesDocument) {
+        return '#ERR Notes document changed';
+    }
 
     try {
         const result = await notesExecutionApi.runFunction(file, fnName, currentCellId, block.code, resolvedArgs, runtime);
@@ -4872,6 +5059,7 @@ function unwrapTableCellLinks(cell) {
 }
 
 async function evaluateTableFormulasInPlace(container) {
+    const doc = activeNotesDocument;
     const file = state.currentFile;
     const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(String(navigator.userAgent || ''));
 
@@ -4885,6 +5073,7 @@ async function evaluateTableFormulasInPlace(container) {
 
     const tables = Array.from(container.querySelectorAll('table'));
     for (const table of tables) {
+        if (doc !== activeNotesDocument) return;
         // Build 2D array from DOM
         const rows = [];
         const headerRow = table.querySelector('thead tr');
@@ -4976,6 +5165,7 @@ async function evaluateTableFormulasInPlace(container) {
             .filter((ref) => (indegree.get(ref) || 0) === 0);
 
         while (ready.length > 0) {
+            if (doc !== activeNotesDocument) return;
             const batchRefs = ready.splice(0, ready.length);
             const batchTasks = batchRefs.map((ref) => formulaTaskMap.get(ref)).filter(Boolean);
 
@@ -4983,9 +5173,10 @@ async function evaluateTableFormulasInPlace(container) {
                 const { cell, row, col, val, ref } = task;
                 const fnCall = parseTableFunctionCall(val);
                 const content = fnCall
-                    ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file)
+                    ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file, doc)
                     : evaluateTableFormula(val, row, col, rows);
 
+                if (doc !== activeNotesDocument) return;
                 rows[row][col] = String(content ?? '');
                 cell.dataset.formula = val;
                 cell.innerHTML = `<span class="notes-table-cell-wrap"><span>${renderMarkdownTableCell(content)}</span><span class="notes-cellref">${ref}</span></span>`;
@@ -5016,11 +5207,13 @@ async function evaluateTableFormulasInPlace(container) {
         // Circular or unresolved dependencies fallback: evaluate remaining formulas best-effort.
         const remaining = formulaTasks.filter((task) => !computedRefs.has(task.ref));
         for (const task of remaining) {
+            if (doc !== activeNotesDocument) return;
             const { cell, row, col, val, ref } = task;
             const fnCall = parseTableFunctionCall(val);
             const content = fnCall
-                ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file)
+                ? await runMarkdownTableFunction(container, fnCall.fnName, fnCall.args, row, col, rows, ref, file, doc)
                 : evaluateTableFormula(val, row, col, rows);
+            if (doc !== activeNotesDocument) return;
             rows[row][col] = String(content ?? '');
             cell.dataset.formula = val;
             cell.innerHTML = `<span class="notes-table-cell-wrap"><span>${renderMarkdownTableCell(content)}</span><span class="notes-cellref">${ref}</span></span>`;
@@ -5208,6 +5401,15 @@ async function setupTableColumnResizing(container, wrapped, filename = state.cur
         return;
     }
 
+    const doc = activeNotesDocument;
+    const remoteContext = !viewNameOverride && filename === doc?.path ? doc.context : null;
+    if (remoteContext?.remoteLocation && !remoteContext.remoteIdentity) {
+        console.error('Cannot save remote table widths without a stable destination identity');
+        return;
+    }
+    const scopedFilename = remoteContext?.remoteLocation
+        ? `remote:${JSON.stringify([remoteContext.remoteIdentity, remoteContext.projectRoot || '', filename])}`
+        : filename;
     const viewName = viewNameOverride || (container === elements.preview
         ? 'view'
         : container === elements.jupyter
@@ -5236,7 +5438,7 @@ async function setupTableColumnResizing(container, wrapped, filename = state.cur
 
         const aiIdentity = getAITableIdentity(table);
         if (elements.aiOutput?.contains(table) && !aiIdentity) continue;
-        const widthFilename = aiIdentity?.document ?? filename;
+        const widthFilename = aiIdentity?.document ?? scopedFilename;
         const widthViewName = aiIdentity ? 'ai-panel' : viewName;
         const storedWidths = await GetNotesColumnWidths(widthFilename, widthViewName, headings, wrapped).catch(() => []);
         if (Array.isArray(storedWidths) && storedWidths.length > 0) {
@@ -6487,10 +6689,15 @@ function applyFormattedMainDocument(formatted, source) {
 // (e.g. goimports) first, then fall back to LSP formatting. Invoked explicitly
 // by cmd/ctrl+s "save and format" and editor context menu actions.
 async function formatMainEditor({ notifyOnError = false } = {}) {
+    const doc = activeNotesDocument;
     if (!state.currentFile) {
         return;
     }
     if (state.viewMode !== 'editor' && state.viewMode !== 'swagger-edit') {
+        return;
+    }
+    if (activeNotesDocument?.context?.remoteLocation) {
+        if (notifyOnError) notifyTerminal('Formatting is unavailable in remote Notes', 'warn');
         return;
     }
     if (!isCurrentFileLspEligible()) {
@@ -6502,6 +6709,7 @@ async function formatMainEditor({ notifyOnError = false } = {}) {
     // 1. Configured format command (e.g. goimports / ruff).
     try {
         const result = await notesExecutionApi.formatNotesContent(state.currentFile, content, state.editorLanguage || '');
+        if (doc !== activeNotesDocument) return;
         if (result && result.HasFormatter) {
             const err = typeof result.Err === 'string' ? result.Err : '';
             if (err) {
@@ -6529,6 +6737,11 @@ async function formatMainEditor({ notifyOnError = false } = {}) {
 // (e.g. goimports) first, then fall back to LSP formatting. Invoked explicitly
 // by cmd/ctrl+s "save and format" and LSP-mode toggle flows.
 async function formatJupyterBlock(blockId, { notifyOnError = false } = {}) {
+    const doc = activeNotesDocument;
+    if (activeNotesDocument?.context?.remoteLocation) {
+        if (notifyOnError) notifyTerminal('Formatting is unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) {
         return;
@@ -6543,6 +6756,7 @@ async function formatJupyterBlock(blockId, { notifyOnError = false } = {}) {
     // 1. Configured format command (snippet-aware, e.g. goimports / ruff).
     try {
         const result = await notesExecutionApi.formatCodeBlock(state.currentFile, blockId, content, block.runtime);
+        if (doc !== activeNotesDocument) return;
         if (result && result.HasFormatter) {
             const goErr = typeof result.Err === 'string' ? result.Err : '';
             if (goErr) {
@@ -6669,6 +6883,7 @@ function emitCurrentFileName() {
 }
 
 function currentProjectRelativeGitPath() {
+    if (activeNotesDocument?.context?.remoteLocation) return '';
     const currentFile = String(state.currentFile || '').replaceAll('\\', '/');
     if (currentFile.startsWith('$PROJECT/')) {
         return currentFile.slice('$PROJECT/'.length);
@@ -7104,7 +7319,7 @@ async function renderJupyterView() {
     
     const source = getMainEditorValue();
     const markdown = applyDocumentFrontmatter();
-    elements.jupyter.innerHTML = marked.parse(markdown);
+    setNotesMarkdown(elements.jupyter, markdown, doc);
     if (state.currentFileType === 'markdown') {
         markMarkdownRunSourceBlocks(elements.jupyter, markdown, source.length - markdown.length, source);
     }
@@ -7841,6 +8056,10 @@ function convertToJupyterCodeBlocks() {
 }
 
 async function runCodeBlockInNotes(blockId) {
+    if (activeNotesDocument?.context?.remoteLocation) {
+        notifyTerminal('Code execution is unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
     
@@ -7929,6 +8148,11 @@ async function runCodeBlockInTerminal(blockId) {
 }
 
 async function toggleLspModeForBlock(blockId) {
+    const doc = activeNotesDocument;
+    if (activeNotesDocument?.context?.remoteLocation) {
+        notifyTerminal('Language services are unavailable in remote Notes', 'warn');
+        return;
+    }
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
 
@@ -7947,6 +8171,7 @@ async function toggleLspModeForBlock(blockId) {
         
         try {
             const result = await notesExecutionApi.formatCodeBlock(state.currentFile, blockId, block.currentContent, block.runtime);
+            if (doc !== activeNotesDocument) return;
             const goErr = typeof result?.Err === 'string' ? result.Err : '';
 
             if (goErr) {
@@ -8036,9 +8261,10 @@ async function toggleLspModeForBlock(blockId) {
 }
 
 async function persistJupyterBlockState(blockId) {
+    const doc = activeNotesDocument;
     try {
-        const docCache = await notesCacheApi.getDocument(state.currentFile);
-        if (!docCache) return;
+        const docCache = await notesCacheApi.getDocument(doc.path, doc.context);
+        if (!docCache || doc !== activeNotesDocument) return;
 
         if (!docCache.jupyterBlockState) {
             docCache.jupyterBlockState = {};
@@ -8052,13 +8278,14 @@ async function persistJupyterBlockState(blockId) {
             };
         }
 
-        await notesCacheApi.setDocument(state.currentFile, docCache);
+        await notesCacheApi.setDocument(doc.path, docCache, doc.context);
     } catch (err) {
         console.error('Error persisting code block state:', err);
     }
 }
 
 async function restoreJupyterBlockState(blockId) {
+    const doc = activeNotesDocument;
     const block = state.jupyterCodeBlocks[blockId];
     if (!block) return;
 
@@ -8069,7 +8296,8 @@ async function restoreJupyterBlockState(blockId) {
     // saved state means we fall back to the LSP-availability default below.
     let savedLspMode = null;
     try {
-        const docCache = await notesCacheApi.getDocument(state.currentFile);
+        const docCache = await notesCacheApi.getDocument(doc.path, doc.context);
+        if (doc !== activeNotesDocument) return;
         const savedState = docCache?.jupyterBlockState?.[blockId];
         if (savedState) {
             if (typeof savedState.lspMode === 'boolean') {
@@ -8086,6 +8314,11 @@ async function restoreJupyterBlockState(blockId) {
     } catch (err) {
         console.error('Error restoring code block state:', err);
     }
+    if (doc !== activeNotesDocument) return;
+    if (doc.context?.remoteLocation) {
+        if (lspBtn) lspBtn.style.display = 'none';
+        return;
+    }
 
     // Determine whether an LSP server is available for this runtime. When none
     // is available, hide the LSP button entirely. When one is available, enable
@@ -8097,7 +8330,7 @@ async function restoreJupyterBlockState(blockId) {
         console.error('LSP availability check failed:', err);
     }
 
-    if (!lspBtn) return;
+    if (!lspBtn || doc !== activeNotesDocument) return;
 
     if (!lspAvailable) {
         lspBtn.style.display = 'none';
@@ -8119,7 +8352,12 @@ let fileIndexRefreshQueued = false;
 let fileIndexRoots = new Map();
 
 function normalizeFileIndexRoot(path) {
-    return String(path || '').replaceAll('\\', '/').replace(/\/+$/, '');
+    const root = String(path || '').replaceAll('\\', '/');
+    return root === '/' ? root : root.replace(/\/+$/, '');
+}
+
+function fileIndexRootKey(root, location = '') {
+    return `${location}\0${normalizeFileIndexRoot(root)}`;
 }
 
 function indexedFileList(context, roots) {
@@ -8127,7 +8365,8 @@ function indexedFileList(context, roots) {
     for (const [field, prefix, recursive] of [
         ['globalNotes', '$GLOBAL', false], ['userNotes', '$NOTES', false], ['projectRoot', '$PROJECT', true],
     ]) {
-        const snapshot = roots.get(normalizeFileIndexRoot(context[field]));
+        const location = field === 'projectRoot' ? context.remoteLocation || '' : '';
+        const snapshot = roots.get(fileIndexRootKey(context[field], location));
         if (!snapshot) continue;
         for (const path of snapshot.files || []) {
             if (recursive || !/[\\/]/.test(path)) files.push(`${prefix}/${path}`);
@@ -8183,7 +8422,7 @@ async function refreshFiles(options = {}) {
         requestedFileContext = context;
         state.currentProjectRoot = context.projectRoot || '';
         const workspaceName = context.groupName || '';
-        const workspaceKey = `${String(state.currentProjectRoot || '')}::${String(workspaceName || '')}`;
+        const workspaceKey = `${String(context.remoteIdentity || '')}::${String(state.currentProjectRoot || '')}::${String(workspaceName || '')}`;
         const workspaceChanged = previousWorkspaceKey !== '' && previousWorkspaceKey !== workspaceKey;
         const workspaceScopedRefresh = previousWorkspaceKey === '' || workspaceChanged;
 
@@ -8195,6 +8434,7 @@ async function refreshFiles(options = {}) {
             await closeBackgroundNotesTabs();
             if (sequence !== fileListRefreshSequence) return;
         }
+        bindUnavailableNotesDocuments(context);
 
         state.currentWorkspaceName = String(workspaceName || '');
         state.currentWorkspaceKey = workspaceKey;
@@ -8211,7 +8451,7 @@ async function refreshFiles(options = {}) {
         const snapshot = await GetNotesFilesSnapshot(context, Boolean(options.refresh));
         if (sequence !== fileListRefreshSequence) return;
         renderFileIndexStatus(snapshot);
-        fileIndexRoots = new Map((snapshot.roots || []).map((root) => [normalizeFileIndexRoot(root.root), root]));
+        fileIndexRoots = new Map((snapshot.roots || []).map((root) => [fileIndexRootKey(root.root, root.location), root]));
         state.files = Array.isArray(snapshot.files) ? snapshot.files : [];
         state.filteredFiles = null;
         renderFileList();
@@ -8276,9 +8516,10 @@ function openWorkspaceWindowMenu(event) {
 elements.title.addEventListener('click', openWorkspaceWindowMenu);
 
 async function loadProjectCache(options = {}) {
+    const context = requestedFileContext;
     try {
         const skipHistoryRestore = Boolean(options?.skipHistoryRestore);
-        const cache = await notesCacheApi.getProject();
+        const cache = await notesCacheApi.getProject(context);
         if (options.isCurrent && !options.isCurrent()) return;
         const collapsed = cache?.FileListCollapsed?.[state.currentProjectRoot] || [];
         state.expandedFolders = {};
@@ -8288,11 +8529,11 @@ async function loadProjectCache(options = {}) {
         if (skipHistoryRestore) {
             return;
         }
-        const historyPosition = await notesHistoryApi.currentPosition();
+        const historyPosition = await notesHistoryApi.currentPosition(context);
         if (options.isCurrent && !options.isCurrent()) return;
         const historyDoc = historyPosition?.file || '';
         if (historyDoc) {
-            await loadFile(historyDoc);
+            await loadFile(historyDoc, { context });
             if (options.isCurrent && !options.isCurrent()) return;
             if (historyPosition.line > 1 && state.viewMode === editViewModeForCurrentFileType()) {
                 await ensureMonacoVisibleAndLaidOut();
@@ -8357,16 +8598,18 @@ function applyDocumentCache(documentCache, defaultMode) {
 }
 
 function saveProjectCache() {
+    const context = requestedFileContext;
+    const projectRoot = state.currentProjectRoot;
     const collapsed = Object.entries(state.expandedFolders)
         .filter(([, expanded]) => expanded === false)
         .map(([key]) => key);
-    notesCacheApi.getProject().then((cache) => {
+    notesCacheApi.getProject(context).then((cache) => {
         const updated = cache || { FileListCollapsed: {} };
         if (!updated.FileListCollapsed) {
             updated.FileListCollapsed = {};
         }
-        updated.FileListCollapsed[state.currentProjectRoot] = collapsed;
-        return notesCacheApi.setProject(updated);
+        updated.FileListCollapsed[projectRoot] = collapsed;
+        return notesCacheApi.setProject(updated, context);
     }).catch((err) => {
         console.error('Failed to save project cache:', err);
     });
@@ -8786,6 +9029,7 @@ function findFolderNodeByPath(nodes, path) {
 }
 
 async function openFileParentFolderContextMenu(file, x, y) {
+    const context = requestedFileContext;
     const { category, relativePath } = splitCategoryPath(file);
     if (!category) {
         return;
@@ -8803,7 +9047,8 @@ async function openFileParentFolderContextMenu(file, x, y) {
         onSelect: () => void openNotesFileInNewWindow(file),
     }];
     try {
-        const resolvedPath = await resolveNotesFilePath(file);
+        const resolvedPath = context?.remoteLocation ? '' : await resolveNotesFilePath(file);
+        if (context !== requestedFileContext) return;
         if (resolvedPath) {
             const fileUrl = `file://${String(resolvedPath).replaceAll('\\', '/')}`;
             const label = getPathFileName(file);
@@ -8811,11 +9056,13 @@ async function openFileParentFolderContextMenu(file, x, y) {
                 fileItems.push(...detachedNotesHyperlinkMenuItems(fileUrl, label, file));
             } else {
                 const actions = await GetHyperlinkMenuActions(fileUrl, label);
+                if (context !== requestedFileContext) return;
                 for (const action of actions || []) {
                     fileItems.push({
                         title: String(action.title || ''),
                         icon: Number(action.icon) || 0,
                         onSelect: () => {
+                            if (context !== requestedFileContext) return;
                             RunHyperlinkMenuAction(fileUrl, label, String(action.action || '')).catch((err) => {
                                 notifyTerminal(`Failed to execute file action: ${err}`, 'error');
                             });
@@ -10005,6 +10252,10 @@ async function loadFile(file, options = {}) {
     if (!file) {
         return;
     }
+    if (options.document?.unavailable) {
+        notifyTerminal(`Remote note ${file} is unavailable until a connection to ${options.document.context.remoteHost} is available`, 'warn');
+        return;
+    }
 
     if (activeGitDiff && !await closeNotesGitDiff()) {
         return;
@@ -10017,10 +10268,26 @@ async function loadFile(file, options = {}) {
     const isStale = () => loadSeq !== notesLoadSeq
         || (loadedDocument !== null && loadedDocument !== activeNotesDocument);
 
+    let context;
+    let project;
+    try {
+        context = options.document?.context || options.context || detachedNotesWindow?.context || await GetNotesContext();
+        project = options.document?.project ?? (detachedNotesWindow
+            ? await getNotesCurrentProject()
+            : context.projectRoot || '');
+    } catch (error) {
+        notifyTerminal(`Failed to load ${file}`, 'error');
+        console.error('Failed to capture Notes context:', error);
+        return;
+    }
+    if (isStale()) return;
+    const location = context.remoteLocation || '';
+    const nextKey = notesDocumentKey(file, project, location, context);
+
     rememberShownDocumentState();
 
     const previousDocument = activeNotesDocument;
-    if (state.currentFile && state.currentFile !== file) {
+    if (state.currentFile && previousDocument.key !== nextKey) {
         saveDocumentCache();
         // Background tabs are kept saved, so save pending edits now. A
         // conflicted or deleted document keeps its edits until the user
@@ -10040,7 +10307,7 @@ async function loadFile(file, options = {}) {
 
     state.suspendDocumentCacheSave = true;
 
-    if (state.currentFile && state.currentFile !== file) {
+    if (state.currentFile && previousDocument.key !== nextKey) {
         // The previous document's LSP and typos registrations are released
         // when it closes, on switching below.
         resetNotesLspViewState();
@@ -10058,19 +10325,14 @@ async function loadFile(file, options = {}) {
     try {
         clearHexSource();
 
-        // Capture the current project context to prevent autosave issues if user switches projects
-        const project = await getNotesCurrentProject();
-        if (isStale()) {
-            return;
-        }
         // The view's own memory of this document takes priority over the
         // persisted cache, which records the mode last used in any view.
         const rememberedView = skipDocumentCacheRestore
             ? null
-            : focusedView().recallDocument(notesDocumentKey(file, project));
+            : focusedView().recallDocument(nextKey);
         const documentCachePromise = (skipDocumentCacheRestore
             ? Promise.resolve(null)
-            : notesCacheApi.getDocument(file).catch((error) => {
+            : notesCacheApi.getDocument(file, context).catch((error) => {
                 console.error('Failed to load document cache:', error);
                 return null;
             })).then((cache) => (rememberedView?.viewMode
@@ -10095,7 +10357,7 @@ async function loadFile(file, options = {}) {
             if (isStale()) {
                 return;
             }
-            loadedDocument = activateNotesDocument(file, { project });
+            loadedDocument = activateNotesDocument(file, { project, location, context });
             emitCurrentFileName();
             await refreshFileMetaMarkdown(file);
             if (isStale()) {
@@ -10126,19 +10388,21 @@ async function loadFile(file, options = {}) {
             openStickyProgress(stickyId, `Loading ${fileName}… reading file`);
         }*/
 
-        const result = await getNotesFile(file);
+        const result = await getNotesFile(file, context);
         const documentCache = await documentCachePromise;
         if (isStale()) {
             return;
         }
 
-        const reopenedDocument = notesDocuments.get(file, project);
+        const reopenedDocument = notesDocuments.get(file, project, location, context);
         // A background tab whose save failed keeps its unsaved edits, as does
         // the active document when reloaded after a rename.
         const keepsUnsavedEdits = Boolean(reopenedDocument?.dirty)
             && (reopenedDocument !== previousDocument || Boolean(options?.keepUnsavedEdits));
-        loadedDocument = activateNotesDocument(file, { project });
-        const fileUri = await resolveNotesFileUri(file);
+        loadedDocument = activateNotesDocument(file, { project, location, context });
+        const fileUri = loadedDocument.location
+            ? `ttyphoon-remote://${encodeURIComponent(loadedDocument.location)}/${encodeURIComponent(file)}`
+            : await resolveNotesFileUri(file);
         if (isStale()) {
             return;
         }
@@ -10386,6 +10650,12 @@ async function configureImagePreview(file, fileName, refresh = false) {
     // ResolveFilePath expands $NOTES/$PROJECT/etc variables the same way
     // GetFile does. The asset handler streams files to the webview.
     const doc = activeNotesDocument;
+    if (doc.location) {
+        elements.imageViewImg.removeAttribute('src');
+        elements.imageViewImg.alt = 'Remote image previews are unavailable until remote assets can be safely confined';
+        notifyTerminal(elements.imageViewImg.alt, 'warn');
+        return;
+    }
     const resolvedPath = await resolveNotesFilePath(file);
     if (doc !== activeNotesDocument) {
         return;
@@ -10421,7 +10691,7 @@ async function saveFile(doc = activeNotesDocument) {
         const content = doc.buffer.getValue();
 
         // Use the saved project context to prevent overwrites if user switched projects
-        await saveNotesFile(file, content, doc.project || '');
+        await saveNotesFile(file, content, doc.project || '', doc.context);
         maybeRefreshProjectFindAfterSave();
         if (!isNotesDocumentOpen(doc)) {
             return true;
@@ -10480,6 +10750,7 @@ async function saveAndFormat() {
 
 function openDeletePrompt(file) {
     state.deletingFile = file;
+    state.deleteContext = captureNotesMutationContext();
     state.deleteConfirmAction = null;
     const fileName = getPathFileName(file);
     if (elements.deleteModalTitle) {
@@ -10498,6 +10769,7 @@ function openDeletePrompt(file) {
 // action (not just file deletion). `onConfirm` runs when the user confirms.
 function openConfirmPrompt({ title = 'Confirm', body = 'Are you sure?', confirmLabel = 'Delete', onConfirm = null }) {
     state.deletingFile = null;
+    state.deleteContext = null;
     state.deleteConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
     if (elements.deleteModalTitle) {
         setMarkdownModalHeading(elements.deleteModalTitle, title);
@@ -10515,6 +10787,7 @@ function closeDeletePrompt() {
     elements.deleteModal.dataset.open = 'false';
     elements.deleteModal.setAttribute('aria-hidden', 'true');
     state.deletingFile = null;
+    state.deleteContext = null;
     state.deleteConfirmAction = null;
 }
 
@@ -10540,29 +10813,29 @@ async function confirmDelete() {
     }
 
     const fileToDelete = state.deletingFile;
+    const capturedContext = state.deleteContext;
     const fileName = getPathFileName(fileToDelete);
-    const project = await getNotesCurrentProject();
-    const deletedKey = notesDocumentKey(fileToDelete, project);
-    const openDocuments = notesDocuments.list().filter((doc) => doc.key === deletedKey);
-    // The active document closes here unless it keeps unsaved edits; other
-    // open documents of the file are handled like an external delete.
-    const deletingCurrentFile = activeNotesDocument.key === deletedKey && !state.dirty;
-    const fileUri = deletingCurrentFile
-        ? state.currentFileUri
-        : await resolveNotesFileUri(fileToDelete);
-
-    state.mutatingFile = fileToDelete;
     try {
-        if (deletingCurrentFile) {
+        const context = await notesMutationContext(capturedContext);
+        const project = context.projectRoot || '';
+        const deletedKey = notesDocumentKey(fileToDelete, project, context.remoteLocation, context);
+        const openDocuments = notesDocuments.list().filter((doc) => doc.key === deletedKey);
+        const deletingDocument = activeNotesDocument.key === deletedKey && !state.dirty ? activeNotesDocument : null;
+        const fileUri = deletedKey.startsWith('\0ssh:') ? '' : deletingDocument
+            ? state.currentFileUri
+            : await resolveNotesFileUri(fileToDelete);
+        state.mutatingFile = fileToDelete;
+        if (deletingDocument && activeNotesDocument === deletingDocument) {
             await closeOpenLspDocument();
-            await closeCurrentTyposDocument();
+            if (activeNotesDocument === deletingDocument) await closeCurrentTyposDocument();
         }
-        await deleteNotesFile(fileToDelete);
+        await deleteNotesFile(fileToDelete, context);
         if (fileUri) {
             lspDiagnosticsStore.delete(fileUri);
         }
+        let deletingCurrentFile = deletingDocument && activeNotesDocument === deletingDocument && !deletingDocument.dirty;
         for (const doc of openDocuments) {
-            if (!deletingCurrentFile || doc !== activeNotesDocument) {
+            if (isNotesDocumentOpen(doc) && (!deletingCurrentFile || doc !== deletingDocument)) {
                 await handleNotesDocumentDeleted(doc);
             }
         }
@@ -10571,7 +10844,12 @@ async function confirmDelete() {
             for (const view of notesViewList().filter((candidate) => candidate !== focusedView() && candidate.tabs.includes(deletedKey))) {
                 await closeNotesTab(view, deletedKey, { discard: true });
             }
+            deletingCurrentFile = activeNotesDocument === deletingDocument && !deletingDocument.dirty;
+        }
+        let emptyDocument = null;
+        if (deletingCurrentFile) {
             closeActiveNotesDocument();
+            emptyDocument = activeNotesDocument;
             state.lspHoverLastKey = '';
             emitCurrentFileName();
             setMainEditorValue('');
@@ -10579,18 +10857,21 @@ async function confirmDelete() {
             clearVisibleLspDiagnostics();
             hideLspHoverTooltip();
             await renderMarkdown();
-            setDirty(false);
+            if (activeNotesDocument === emptyDocument) setDirty(false);
+        } else if (deletingDocument && isNotesDocumentOpen(deletingDocument)) {
+            await handleNotesDocumentDeleted(deletingDocument);
         }
-        closeDeletePrompt();
+        if (state.deleteContext === capturedContext) closeDeletePrompt();
         await refreshFiles({ skipHistoryRestore: true });
-        if (deletingCurrentFile) {
+        if (deletingCurrentFile && activeNotesDocument === emptyDocument) {
             // The next open tab takes over; with none, the surviving history
             // position (ADR 0064).
             const tabs = focusedView().tabs;
             const neighbour = findNotesDocument(tabs[Math.min(tabIndex, tabs.length - 1)]);
             const entry = neighbour ? null : await notesHistoryApi.currentPosition();
+            if (activeNotesDocument !== emptyDocument) return;
             if (neighbour) {
-                await loadFile(neighbour.path);
+                await loadFile(neighbour.path, { document: neighbour });
             } else if (entry?.file && entry.file !== fileToDelete) {
                 await loadFile(entry.file);
                 setViewMode(editViewModeForCurrentFileType());
@@ -11695,9 +11976,11 @@ function updateFindDocOptionButtons() {
 
 function openNewFilePrompt({ location = '$NOTES', name = '', pendingFile = null } = {}) {
     state.renamingFile = null;
+    state.filePromptContext = captureNotesMutationContext();
     state.pendingNewFile = pendingFile;
     elements.modal.dataset.open = 'true';
     elements.modal.setAttribute('aria-hidden', 'false');
+    elements.modalCreate.disabled = false;
     elements.modalInput.value = name;
     elements.modalLocation.textContent = location;
     elements.modalLocation.style.display = '';
@@ -11908,28 +12191,38 @@ function finishGitBranchPrompt(value) {
 async function openRenamePrompt(file, folder = false) {
     const source = String(file || '').trim();
     state.renamingFile = file;
+    const capturedContext = captureNotesMutationContext();
+    state.filePromptContext = capturedContext;
     state.renamingFolder = folder;
     state.pendingNewFile = null;
     elements.modal.dataset.open = 'true';
     elements.modal.setAttribute('aria-hidden', 'false');
+    elements.modalCreate.disabled = true;
     let location = '$NOTES';
     let name = source;
 
     try {
-        const resolved = await resolveNotesLocation(source);
+        const context = await notesMutationContext(capturedContext);
+        const resolved = await resolveNotesLocation(source, context);
         const parsed = splitResolvedNoteLocation(resolved);
         location = parsed.location;
         name = parsed.name;
-    } catch {
-        location = '$NOTES';
-        name = source;
+    } catch (error) {
+        if (state.filePromptContext === capturedContext) {
+            notifyTerminal(`Failed to locate ${source}: ${error}`, 'error');
+            console.error(error);
+            closeNewFilePrompt();
+        }
+        return;
     }
+    if (state.filePromptContext !== capturedContext) return;
 
     elements.modalLocation.textContent = location;
     elements.modalLocation.style.display = '';
     elements.modalInput.value = name;
     setNotesModalTitle(folder ? 'Rename folder' : 'Rename note', true);
     elements.modalCreate.textContent = 'Rename';
+    elements.modalCreate.disabled = false;
     setTimeout(() => {
         elements.modalInput.focus();
         elements.modalInput.select();
@@ -11954,6 +12247,9 @@ function closeNewFilePrompt() {
         return;
     }
     state.pendingNewFile = null;
+    state.filePromptContext = null;
+    state.renamingFile = null;
+    elements.modalCreate.disabled = false;
     elements.modal.dataset.open = 'false';
     elements.modal.setAttribute('aria-hidden', 'true');
 }
@@ -12021,7 +12317,7 @@ function normalizeNotePath(rawName) {
 
 function splitResolvedNoteLocation(rawPath) {
     const source = String(rawPath || '').trim();
-    for (const location of NOTE_LOCATIONS) {
+    for (const location of [...NOTE_LOCATIONS, '$HOME']) {
         if (source === location) {
             return { location, name: '' };
         }
@@ -12034,10 +12330,11 @@ function splitResolvedNoteLocation(rawPath) {
         }
     }
 
-    return {
-        location: '$NOTES',
-        name: source,
-    };
+    if (source.startsWith('/')) {
+        const slash = source.lastIndexOf('/');
+        return { location: source.slice(0, slash) || '/', name: source.slice(slash + 1) };
+    }
+    return { location: '$NOTES', name: source };
 }
 
 function deriveImageExtension(mimeType) {
@@ -12393,6 +12690,7 @@ function createSaveCodeBlockMenuItem(code, language) {
         icon: 0xf0c7,
         onSelect: async () => {
             try {
+                const context = await notesMutationContext(captureNotesMutationContext());
                 const filename = codeBlockFilename(language);
                 const path = detachedNotesWindow
                     ? await SaveCodeDialogForWindow(detachedNotesWindow.id, filename)
@@ -12400,7 +12698,12 @@ function createSaveCodeBlockMenuItem(code, language) {
                 if (!path) {
                     return;
                 }
-                await saveNotesFile(path, code, '');
+                const localContext = { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' };
+                if (detachedNotesWindow && !context.remoteLocation) {
+                    await saveNotesFile(path, code, '', context);
+                } else {
+                    await SaveFileForContext(path, code, '', localContext);
+                }
                 notifyTerminal(`Saved code block ${path}`, 'info');
             } catch (err) {
                 console.error('Failed to save code block:', err);
@@ -14224,34 +14527,46 @@ async function createNewFile() {
             notifyTerminal('File name cannot be empty', 'warn');
             return;
         }
-
-        const useLocationSelector = elements.modalLocation.style.display !== 'none';
-        const fileName = useLocationSelector
-            ? await ComposeNoteLocationPath((elements.modalLocation.textContent || '$NOTES').trim(), name)
-            : name;
-
         const oldPath = state.renamingFile;
+        const capturedContext = state.filePromptContext;
         const oldPrefix = `${oldPath}${PRIMARY_PATH_SEPARATOR}`;
         const renamingFolder = Boolean(state.renamingFolder);
-        const project = await getNotesCurrentProject();
-        const oldKey = notesDocumentKey(oldPath, project);
-        // Open documents of the renamed file, or of files in the renamed
-        // folder, follow it to the new path (ADR 0100 question 12).
-        const renamedDocuments = notesDocuments.list().filter((doc) => doc.path.startsWith(oldPath)
-            && (doc.key === oldKey || (renamingFolder && doc.key.startsWith(`${oldKey}${PRIMARY_PATH_SEPARATOR}`))));
-        const renamingCurrent = renamedDocuments.includes(activeNotesDocument);
-        state.mutatingFile = renamingCurrent ? state.currentFile : oldPath;
-        state.mutatingFolder = renamingFolder ? oldPath : '';
+        const useLocationSelector = elements.modalLocation.style.display !== 'none';
+        const selectedLocation = (elements.modalLocation.textContent || '$NOTES').trim();
         try {
-            // Unsaved edits are saved so they move with the file.
-            for (const doc of renamedDocuments) {
-                if (doc.dirty && savesNotesDocumentAutomatically(doc)) {
+            const context = await notesMutationContext(capturedContext);
+            const fileName = useLocationSelector ? await ComposeNoteLocationPath(selectedLocation, name) : name;
+            const project = context.projectRoot || '';
+            const location = context.remoteLocation || '';
+            const oldKey = notesDocumentKey(oldPath, project, location, context);
+            const oldResolved = notesDocumentPath(oldPath, project, location, context);
+            const expectedLocation = oldKey.startsWith('\0ssh:') ? location : '';
+            const prefix = oldResolved === '/' ? '/' : `${oldResolved}/`;
+            const renamedDocuments = notesDocuments.list().filter((doc) => {
+                if (doc.location !== expectedLocation) return false;
+                const resolved = notesDocumentPath(doc.path, doc.project, doc.location, doc.context);
+                return resolved === oldResolved || (renamingFolder && resolved.startsWith(prefix));
+            }).map((doc) => ({
+                doc, path: doc.path,
+                suffix: notesDocumentPath(doc.path, doc.project, doc.location, doc.context).slice(oldResolved.length),
+            }));
+            state.mutatingFile = oldPath;
+            state.mutatingFolder = renamingFolder ? oldPath : '';
+            for (const { doc } of renamedDocuments) {
+                if (doc.dirty) {
+                    if (!savesNotesDocumentAutomatically(doc)) {
+                        notifyTerminal(`Resolve unsaved changes in ${doc.path} before renaming`, 'warn');
+                        return;
+                    }
                     clearTimeout(doc.autosaveTimer);
                     doc.autosaveTimer = null;
-                    await saveFile(doc);
+                    if (!await saveFile(doc) || doc.dirty) {
+                        notifyTerminal(`Save ${doc.path} before renaming`, 'warn');
+                        return;
+                    }
                 }
             }
-            await renameNotesFile(oldPath, fileName);
+            await renameNotesFile(oldPath, fileName, context);
             if (renamingFolder) {
                 for (const key of Object.keys(state.expandedFolders)) {
                     if (key === oldPath || key.startsWith(oldPrefix)) {
@@ -14261,22 +14576,24 @@ async function createNewFile() {
                 }
                 saveProjectCache();
             }
-            for (const doc of renamedDocuments) {
+            for (const { doc, path, suffix } of renamedDocuments) {
+                if (!isNotesDocumentOpen(doc) || doc.path !== path) continue;
                 await settleLspDocumentCloses(releaseLspDocument(doc));
+                if (!isNotesDocumentOpen(doc) || doc.path !== path) continue;
                 const previousKey = doc.key;
                 doc.uri = '';
-                await notesDocuments.move(doc, fileName + doc.path.slice(oldPath.length));
+                await notesDocuments.move(doc, fileName + suffix);
                 notesViewList().forEach((view) => view.renameDocument(previousKey, doc.key));
             }
             if (renamedDocuments.length > 0) {
                 syncWatchedNotesFiles();
                 renderAllNotesTabs();
             }
-            if (renamingCurrent) {
-                await loadFile(activeNotesDocument.path, { keepUnsavedEdits: true });
+            if (renamedDocuments.some(({ doc }) => doc === activeNotesDocument)) {
+                await loadFile(activeNotesDocument.path, { keepUnsavedEdits: true, document: activeNotesDocument });
             }
             await refreshFiles({ skipHistoryRestore: true });
-            closeNewFilePrompt();
+            if (state.filePromptContext === capturedContext) closeNewFilePrompt();
             setStatus(`Renamed to ${fileName}`, false);
         } catch (err) {
             notifyTerminal(`Failed to rename ${state.renamingFolder ? 'folder' : 'file'}: ${err}`, 'error');
@@ -14294,40 +14611,46 @@ async function createNewFile() {
         return;
     }
 
-    const fileName = await ComposeNoteLocationPath(
-        (elements.modalLocation.textContent || '$NOTES').trim(),
-        name,
-    );
-
-    const exists = state.files.some((file) => file === fileName);
-    if (exists) {
-        closeNewFilePrompt();
-        await loadFile(fileName);
-        addHistoryPosition(fileName);
-        notifyTerminal(`${fileName} already exists`, 'warn');
-        return;
-    }
-
+    const capturedContext = state.filePromptContext;
+    const selectedLocation = (elements.modalLocation.textContent || '$NOTES').trim();
+    const pendingFile = state.pendingNewFile;
     try {
-        const pendingFile = state.pendingNewFile;
+        const context = await notesMutationContext(capturedContext);
+        const fileName = await ComposeNoteLocationPath(selectedLocation, name);
+        const sameContext = requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName', 'remoteLocation']
+            .every((field) => (context[field] || '') === (requestedFileContext[field] || ''));
+        const exists = (sameContext && state.files.includes(fileName))
+            || await NotesFileExistsForContext(fileName, context);
+        if (exists) {
+            if (state.filePromptContext === capturedContext) closeNewFilePrompt();
+            await loadFile(fileName, { context });
+            addHistoryPosition(fileName);
+            notifyTerminal(`${fileName} already exists`, 'warn');
+            return;
+        }
         if (pendingFile?.imageBase64) {
-            await saveNotesBinaryFile(fileName, pendingFile.imageBase64);
+            if (context.remoteLocation && isRemoteNotesPath(fileName)) {
+                notifyTerminal('Remote image paste is unavailable until remote assets can be safely confined', 'warn');
+                return;
+            }
+            await saveNotesBinaryFile(fileName, pendingFile.imageBase64, context);
         } else {
-            await saveNotesFile(fileName, pendingFile?.text || '', '');
+            await saveNotesFile(fileName, pendingFile?.text || '', '', context);
         }
         await refreshFiles();
-        await loadFile(fileName);
+        await loadFile(fileName, { context });
         addHistoryPosition(fileName);
         setViewMode('editor');
-        closeNewFilePrompt();
+        if (state.filePromptContext === capturedContext) closeNewFilePrompt();
         setStatus(`Created ${fileName}`, false);
     } catch (err) {
-        notifyTerminal(`Failed to create ${fileName}: ${err}`, 'error');
-        //console.error(err);
+        notifyTerminal(`Failed to create ${name}: ${err}`, 'error');
+        console.error(err);
     }
 }
 
 async function createAndOpenFile(filename, contents) {
+    const capturedContext = captureNotesMutationContext();
     const fileName = normalizeNotePath(filename);
     if (fileName === '') {
         setStatus('File name cannot be empty.', true);
@@ -14335,9 +14658,10 @@ async function createAndOpenFile(filename, contents) {
     }
 
     try {
-        await saveNotesFile(fileName, contents || '', '');
+        const context = await notesMutationContext(capturedContext);
+        await saveNotesFile(fileName, contents || '', '', context);
         await refreshFiles();
-        await loadFile(fileName);
+        await loadFile(fileName, { context });
         addHistoryPosition(fileName);
         //setViewMode('editor');
         setViewMode('viewer');
@@ -14350,6 +14674,7 @@ async function createAndOpenFile(filename, contents) {
 
 async function saveImageToFile(filename, dataURL) {
     try {
+        const context = await notesMutationContext(captureNotesMutationContext());
         // Open save dialog via Wails runtime API (through Go binding)
         const savedPath = detachedNotesWindow
             ? await SaveImageDialogForWindow(detachedNotesWindow.id, filename)
@@ -14367,7 +14692,12 @@ async function saveImageToFile(filename, dataURL) {
         }
         
         // Save the file
-        await saveNotesBinaryFile(savedPath, base64Data);
+        const localContext = { ...context, remoteLocation: '', remoteHost: '', remoteHome: '', remoteIdentity: '' };
+        if (detachedNotesWindow && !context.remoteLocation) {
+            await saveNotesBinaryFile(savedPath, base64Data, context);
+        } else {
+            await SaveBinaryFileForContext(savedPath, base64Data, localContext);
+        }
         setStatus(`Image saved to ${savedPath}`, false);
     } catch (err) {
         notifyTerminal(`Failed to save image: ${err.message || err}`, 'error');
@@ -14406,7 +14736,7 @@ EventsOn("notesContextChanged", (context) => {
     if (activeGitDiff && context.projectRoot !== activeGitDiff.root) {
         closeNotesGitDiff();
     }
-    if (requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName']
+    if (requestedFileContext && ['projectRoot', 'globalNotes', 'userNotes', 'groupName', 'remoteLocation', 'remoteHost', 'remoteHome', 'remoteIdentity']
         .every((field) => context[field] === requestedFileContext[field])) return;
     void refreshFiles({ context });
 });
@@ -14414,9 +14744,12 @@ EventsOn("notesContextChanged", (context) => {
 EventsOn('notesFileIndexChanged', (event) => {
     if (!event?.root || !requestedFileContext) return;
     const root = normalizeFileIndexRoot(event.root);
+    const location = event.location || '';
     if (!['projectRoot', 'globalNotes', 'userNotes'].some((field) =>
-        normalizeFileIndexRoot(requestedFileContext[field]) === root)) return;
-    const snapshot = fileIndexRoots.get(root);
+        normalizeFileIndexRoot(requestedFileContext[field]) === root
+        && (field === 'projectRoot' ? requestedFileContext.remoteLocation || '' : '') === location)) return;
+    const key = fileIndexRootKey(root, location);
+    const snapshot = fileIndexRoots.get(key);
     if (snapshot && event.revision <= snapshot.revision) return;
     if (fileListRefreshInFlight > 0 || !snapshot || !event.state || event.baseVersion !== snapshot.version
         || event.version < snapshot.version || event.version > snapshot.version + 1) {
@@ -14426,8 +14759,8 @@ EventsOn('notesFileIndexChanged', (event) => {
     const files = new Set(snapshot.files || []);
     for (const path of event.removed || []) files.delete(path);
     for (const path of event.added || []) files.add(path);
-    fileIndexRoots.set(root, {
-        root: event.root, files: Array.from(files).sort(), version: event.version,
+    fileIndexRoots.set(key, {
+        root: event.root, location, files: Array.from(files).sort(), version: event.version,
         revision: event.revision, state: event.state, stale: event.stale,
         truncated: event.truncated, error: event.error,
     });
@@ -14452,7 +14785,7 @@ async function reloadActiveNotesDocument() {
         : null;
 
     try {
-        await loadFile(state.currentFile);
+        await loadFile(state.currentFile, { document: activeNotesDocument });
 
         if (previousSelection && (state.viewMode === 'editor' || state.viewMode === 'swagger-edit')) {
             const nextLen = mainDocument.getValue().length;
@@ -14483,6 +14816,16 @@ EventsOn("notesFileChanged", async (event) => {
         } else {
             await handleNotesDocumentChangedOnDisk(doc);
         }
+    }
+});
+
+EventsOn("remoteNotesStateChanged", (event) => {
+    if (event?.location && activeNotesDocument?.context?.remoteLocation
+        && event.location !== activeNotesDocument.context.remoteLocation) return;
+    if (event?.state === 'offline') {
+        notifyTerminal(event.error
+            ? `Remote Notes is offline: ${event.error}`
+            : 'Remote Notes is offline', 'warn');
     }
 });
 
@@ -16135,6 +16478,7 @@ notesGitPanel = detachedNotesWindow ? null : initNotesGitPanel(elements, {
             ? Promise.resolve({ error: 'Git push is unavailable in detached Notes windows.' })
             : ConfirmGitPush(root)
     ),
+    getCurrentContext: GetNotesContext,
     getCurrentProject: GetCurrentProject,
     eventsOn: EventsOn,
 }, {
@@ -16531,12 +16875,20 @@ function insertEditorText(text, target) {
     document.execCommand('insertText', false, text);
 }
 
-async function savePastedImageDataUrl(dataUrl, mimeType) {
-    if (!state.currentFile) {
+async function savePastedImageDataUrl(dataUrl, mimeType, doc = activeNotesDocument) {
+    if (!doc?.path) {
         notifyTerminal('Select a note before pasting an image', 'info');
         return;
     }
+    if (doc.location) {
+        notifyTerminal('Remote image paste is unavailable until remote assets can be safely confined', 'warn');
+        return;
+    }
 
+    if (activeNotesDocument !== doc) {
+        notifyTerminal('The note changed before the image could be pasted', 'warn');
+        return;
+    }
     const comma = dataUrl.indexOf(',');
     if (comma <= 0 || comma >= dataUrl.length - 1) {
         notifyTerminal('Clipboard image format is invalid', 'error');
@@ -16546,10 +16898,14 @@ async function savePastedImageDataUrl(dataUrl, mimeType) {
     const base64Payload = dataUrl.slice(comma + 1);
     const epoch = Math.floor(Date.now() / 1000);
     const ext = deriveImageExtension(mimeType || 'image/png');
-    const paths = buildImagePaths(state.currentFile, epoch, ext);
+    const paths = buildImagePaths(doc.path, epoch, ext);
 
     try {
-        await saveNotesBinaryFile(paths.imagePath, base64Payload);
+        await saveNotesBinaryFile(paths.imagePath, base64Payload, doc.context);
+        if (activeNotesDocument !== doc) {
+            notifyTerminal(`Saved image ${paths.imageFileName}, but the note is no longer active`, 'warn');
+            return;
+        }
 
         const alt = String(epoch);
         const markdownPath = paths.imageFileName.split('/').map(encodeURIComponent).join('/');
@@ -16584,10 +16940,11 @@ function handleEditorImagePaste(event) {
             return;
         }
 
+        const doc = activeNotesDocument;
         const reader = new FileReader();
         reader.onload = async (e) => {
             const dataUrl = String(e.target.result || '');
-            await savePastedImageDataUrl(dataUrl, file.type);
+            await savePastedImageDataUrl(dataUrl, file.type, doc);
         };
         reader.readAsDataURL(file);
 
@@ -16609,13 +16966,14 @@ function decodeClipboardPayload(payload) {
 
 // targetEditor is a Jupyter/Run textarea; null pastes into the main document.
 async function pasteFromGoClipboard(targetEditor = null, allowImagePaste = true) {
+    const doc = activeNotesDocument;
     try {
         const payload = await GetClipboardData();
         const { text, image } = decodeClipboardPayload(payload);
 
         if (allowImagePaste && image !== '') {
             const dataUrl = `data:image/png;base64,${image}`;
-            await savePastedImageDataUrl(dataUrl, 'image/png');
+            await savePastedImageDataUrl(dataUrl, 'image/png', doc);
             return;
         }
 
@@ -16887,16 +17245,25 @@ function openMainEditorContextMenu(e) {
         const cursor = getMainEditorSelectionRange().start;
         const imageAtCursor = getMarkdownImageAtCursor(getMainEditorValue(), cursor);
         if (state.currentFile && imageAtCursor && isRelativeMarkdownImagePath(imageAtCursor.imagePath)) {
+            const doc = activeNotesDocument;
             menuItems.push(
             { title: '-' },
             {
                 title: 'Delete image from disk',
                 icon: CONTEXT_ICON_DELETE,
                 onSelect: async () => {
-                    const imageDiskPath = resolveRelativeAssetPath(state.currentFile, imageAtCursor.imagePath);
+                    if (doc.location) {
+                        notifyTerminal('Deleting images from remote notes is not yet supported', 'warn');
+                        return;
+                    }
+                    const imageDiskPath = resolveRelativeAssetPath(doc.path, imageAtCursor.imagePath);
 
                     try {
-                        await deleteNotesFile(imageDiskPath);
+                        await deleteNotesFile(imageDiskPath, doc.context);
+                        if (activeNotesDocument !== doc) {
+                            notifyTerminal('Image deleted, but the note is no longer active', 'warn');
+                            return;
+                        }
 
                         replaceMainEditorRange(imageAtCursor.markdownStart, imageAtCursor.markdownEnd, '');
                         notifyTerminal(`Deleted image ${imageAtCursor.imagePath}.`, 'info');
@@ -17151,8 +17518,10 @@ function bindNotesView(view) {
 bindNotesView(firstNotesView);
 
 async function openRecentFilesMenu(x, y) {
+    const context = requestedFileContext;
     try {
-        const recentFiles = await notesHistoryApi.recentFiles();
+        const recentFiles = await notesHistoryApi.recentFiles(context);
+        if (context !== requestedFileContext) return;
         const files = Array.isArray(recentFiles) ? recentFiles : [];
         if (files.length === 0) {
             setStatus('No recent files', false);
@@ -17163,8 +17532,11 @@ async function openRecentFilesMenu(x, y) {
             title: file,
             icon: file === state.currentFile ? CONTEXT_ICON_TICK : 0,
             onSelect: () => {
-                addHistoryPosition(file, currentEditorLineForFile(file));
-                loadFile(file).catch((err) => {
+                if (context !== requestedFileContext) return;
+                notesHistoryApi.addPosition(file, currentEditorLineForFile(file), context).catch((err) => {
+                    console.error('Failed to save Notes history position:', err);
+                });
+                loadFile(file, { context }).catch((err) => {
                     notifyTerminal(`Failed to load file: ${file}`, 'warn');
                     console.error(err);
                 });
@@ -17257,9 +17629,12 @@ function cycleNotesTabs(direction = 1) {
 }
 
 elements.historyPrev.addEventListener('click', async () => {
+    const context = requestedFileContext;
     try {
-        const entry = await notesHistoryApi.previousPosition();
-        await loadFile(entry.file);
+        const entry = await notesHistoryApi.previousPosition(context);
+        if (context !== requestedFileContext) return;
+        await loadFile(entry.file, { context });
+        if (context !== requestedFileContext) return;
         setViewMode(editViewModeForCurrentFileType());
         await ensureMonacoVisibleAndLaidOut();
         jumpEditorToLine(entry.line);
@@ -17270,9 +17645,12 @@ elements.historyPrev.addEventListener('click', async () => {
 });
 
 elements.historyNext.addEventListener('click', async () => {
+    const context = requestedFileContext;
     try {
-        const entry = await notesHistoryApi.nextPosition();
-        await loadFile(entry.file);
+        const entry = await notesHistoryApi.nextPosition(context);
+        if (context !== requestedFileContext) return;
+        await loadFile(entry.file, { context });
+        if (context !== requestedFileContext) return;
         setViewMode(editViewModeForCurrentFileType());
         await ensureMonacoVisibleAndLaidOut();
         jumpEditorToLine(entry.line);
@@ -18145,7 +18523,7 @@ if (detachedNotesWindow) {
             if (state.currentFile !== detachedNotesWindow.path) {
                 throw new Error('destination did not load the requested Notes document');
             }
-            if (notesDocuments.get(detachedNotesWindow.path, detachedNotesWindow.project) !== activeNotesDocument) {
+            if (notesDocuments.get(detachedNotesWindow.path, detachedNotesWindow.project, detachedNotesWindow.context?.remoteLocation, detachedNotesWindow.context) !== activeNotesDocument) {
                 throw new Error('destination document context does not match the source');
             }
             setViewMode('editor');
@@ -18153,7 +18531,7 @@ if (detachedNotesWindow) {
             await WatchNotesFilesForWindow(
                 detachedNotesWindow.id,
                 ++notesWatchGeneration,
-                notesDocuments.list().map(({ key, path, project }) => ({ key, path, project })),
+                notesDocuments.list().map(({ key, path, project, context }) => ({ key, path, project, context })),
             );
             await CompleteNotesDocumentMove(detachedNotesWindow.id, detachedNotesWindow.moveToken);
             app.inert = false;

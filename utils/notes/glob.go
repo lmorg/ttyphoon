@@ -47,3 +47,8 @@ func isSystemFileName(name string) bool {
 	// macOS AppleDouble sidecar files
 	return strings.HasPrefix(name, "._")
 }
+
+// IsSystemFileName reports whether Notes omits a filesystem metadata file.
+func IsSystemFileName(name string) bool {
+	return isSystemFileName(name)
+}

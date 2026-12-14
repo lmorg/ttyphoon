@@ -1,0 +1,34 @@
+.remote-ssh-overlay {
+    z-index: 2100;
+}
+
+.remote-ssh-overlay[hidden],
+.remote-ssh-secret[hidden],
+.remote-ssh-user-label[hidden] {
+    display: none;
+}
+
+.remote-ssh-user-label {
+    display: block;
+}
+
+.remote-ssh-message {
+    user-select: text;
+}
+
+.remote-ssh-error {
+    color: var(--red, #ff6666);
+}
+
+.remote-ssh-notice {
+    position: fixed;
+    z-index: 2101;
+    right: 16px;
+    bottom: 16px;
+    max-width: min(500px, calc(100vw - 32px));
+    padding: 12px;
+    background: var(--terminal-bg, #1e2228);
+    color: var(--terminal-fg, #e6edf3);
+    border: 1px solid var(--terminal-fg, #316db0);
+    white-space: pre-wrap;
+}

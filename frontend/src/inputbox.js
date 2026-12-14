@@ -823,7 +823,11 @@ export function initInputBox(canvas) {
         focusFirstInputboxElement();
     }, true);
 
-    EventsOn('terminalInputBox', (payload) => {
+    function showInputBox(payload) {
+        if (window.ttyphoonRemoteSSHPromptOpen === true) {
+            window.addEventListener('ttyphoon-remote-ssh-prompt-closed', () => showInputBox(payload), { once: true });
+            return;
+        }
         const p = Array.isArray(payload?.[0]) ? payload[0] : payload;
         if (!p) {
             return;
@@ -961,5 +965,6 @@ export function initInputBox(canvas) {
                 inputboxInput.select();
             }
         }, 0);
-    });
+    }
+    EventsOn('terminalInputBox', showInputBox);
 }

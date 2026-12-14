@@ -13,6 +13,7 @@ import (
 
 func (a *WApp) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = runtime.WithRuntime(ctx, a.uiRuntime)
+	a.startRemoteNotesPolling()
 
 	// Set up log capture to emit events
 	lw := &logWriter{ctx: a.ctx}
@@ -38,6 +39,15 @@ func (a *WApp) ServiceStartup(ctx context.Context, _ application.ServiceOptions)
 }
 
 func Shutdown(a *WApp) {
+	a.stopRemoteNotesPolling()
+	if err := a.remoteNotesLocations.close(); err != nil {
+		log.Printf("[warn] remote: close Notes SFTP channels: %v", err)
+	}
+	if a.remoteManager != nil {
+		if err := a.remoteManager.Close(); err != nil {
+			log.Printf("[warn] remote: close SSH connections: %v", err)
+		}
+	}
 	a.stopGitStatusWatch()
 	a.notesListMu.Lock()
 	a.notesIndexClosed = true
@@ -45,6 +55,7 @@ func Shutdown(a *WApp) {
 		a.notesListCancel()
 	}
 	index := a.notesFileIndex
+	remoteIndexes := a.remoteNotesIndexes
 	unsubscribe := a.notesIndexUnsubscribe
 	a.notesListMu.Unlock()
 	if unsubscribe != nil {
@@ -52,6 +63,9 @@ func Shutdown(a *WApp) {
 	}
 	if index != nil {
 		index.Close()
+	}
+	for _, remoteIndex := range remoteIndexes {
+		remoteIndex.Close()
 	}
 	watcher.Close()
 }

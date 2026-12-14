@@ -146,10 +146,17 @@ func (a *WApp) SyncNotesContext(roots notes.FileContext) {
 
 func (a *WApp) activateNotesFileIndexContextsLocked(index *notes.FileIndex) {
 	paths := []string{}
+	remotePaths := make(map[string][]string)
 	for _, roots := range a.notesWindows.allContexts() {
 		paths = append(paths, notes.FileContextRoots(roots)...)
+		if roots.RemoteLocation != "" && roots.PathProjectRoot != "" {
+			remotePaths[roots.RemoteLocation] = append(remotePaths[roots.RemoteLocation], roots.PathProjectRoot)
+		}
 	}
 	index.Activate(paths)
+	for location, remoteIndex := range a.remoteNotesIndexes {
+		remoteIndex.Activate(remotePaths[location])
+	}
 }
 
 func (a *WApp) refreshNotesFileIndexContexts() {
@@ -169,6 +176,10 @@ func (a *WApp) currentNotesContext() notes.FileContext {
 		PathGlobalNotes: a.globalNotes,
 		PathUserNotes:   a.usrNotesDir,
 		GroupName:       a.groupName,
+		RemoteLocation:  a.notesContext.RemoteLocation,
+		RemoteHome:      a.notesContext.RemoteHome,
+		RemoteHost:      a.notesContext.RemoteHost,
+		RemoteIdentity:  a.notesContext.RemoteIdentity,
 	}
 }
 
@@ -189,6 +200,21 @@ func (a *WApp) ListFilesForContext(roots notes.FileContext) ([]string, error) {
 	a.notesListMu.Unlock()
 
 	ulf := notes.ScanFiles(ctx, roots)
+	if roots.RemoteLocation != "" && ctx.Err() == nil {
+		ulf.Err = nil
+		if roots.PathProjectRoot != "" {
+			remoteFiles, remoteRoot, err := a.remoteNotesPathForContext("$PROJECT", roots, "")
+			if err != nil {
+				ulf.Err = err
+			} else {
+				result := remoteFiles.scanProject(ctx, remoteRoot)
+				ulf.Err = result.Err
+				for _, file := range result.Files {
+					ulf.Files = append(ulf.Files, "$PROJECT/"+file)
+				}
+			}
+		}
+	}
 
 	a.notesListMu.Lock()
 	defer a.notesListMu.Unlock()
@@ -220,6 +246,9 @@ func (a *WApp) NotesGrepStreamForWindow(windowID, requestID, query string, opts 
 	roots, err := a.notesGrepContext(windowID)
 	if err != nil {
 		return err
+	}
+	if roots.RemoteLocation != "" {
+		return errors.New("search is unavailable in remote Notes")
 	}
 	searchRoot := strings.TrimSpace(roots.PathProjectRoot)
 	if searchRoot == "" {
@@ -384,6 +413,9 @@ func (a *WApp) expandMappingFuncForContext(s, projectPath string, roots notes.Fi
 	case "NOTES":
 		return roots.PathUserNotes
 	case "HOME":
+		if roots.RemoteLocation != "" {
+			return roots.RemoteHome
+		}
 		return a.homeDir
 	case "GLOBAL":
 		return roots.PathGlobalNotes

@@ -663,8 +663,10 @@ export async function autoHyperlink(container) {
  * @param {{syntaxHighlighting?: boolean, autoHyperlink?: boolean}} [options] - Set syntaxHighlighting false to leave code blocks unstyled; set autoHyperlink false to skip the custom-regexp text-node scan
  */
 export async function processMarkdownContainer(container, options = {}) {
-    await renderMermaidDiagrams(container);
-    enableFullscreenMermaidDiagrams(container);
+    if (options.mermaid !== false) {
+        await renderMermaidDiagrams(container);
+        enableFullscreenMermaidDiagrams(container);
+    }
     if (options.syntaxHighlighting !== false) {
         await applySyntaxHighlighting(container);
     }

@@ -13,9 +13,18 @@ const MaxOpenViews = 16
 // OpenViewT records one view's tabs: the expanded filenames in tab order and
 // the index of the tab it shows.
 type OpenViewT struct {
-	ID     string   `json:"id"`
-	Files  []string `json:"files"`
-	Active int      `json:"active"`
+	ID     string     `json:"id"`
+	Files  []string   `json:"files,omitempty"`
+	Tabs   []OpenTabT `json:"tabs,omitempty"`
+	Active int        `json:"active"`
+}
+
+type OpenTabT struct {
+	Path           string `json:"path"`
+	RemoteHost     string `json:"remoteHost,omitempty"`
+	RemoteIdentity string `json:"remoteIdentity,omitempty"`
+	Project        string `json:"project,omitempty"`
+	RemoteHome     string `json:"remoteHome,omitempty"`
 }
 
 // OpenTabsT records a workspace's open document tabs (ADR 0100 question 8)
@@ -54,13 +63,23 @@ func SetOpenTabs(workspace string, tabs OpenTabsT) {
 func normaliseOpenTabs(tabs OpenTabsT) OpenTabsT {
 	views := make([]OpenViewT, 0, len(tabs.Views))
 	for _, view := range tabs.Views {
-		if len(view.Files) == 0 {
+		count := len(view.Files)
+		if len(view.Tabs) > 0 {
+			count = len(view.Tabs)
+		}
+		if count == 0 {
 			continue
 		}
 		if len(view.Files) > MaxOpenTabs {
 			view.Files = view.Files[:MaxOpenTabs]
 		}
-		if view.Active < 0 || view.Active >= len(view.Files) {
+		if len(view.Tabs) > MaxOpenTabs {
+			view.Tabs = view.Tabs[:MaxOpenTabs]
+		}
+		if count > MaxOpenTabs {
+			count = MaxOpenTabs
+		}
+		if view.Active < 0 || view.Active >= count {
 			view.Active = 0
 		}
 		views = append(views, view)

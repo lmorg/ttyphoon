@@ -42,6 +42,10 @@ func init() {
 
 func LoadConfig() (err error) {
 	previousS3 := Config.Social.S3
+	previousRemote := Config.Remote
+	previousDirectory, previousSearch := Config.Ai.Directory, Config.Ai.Search
+	Config.Remote = RemoteConfig{}
+	Config.Ai.Directory, Config.Ai.Search = AIFileDirectoryConfig{}, AIFileSearchConfig{}
 	previousLspTimeouts := Config.Notes.LspTimeouts
 	Config.Notes.LspTimeouts = nil
 	previousTheme, previousThemeFiles := Config.Terminal.ColorTheme, Config.Terminal.EnvFiles
@@ -60,6 +64,8 @@ func LoadConfig() (err error) {
 		if err != nil {
 			Config.Notes.LspTimeouts = previousLspTimeouts
 			Config.Social.S3 = previousS3
+			Config.Remote = previousRemote
+			Config.Ai.Directory, Config.Ai.Search = previousDirectory, previousSearch
 			Config.Terminal.ColorTheme, Config.Terminal.EnvFiles = previousTheme, previousThemeFiles
 			for language, files := range previousLSPFiles {
 				if settings := Config.Notes.Languages[language]; settings != nil {
@@ -110,6 +116,15 @@ func LoadConfig() (err error) {
 		}
 	}
 
+	for hostname, settings := range Config.Remote.SSH {
+		if settings.Port != nil && (*settings.Port < 1 || *settings.Port > 65535) {
+			return fmt.Errorf("Remote.SSH.%s.Port: must be between 1 and 65535", hostname)
+		}
+	}
+	if err := validateFilesystemSettings(); err != nil {
+		return err
+	}
+
 	timeouts := make(map[string]time.Duration, len(Config.Notes.LspTimeouts))
 	for method, ms := range Config.Notes.LspTimeouts {
 		if !allowedLspTimeouts[method] {
@@ -146,6 +161,7 @@ func LoadConfig() (err error) {
 	}
 
 	lspTimeouts.Store(timeouts)
+	publishFilesystemSettings()
 	configRevision.Add(1)
 	return nil
 }
@@ -220,6 +236,8 @@ func PaneAutoCloseDelay() time.Duration {
 }
 
 type configT struct {
+	Remote RemoteConfig `yaml:"Remote"`
+
 	Social struct {
 		S3 *S3Config `yaml:"S3"`
 	} `yaml:"Social"`
@@ -306,6 +324,12 @@ type configT struct {
 	Workspaces *workspace.WorkspaceT `yaml:"Workspaces"`
 }
 
+type RemoteSSHConfig struct {
+	User    string `yaml:"User"`
+	Port    *int   `yaml:"Port"`
+	Address string `yaml:"Address"`
+}
+
 type LanguagesT map[string]*LanguageOptionsT
 
 type LspTimeoutsT map[string]int64
@@ -346,6 +370,8 @@ type LspT struct {
 }
 
 type AiT struct {
+	Directory                   AIFileDirectoryConfig  `yaml:"Directory"`
+	Search                      AIFileSearchConfig     `yaml:"Search"`
 	OAuthUseBuiltinWebview      bool                   `yaml:"OAuthUseBuiltinWebview"`
 	EnvFiles                    []string               `yaml:"EnvFiles"`
 	MaxIterations               int                    `yaml:"MaxIterations"`

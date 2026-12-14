@@ -6,9 +6,12 @@ import (
 	"sync"
 
 	"github.com/adrg/xdg"
+	"github.com/lmorg/ttyphoon/ai/agent"
+	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/lsp"
 	"github.com/lmorg/ttyphoon/utils/notes"
+	"github.com/lmorg/ttyphoon/utils/remote"
 	"github.com/lmorg/ttyphoon/utils/syntaxcompletion"
 	"github.com/lmorg/ttyphoon/window/elements/element_table/tablecore"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -47,6 +50,7 @@ type WApp struct {
 	notesMoveMu           sync.Mutex
 	notesMoves            map[notesWindowID]notesDocumentMove
 	notesFileIndex        *notes.FileIndex
+	remoteNotesIndexes    map[string]*notes.FileIndex
 	notesIndexActivated   bool
 	notesIndexClosed      bool
 	notesIndexUnsubscribe func()
@@ -76,6 +80,18 @@ type WApp struct {
 	notesWatchMu          sync.Mutex
 	notesWatchGeneration  map[notesWindowID]int
 	notesWatchKeys        map[notesWindowID]map[string][]string
+	notesWatchDocuments   map[notesWindowID]map[notesDocumentID]struct{}
+	remoteManager         *remote.Manager
+	remotePrompter        *remotePrompter
+	remoteNotesLocations  remoteNotesLocations
+	remoteNotesWatchKeys  map[notesWindowID]map[string][]remoteNotesDocumentWatch
+	remoteNotesPollRoots  map[string][]string
+	remoteNotesPollCancel context.CancelFunc
+	remoteNotesPollState  map[string]remoteNotesPollState
+	remoteNotesPollCursor int
+	remoteCaptureMu       sync.Mutex
+	remoteCaptureSeq      uint64
+	remoteCaptureCancel   context.CancelFunc
 }
 
 // NewApp creates a new App application struct
@@ -107,7 +123,12 @@ func NewWailsApp() *WApp {
 		mdBaseDirs:            map[notesWindowID]string{},
 		gitStatusCache:        map[string]gitStatusCacheEntry{},
 		gitStatusRequest:      map[string]uint64{},
+		remoteManager:         &remote.Manager{},
 	}
+	a.remotePrompter = newRemotePrompter(a)
+	agent.SetWorkspaceProviderFactory(func(_ types.Renderer, tile types.Tile) aitypes.WorkspaceProviderFunc {
+		return a.aiWorkspaceProvider(tile)
+	})
 
 	engine, err := syntaxcompletion.NewDefaultEngine()
 	if err != nil {

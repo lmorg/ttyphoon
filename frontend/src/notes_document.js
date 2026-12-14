@@ -6,23 +6,63 @@ import { createDocumentBuffer } from './notes_document_buffer';
 
 const PROJECT_PREFIX = '$PROJECT';
 
-// Backend calls take Notes paths such as `$NOTES/a.md`. Those are unique except
-// for `$PROJECT/...`, which means a different file in each project, so the key
-// replaces that prefix with the project root.
-export function notesDocumentKey(path, project = '') {
-    const notesPath = String(path || '');
-    const root = String(project || '').replace(/\/+$/, '');
-    if (root && (notesPath === PROJECT_PREFIX || notesPath.startsWith(`${PROJECT_PREFIX}/`))) {
-        return root + notesPath.slice(PROJECT_PREFIX.length);
+function cleanAbsolutePath(path) {
+    const parts = [];
+    for (const part of path.split('/')) {
+        if (!part || part === '.') continue;
+        if (part === '..') parts.pop();
+        else parts.push(part);
     }
-    return notesPath;
+    return `/${parts.join('/')}`;
 }
 
-export function createNotesDocument({ path, project = '', uri = '', fileType = 'markdown', buffer } = {}) {
+export function isRemoteNotesPath(path) {
+    return path.startsWith('/') || path === '$PROJECT' || path.startsWith('$PROJECT/')
+        || path === '$HOME' || path.startsWith('$HOME/');
+}
+
+// location is an opaque connection identity; an empty location is local.
+export function notesDocumentPath(path, project = '', location = '', context = null) {
+    const notesPath = String(path || '');
+    if (!notesPath) return '';
+    let key = notesPath;
+    const aliases = [
+        [PROJECT_PREFIX, project || context?.projectRoot],
+        ['$HOME', location && context?.remoteHome],
+        ['$NOTES', context?.userNotes],
+        ['$GLOBAL', context?.globalNotes],
+    ];
+    for (const [prefix, root] of aliases) {
+        if (root && (notesPath === prefix || notesPath.startsWith(`${prefix}/`))) {
+            key = `${String(root).replace(/\/+$/, '')}/${notesPath.slice(prefix.length).replace(/^\/+/, '')}`;
+            break;
+        }
+    }
+    if (key.startsWith('/')) key = cleanAbsolutePath(key);
+    else if ((!location || !isRemoteNotesPath(notesPath)) && /^[A-Za-z]:[\\/]/.test(key)) {
+        key = key.slice(0, 2) + cleanAbsolutePath(key.slice(2).replaceAll('\\', '/'));
+    }
+    return key;
+}
+
+export function notesDocumentKey(path, project = '', location = '', context = null) {
+    const notesPath = String(path || '');
+    const key = notesDocumentPath(notesPath, project, location, context);
+    if (!key) return '';
+    return location && isRemoteNotesPath(notesPath)
+        ? `\0ssh:${JSON.stringify([String(location), key])}`
+        : key;
+}
+
+export function createNotesDocument({ path, project = '', location = '', context = null, unavailable = false, uri = '', fileType = 'markdown', buffer } = {}) {
+    const documentLocation = isRemoteNotesPath(String(path || '')) ? String(location || '') : '';
     return {
-        key: notesDocumentKey(path, project),
+        key: notesDocumentKey(path, project, documentLocation, context),
         path: String(path || ''),
         project: String(project || ''),
+        location: documentLocation,
+        context: context ? { ...context } : null,
+        unavailable: Boolean(unavailable),
         uri: String(uri || ''),
         fileType,
         buffer: buffer || createDocumentBuffer(),
@@ -64,14 +104,14 @@ const DOCUMENT_TIMERS = ['autosaveTimer', 'lspChangeTimer', 'typosChangeTimer'];
 export function createNotesDocumentRegistry({ create = createNotesDocument, onClose } = {}) {
     const documents = new Map();
 
-    function get(path, project = '') {
-        return documents.get(notesDocumentKey(path, project)) || null;
+    function get(path, project = '', location = '', context = null) {
+        return documents.get(notesDocumentKey(path, project, location, context)) || null;
     }
 
     // Opening a document that is already open returns the existing record, so
     // every view of a file shares one document. Fields only apply to new ones.
     function open(path, fields = {}) {
-        const existing = get(path, fields.project);
+        const existing = get(path, fields.project, fields.location, fields.context);
         if (existing) {
             return existing;
         }
@@ -83,10 +123,10 @@ export function createNotesDocumentRegistry({ create = createNotesDocument, onCl
         return doc;
     }
 
-    function close(docOrPath, project = '') {
+    function close(docOrPath, project = '', location = '', context = null) {
         const doc = typeof docOrPath === 'object' && docOrPath
             ? docOrPath
-            : get(docOrPath, project);
+            : get(docOrPath, project, location, context);
         if (!doc || documents.get(doc.key) !== doc) {
             return undefined;
         }
@@ -103,11 +143,15 @@ export function createNotesDocumentRegistry({ create = createNotesDocument, onCl
     // Moves an open document to a new path, as when its file is renamed. A
     // different document already open at that path is closed first, as the
     // rename replaced its file.
-    function move(doc, path, project = doc.project) {
+    function move(doc, path, project = doc.project, location = doc.location) {
         if (!doc || documents.get(doc.key) !== doc) {
             return undefined;
         }
-        const key = notesDocumentKey(path, project);
+        const targetLocation = isRemoteNotesPath(String(path || '')) ? String(location || '') : '';
+        if (doc.location !== targetLocation) {
+            throw new Error('Moving documents between locations is not supported');
+        }
+        const key = notesDocumentKey(path, project, doc.location, doc.context);
         const replaced = documents.get(key);
         const closed = replaced && replaced !== doc ? close(replaced) : undefined;
         documents.delete(doc.key);
@@ -123,7 +167,7 @@ export function createNotesDocumentRegistry({ create = createNotesDocument, onCl
         get,
         close,
         move,
-        has: (path, project = '') => Boolean(get(path, project)),
+        has: (path, project = '', location = '', context = null) => Boolean(get(path, project, location, context)),
         list: () => [...documents.values()],
         get size() {
             return documents.size;

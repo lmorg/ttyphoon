@@ -2,6 +2,8 @@ package mainwindow
 
 import (
 	"context"
+	"errors"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -33,6 +35,43 @@ func (a *WApp) notesFileIndexLocked() *notes.FileIndex {
 	return a.notesFileIndex
 }
 
+func (a *WApp) remoteNotesIndexLocked(location string) (*notes.FileIndex, error) {
+	if index := a.remoteNotesIndexes[location]; index != nil {
+		return index, nil
+	}
+	remote, ok := a.remoteNotesLocations.get(location)
+	if !ok {
+		return nil, errors.New("remote Notes location is unavailable")
+	}
+	index := notes.NewFileIndexWithRootNormalizer(a.ctx, 16, 2, remote.files.scanProject, func(event notes.FileIndexEvent) {
+		event.Location = location
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "notesFileIndexChanged", event)
+		}
+	}, func(root string) string {
+		if root == "" {
+			return ""
+		}
+		return path.Clean(root)
+	})
+	if a.remoteNotesIndexes == nil {
+		a.remoteNotesIndexes = make(map[string]*notes.FileIndex)
+	}
+	a.remoteNotesIndexes[location] = index
+	return index, nil
+}
+
+func (a *WApp) refreshRemoteNotesIndex(roots notes.FileContext) {
+	if roots.RemoteLocation == "" || roots.PathProjectRoot == "" {
+		return
+	}
+	a.notesListMu.Lock()
+	defer a.notesListMu.Unlock()
+	if index := a.remoteNotesIndexes[roots.RemoteLocation]; index != nil && !a.notesIndexClosed {
+		index.Refresh([]string{roots.PathProjectRoot})
+	}
+}
+
 func (a *WApp) GetNotesFilesSnapshot(roots notes.FileContext, refresh bool) (NotesFilesSnapshot, error) {
 	a.notesListMu.Lock()
 	defer a.notesListMu.Unlock()
@@ -47,16 +86,50 @@ func (a *WApp) GetNotesFilesSnapshot(roots notes.FileContext, refresh bool) (Not
 	if refresh {
 		index.Refresh(paths)
 	}
-	return composeNotesFilesSnapshot(roots, index.Snapshots(paths)), nil
+	snapshots := index.Snapshots(paths)
+	if roots.RemoteLocation != "" && roots.PathProjectRoot != "" {
+		if err := remoteNotesPath(roots.PathProjectRoot); err != nil {
+			return NotesFilesSnapshot{}, err
+		}
+		remoteIndex, err := a.remoteNotesIndexLocked(roots.RemoteLocation)
+		if err != nil {
+			return NotesFilesSnapshot{}, err
+		}
+		a.activateNotesFileIndexContextsLocked(index)
+		if refresh {
+			remoteIndex.Refresh([]string{roots.PathProjectRoot})
+		}
+		a.notesWatchMu.Lock()
+		if a.remoteNotesPollRoots == nil {
+			a.remoteNotesPollRoots = map[string][]string{}
+		}
+		found := false
+		for _, root := range a.remoteNotesPollRoots[roots.RemoteLocation] {
+			if root == roots.PathProjectRoot {
+				found = true
+				break
+			}
+		}
+		if !found {
+			a.remoteNotesPollRoots[roots.RemoteLocation] = append(a.remoteNotesPollRoots[roots.RemoteLocation], roots.PathProjectRoot)
+		}
+		a.notesWatchMu.Unlock()
+		for _, snapshot := range remoteIndex.Snapshots([]string{roots.PathProjectRoot}) {
+			snapshot.Location = roots.RemoteLocation
+			snapshots = append(snapshots, snapshot)
+		}
+	}
+	return composeNotesFilesSnapshot(roots, snapshots), nil
 }
 
 func composeNotesFilesSnapshot(roots notes.FileContext, snapshots []notes.FileIndexSnapshot) NotesFilesSnapshot {
 	result := NotesFilesSnapshot{Context: roots, Roots: snapshots, Files: []string{}, State: "ready"}
-	byRoot := make(map[string]notes.FileIndexSnapshot)
+	type indexKey struct{ location, root string }
+	byRoot := make(map[indexKey]notes.FileIndexSnapshot)
 	busy := false
 	errors := []string{}
 	for _, snapshot := range snapshots {
-		byRoot[snapshot.Root] = snapshot
+		byRoot[indexKey{snapshot.Location, snapshot.Root}] = snapshot
 		busy = busy || snapshot.State == "scanning" || snapshot.State == "refreshing"
 		result.Truncated = result.Truncated || snapshot.Truncated
 		if snapshot.Error != "" {
@@ -75,11 +148,17 @@ func composeNotesFilesSnapshot(roots notes.FileContext, snapshots []notes.FileIn
 		if section.path == "" {
 			continue
 		}
+		if section.prefix == "$PROJECT" && roots.RemoteLocation != "" {
+			for _, file := range byRoot[indexKey{roots.RemoteLocation, path.Clean(section.path)}].Files {
+				result.Files = append(result.Files, "$PROJECT/"+file)
+			}
+			continue
+		}
 		root, err := filepath.Abs(section.path)
 		if err != nil {
 			continue
 		}
-		for _, file := range byRoot[filepath.Clean(root)].Files {
+		for _, file := range byRoot[indexKey{"", filepath.Clean(root)}].Files {
 			if !section.recursive && strings.ContainsAny(file, `/\`) {
 				continue
 			}

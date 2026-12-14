@@ -18,6 +18,10 @@ type FileContext struct {
 	PathGlobalNotes string `json:"globalNotes"`
 	PathUserNotes   string `json:"userNotes"`
 	GroupName       string `json:"groupName"`
+	RemoteLocation  string `json:"remoteLocation,omitempty"`
+	RemoteHome      string `json:"remoteHome,omitempty"`
+	RemoteHost      string `json:"remoteHost,omitempty"`
+	RemoteIdentity  string `json:"remoteIdentity,omitempty"`
 }
 
 type ListFilesReturnT struct {
@@ -64,7 +68,11 @@ func ResolveDirectoryContext(pwd, group string) FileContext {
 func FileContextRoots(roots FileContext) []string {
 	paths := []string{}
 	seen := make(map[string]bool)
-	for _, path := range []string{roots.PathProjectRoot, roots.PathUserNotes, roots.PathGlobalNotes} {
+	pathsToIndex := []string{roots.PathUserNotes, roots.PathGlobalNotes}
+	if roots.RemoteLocation == "" {
+		pathsToIndex = append([]string{roots.PathProjectRoot}, pathsToIndex...)
+	}
+	for _, path := range pathsToIndex {
 		root := indexRoot(path)
 		if root != "" && !seen[root] {
 			paths = append(paths, root)
@@ -93,6 +101,10 @@ func ScanFiles(ctx context.Context, roots FileContext) *ListFilesReturnT {
 	ulf.Files = append(ulf.Files, listFiles(ulf.PathUserNotes, "NOTES")...)
 	//files = append(files, listFiles(a.historyDir, "HISTORY")...)
 
+	if roots.RemoteLocation != "" {
+		ulf.Err = errors.New("remote project listing is not available yet")
+		return ulf
+	}
 	if ulf.PathProjectRoot == "" {
 		ulf.Err = ctx.Err()
 		if ulf.Err != nil {

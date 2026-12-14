@@ -100,6 +100,9 @@ function lspDocumentForModel(model) {
 }
 
 export function isCurrentFileLspEligible() {
+    if (getActiveNotesDocument()?.context?.remoteLocation) {
+        return false;
+    }
     if (isSvgFile(state.currentFile)) {
         return false;
     }
@@ -1595,12 +1598,13 @@ export async function closeOpenLspDocument() {
 }
 
 export async function openCurrentLspDocument(content) {
+    const doc = getActiveNotesDocument();
     // The backend reference-counts opens, so release the document this editor
     // holds before taking a new reference, even when reloading the same file.
     // lspOpenFile is set even if no server started, so closing first (rather
     // than reopening and then closing) keeps a failed start retryable.
     await closeOpenLspDocument();
-    const doc = getActiveNotesDocument();
+    if (doc !== getActiveNotesDocument()) return;
     const file = doc.path;
     if (!file || !isCurrentFileLspEligible()) {
         return;
@@ -1862,6 +1866,7 @@ export async function openCurrentTyposDocument(content) {
     };
     try {
         const languageID = await ResolveNotesLspLanguage(file);
+        if (doc !== getActiveNotesDocument()) return;
         const ok = await NotesTyposOpenDocument(file, languageID || '', String(content || ''));
         await releasePrevious();
         if (!ok) {

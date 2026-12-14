@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -20,8 +21,62 @@ import (
 	"github.com/lmorg/ttyphoon/app"
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/envvars"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 	"github.com/lmorg/ttyphoon/utils/imageattachment"
 )
+
+type workspaceImageAgent struct {
+	fakeAgent
+	workspace *aitypes.WorkspaceContext
+	calls     int
+}
+
+func (a *workspaceImageAgent) WorkspaceContext(context.Context) (*aitypes.WorkspaceContext, error) {
+	a.calls++
+	captured := *a.workspace
+	return &captured, nil
+}
+
+func TestGenerateImageCapturesWorkspaceBeforeRequestAndRejectsRemote(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	agt := &workspaceImageAgent{
+		fakeAgent: fakeAgent{pwd: first, renderer: &imageTestRenderer{}, env: map[string]string{"OPENAI_API_KEY": "test-key"}},
+		workspace: &aitypes.WorkspaceContext{ProjectRoot: first, Filesystem: filesystem.Local()},
+	}
+	requests := 0
+	changed := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		agt.pwd = second
+		agt.workspace.ProjectRoot = second
+		changed <- struct{}{}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString([]byte("image-data")))
+	}))
+	defer server.Close()
+	agt.env["OPENAI_BASE_URL"] = server.URL
+	tool := &GenerateImage{agent: agt}
+	output, err := tool.generate(context.Background(), &generateImageInputT{Prompt: "test", File: "image.png"})
+	if err != nil || strings.Contains(output, "ERROR") || agt.calls != 1 {
+		t.Fatalf("generation output=%q, error=%v, workspace calls=%d", output, err, agt.calls)
+	}
+	<-changed
+	if data, err := os.ReadFile(filepath.Join(first, "image.png")); err != nil || string(data) != "image-data" {
+		t.Fatalf("captured output = %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(second, "image.png")); !os.IsNotExist(err) {
+		t.Fatalf("generation switched workspace: %v", err)
+	}
+	agt.workspace.Remote = true
+	if _, err := tool.generate(context.Background(), &generateImageInputT{Prompt: "test", File: "remote.png"}); err == nil {
+		t.Fatal("unsafe remote generation accepted")
+	}
+	if requests != 1 {
+		t.Fatal("remote generation reached the image provider")
+	}
+	if _, err := tool.resolveInputImagePath("image.png"); err == nil {
+		t.Fatal("unsafe remote image input accepted")
+	}
+}
 
 func TestGenerateImageAcceptsExactSavedInputboxAttachmentPath(t *testing.T) {
 	t.Setenv("HOME", filepath.Join(t.TempDir(), "home with spaces"))

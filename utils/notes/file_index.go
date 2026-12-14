@@ -21,6 +21,7 @@ type RootScanResult struct {
 
 type FileIndexSnapshot struct {
 	Root      string   `json:"root"`
+	Location  string   `json:"location,omitempty"`
 	Files     []string `json:"files"`
 	Version   uint64   `json:"version"`
 	Revision  uint64   `json:"revision"`
@@ -32,6 +33,7 @@ type FileIndexSnapshot struct {
 
 type FileIndexEvent struct {
 	Root        string   `json:"root"`
+	Location    string   `json:"location,omitempty"`
 	Version     uint64   `json:"version"`
 	Revision    uint64   `json:"revision"`
 	BaseVersion uint64   `json:"baseVersion"`
@@ -71,26 +73,31 @@ type rootScanJob struct {
 }
 
 type FileIndex struct {
-	mu       sync.Mutex
-	ctx      context.Context
-	cancel   context.CancelFunc
-	entries  map[string]*rootIndexEntry
-	active   map[string]bool
-	clock    uint64
-	revision uint64
-	capacity int
-	limit    int
-	running  int
-	queue    []rootScanJob
-	scan     func(context.Context, string) RootScanResult
-	onChange func(FileIndexEvent)
-	workers  sync.WaitGroup
-	closed   bool
-	watch    func(context.Context, string, func(string) bool, func(dirwatch.Change), func(error))
-	watchers sync.WaitGroup
+	mu            sync.Mutex
+	ctx           context.Context
+	cancel        context.CancelFunc
+	entries       map[string]*rootIndexEntry
+	active        map[string]bool
+	clock         uint64
+	revision      uint64
+	capacity      int
+	limit         int
+	running       int
+	queue         []rootScanJob
+	scan          func(context.Context, string) RootScanResult
+	normalizeRoot func(string) string
+	onChange      func(FileIndexEvent)
+	workers       sync.WaitGroup
+	closed        bool
+	watch         func(context.Context, string, func(string) bool, func(dirwatch.Change), func(error))
+	watchers      sync.WaitGroup
 }
 
 func NewFileIndex(parent context.Context, capacity, concurrency int, scan func(context.Context, string) RootScanResult, onChange func(FileIndexEvent)) *FileIndex {
+	return NewFileIndexWithRootNormalizer(parent, capacity, concurrency, scan, onChange, indexRoot)
+}
+
+func NewFileIndexWithRootNormalizer(parent context.Context, capacity, concurrency int, scan func(context.Context, string) RootScanResult, onChange func(FileIndexEvent), normalizeRoot func(string) string) *FileIndex {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -104,7 +111,7 @@ func NewFileIndex(parent context.Context, capacity, concurrency int, scan func(c
 	return &FileIndex{
 		ctx: ctx, cancel: cancel, capacity: capacity, limit: concurrency,
 		entries: make(map[string]*rootIndexEntry), active: make(map[string]bool),
-		scan: scan, onChange: onChange,
+		scan: scan, onChange: onChange, normalizeRoot: normalizeRoot,
 	}
 }
 
@@ -138,7 +145,7 @@ func (index *FileIndex) Activate(roots []string) {
 	}
 	next := make(map[string]bool)
 	for _, path := range roots {
-		if root := indexRoot(path); root != "" {
+		if root := index.normalizeRoot(path); root != "" {
 			next[root] = true
 		}
 	}
@@ -179,7 +186,7 @@ func (index *FileIndex) Prewarm(roots []string) {
 		return
 	}
 	for _, path := range roots {
-		root := indexRoot(path)
+		root := index.normalizeRoot(path)
 		if root == "" || index.active[root] {
 			continue
 		}
@@ -197,7 +204,7 @@ func (index *FileIndex) Refresh(roots []string) {
 		return
 	}
 	for _, path := range roots {
-		root := indexRoot(path)
+		root := index.normalizeRoot(path)
 		if !index.active[root] {
 			continue
 		}
@@ -215,7 +222,7 @@ func (index *FileIndex) Snapshots(roots []string) []FileIndexSnapshot {
 	defer index.mu.Unlock()
 	snapshots := make([]FileIndexSnapshot, 0, len(roots))
 	for _, path := range roots {
-		root := indexRoot(path)
+		root := index.normalizeRoot(path)
 		if root == "" {
 			continue
 		}

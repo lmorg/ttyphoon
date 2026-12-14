@@ -3,6 +3,7 @@ package virtualterm
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lmorg/ttyphoon/config"
 	"github.com/lmorg/ttyphoon/types"
@@ -87,7 +88,7 @@ func TestOSC7TracksCurrentHostIndependentlyOfPath(t *testing.T) {
 	}
 	term.osc7UpdatePath([]string{"file://first.example/same"})
 	term.osc7UpdatePath([]string{"file://second.example/same"})
-	if got := term.CurrentHost(); got != "second.example" || tile.Pwd() != "/same" || renderer.refreshes != 2 {
+	if got := term.CurrentHost(); got != "second.example" || tile.Pwd() != "/same" || renderer.refreshes != 0 || !term.pendingNotesRefresh {
 		t.Fatalf("host = %q, pwd = %q, refreshes = %d", got, tile.Pwd(), renderer.refreshes)
 	}
 	term.osc7UpdatePath([]string{"https://invalid/same"})
@@ -97,6 +98,52 @@ func TestOSC7TracksCurrentHostIndependentlyOfPath(t *testing.T) {
 	term.osc7UpdatePath([]string{"file:///same"})
 	if got := term.CurrentHost(); got != "" {
 		t.Fatalf("empty OSC 7 host = %q", got)
+	}
+}
+
+type osc7EnvironmentTestRenderer struct {
+	types.Renderer
+	term     *Term
+	hosts    []string
+	envValue string
+}
+
+func (renderer *osc7EnvironmentTestRenderer) TriggerLazyRedraw() {}
+
+func (renderer *osc7EnvironmentTestRenderer) RefreshNotes() {
+	renderer.hosts = append(renderer.hosts, renderer.term.CurrentHost())
+	renderer.envValue = renderer.term.GetEnvVars()["OSC7_TEST"]
+}
+
+func TestOSC7ReadLoopRefreshesNotesOutsideTerminalLock(t *testing.T) {
+	for _, terminator := range []string{"\a", "\x1b\\"} {
+		t.Run(fmt.Sprintf("%q", terminator), func(t *testing.T) {
+			term := newParserTestTerm()
+			tile := &initialWorkingDirectoryTestTile{}
+			renderer := &osc7EnvironmentTestRenderer{term: term}
+			term.tile, term.renderer = tile, renderer
+			term.SetInitialEnvVars(map[string]string{"OSC7_TEST": "captured"})
+			pty := term.Pty.(*parserTestPty)
+			pty.FeedInput([]byte("\x1b]7;file://unconfigured.example/project" + terminator +
+				"\x1b]7;file://localhost/local" + terminator))
+
+			done := make(chan struct{})
+			go func() {
+				term.readLoop()
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("OSC 7 blocked while Notes captured the terminal environment")
+			}
+			if len(renderer.hosts) != 2 || renderer.hosts[0] != "unconfigured.example" || renderer.hosts[1] != "localhost" {
+				t.Fatalf("Notes refresh hosts = %v", renderer.hosts)
+			}
+			if renderer.envValue != "captured" || tile.Pwd() != "/local" || term.pendingNotesRefresh {
+				t.Fatalf("environment=%q, pwd=%q, pending refresh=%t", renderer.envValue, tile.Pwd(), term.pendingNotesRefresh)
+			}
+		})
 	}
 }
 

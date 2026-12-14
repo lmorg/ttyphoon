@@ -127,7 +127,9 @@ func _osc7UpdatePath(term *Term, host, pwd string) {
 	term._rowSource = &rowSrc
 	(*term.screen)[term.curPos().Y].Source = term._rowSource
 
-	term.renderer.RefreshNotes()
+	// Notes capture reads the terminal environment, so refresh after the parser
+	// releases the terminal mutex.
+	term.pendingNotesRefresh = true
 }
 
 func (term *Term) osc9PostNotification(params []string) {

@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
+	"io"
 	"os"
-	"path/filepath"
 	"reflect"
 	"text/template"
 
@@ -43,8 +44,9 @@ func (t *Write) New(agent aitypes.Agent) (aitypes.Tool, error) {
 func (t *Write) Enabled() bool { return t.enabled }
 func (t *Write) Toggle()       { t.enabled = !t.enabled }
 
-func (t *Write) Name() string { return "writeFile" }
-func (t *Write) Path() string { return "internal" }
+func (t *Write) Name() string       { return "writeFile" }
+func (t *Write) RequiresWorkspace() {}
+func (t *Write) Path() string       { return "internal" }
 func (t *Write) DefaultPermissions() aitypes.DefaultPermissions {
 	return aitypes.DefaultPermissions{Invocation: "askPermission", Subagents: "deny"}
 }
@@ -67,22 +69,27 @@ func (t *Write) CallStructured(ctx context.Context, input any) (string, error) {
 	return t.writeFiles(ctx, request.Archive)
 }
 
-func (t *Write) CallDescription(_ context.Context, input any) string {
+func (t *Write) CallDescription(ctx context.Context, input any) string {
 	request, ok := input.(*writeFileInputT)
 	if !ok || request == nil {
 		return "Tool received an invalid structured input"
 	}
 
 	arc := txtar.Parse([]byte(request.Archive))
+	workspace, workspaceErr := workspaceContext(ctx, t.agent)
 	descriptionInput := writeFileAuthDescriptionInput{Files: make([]writeFileAuthDescriptionEntry, 0, len(arc.Files))}
 	for _, file := range arc.Files {
 		entry := writeFileAuthDescriptionEntry{Name: file.Name, Content: string(file.Data)}
-		filename, err := resolveWorkspacePath(t.agent, file.Name)
+		var filename string
+		err := workspaceErr
+		if err == nil {
+			filename, err = resolveCapturedWorkspacePath(workspace, file.Name)
+		}
 		if err != nil {
 			entry.PathError = "Path cannot be resolved: " + err.Error()
 		} else {
-			_, statErr := os.Stat(filepath.Dir(filename))
-			entry.CreatesDirectories = os.IsNotExist(statErr)
+			_, statErr := workspace.Filesystem.Stat(workspaceDirName(workspace, filename))
+			entry.CreatesDirectories = errors.Is(statErr, os.ErrNotExist)
 			if statErr != nil && !entry.CreatesDirectories {
 				entry.PathError = "Parent directory cannot be inspected: " + statErr.Error()
 			}
@@ -105,46 +112,47 @@ func (t *Write) ObservationStructured(input any, output string, err error) aityp
 	return t.observation(request.Archive, output, err)
 }
 
-func (t *Write) writeFiles(_ context.Context, input string) (string, error) {
+func (t *Write) writeFiles(ctx context.Context, input string) (string, error) {
 	debug.Log(input)
 
 	var result string
 
 	arc := txtar.Parse([]byte(input))
+	workspace, err := workspaceContext(ctx, t.agent)
+	if err != nil {
+		return "", err
+	}
 	for i := range arc.Files {
-		filename, err := resolveWorkspacePath(t.agent, arc.Files[i].Name)
+		filename, err := resolveCapturedWorkspacePath(workspace, arc.Files[i].Name)
 		if err != nil {
 			result += fmt.Sprintf("ERROR '%s': %s\n", arc.Files[i].Name, err)
 			continue
 		}
 
 		t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" writing file: "+filename)
-		if err := os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
+		if err := workspace.Filesystem.MkdirAll(workspaceDirName(workspace, filename)); err != nil {
 			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 			result += fmt.Sprintf("ERROR '%s': %s\n", filename, err)
 			continue
 		}
 
-		f, err := os.OpenFile(filename, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0664)
+		f, err := workspace.Filesystem.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_TRUNC)
 		if err != nil {
 			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
 			result += fmt.Sprintf("ERROR '%s': %s\n", filename, err)
 			continue
 		}
-		_, err = f.Write(arc.Files[i].Data)
+		n, writeErr := f.Write(arc.Files[i].Data)
+		if writeErr == nil && n != len(arc.Files[i].Data) {
+			writeErr = io.ErrShortWrite
+		}
+		err = errors.Join(writeErr, f.Close())
 		if err != nil {
 			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
-			result += fmt.Sprintf("ERROR '%s': %s\n", filename, err)
+			result += fmt.Sprintf("ERROR '%s' (file may be incomplete): %s\n", filename, err)
 			continue
 		}
-
-		err = f.Close()
-		if err != nil {
-			t.agent.Renderer().DisplayNotification(types.NOTIFY_ERROR, err.Error())
-			result += fmt.Sprintf("ERROR '%s': %s\n", filename, err)
-			// continue // don't need to "continue" here
-		}
-		if err == nil {
+		if err == nil && !workspace.Remote {
 			notes.NotifyFileChanges(filename)
 		}
 

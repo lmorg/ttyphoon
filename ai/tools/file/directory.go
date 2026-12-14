@@ -5,8 +5,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"io/fs"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -49,8 +47,9 @@ func (t Directory) New(agent aitypes.Agent) (aitypes.Tool, error) {
 func (t *Directory) Enabled() bool { return t.enabled }
 func (t *Directory) Toggle()       { t.enabled = !t.enabled }
 
-func (t *Directory) Name() string { return "readDirectory" }
-func (t *Directory) Path() string { return "internal" }
+func (t *Directory) Name() string       { return "readDirectory" }
+func (t *Directory) RequiresWorkspace() {}
+func (t *Directory) Path() string       { return "internal" }
 func (t *Directory) DefaultPermissions() aitypes.DefaultPermissions {
 	return aitypes.DefaultPermissions{Invocation: "alwaysAllow", Subagents: "allow"}
 }
@@ -78,13 +77,18 @@ func (t *Directory) CallStructured(ctx context.Context, input any) (string, erro
 }
 
 func (t *Directory) callFilter(ctx context.Context, input string) (response string, err error) {
-	/*pathname, err := resolveWorkspacePath(t.agent, input)
-	if err != nil {
-		return fmt.Sprintf("ERROR: %s\n", err), nil
-	}*/
-	pathname := t.agent.ProjectRoot()
+	workspace, workspaceErr := workspaceContext(ctx, t.agent)
+	if workspaceErr != nil {
+		return "", workspaceErr
+	}
+	pathname := workspace.ProjectRoot
 	if strings.TrimSpace(pathname) == "" {
 		return "", fmt.Errorf("project root is unavailable for the active terminal pane")
+	}
+	if workspace.Remote {
+		if err := checkRemoteWorkspacePath(workspace, pathname); err != nil {
+			return "", err
+		}
 	}
 
 	t.agent.Renderer().DisplayNotification(types.NOTIFY_INFO, t.agent.ServiceName()+" is querying directory: "+pathname)
@@ -94,43 +98,40 @@ func (t *Directory) callFilter(ctx context.Context, input string) (response stri
 		return fmt.Sprintf("ERROR: %v", err), nil
 	}
 
-	l := len(pathname) + 1
 	var files []file
-
-	err = filepath.WalkDir(pathname, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	settings := config.DirectorySettings()
+	entriesSeen := 0
+	pending := []string{pathname}
+	for len(pending) > 0 {
+		if err := ctx.Err(); err != nil {
+			return "", err
 		}
-
-		/*if len(t.Name()) > 1 && t.Name()[0] == '.' {
-			if d.IsDir() {
-				return fs.SkipDir
+		dir := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		entries, readErr := workspace.Filesystem.ReadDir(dir)
+		if readErr != nil {
+			return "", fmt.Errorf("read directory %q: %w", dir, readErr)
+		}
+		for _, entry := range entries {
+			if entriesSeen >= settings.MaxEntries {
+				return "", fmt.Errorf("directory entry limit reached (%d)", settings.MaxEntries)
 			}
-			return nil
-		}*/
-
-		if len(path) < l {
-			return nil
+			entriesSeen++
+			if name := entry.Name(); name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+				return "", fmt.Errorf("invalid directory entry %q", name)
+			}
+			if entry.IsDir() && slices.Contains(t.exclude, entry.Name()) {
+				continue
+			}
+			absolute := workspaceJoin(workspace, dir, entry.Name())
+			if match.MatchString(absolute) {
+				name := workspaceRelative(workspace, pathname, absolute)
+				files = append(files, file{Name: name, IsDir: entry.IsDir()})
+			}
+			if entry.IsDir() {
+				pending = append(pending, absolute)
+			}
 		}
-
-		if !match.MatchString(path) {
-			return nil
-		}
-
-		isDir := d.IsDir()
-		if isDir && slices.Contains(t.exclude, d.Name()) {
-			return fs.SkipDir
-		}
-
-		files = append(files, file{
-			Name:  path[l:],
-			IsDir: isDir,
-		})
-		return nil
-	})
-
-	if err != nil {
-		return fmt.Sprintf("Error: %v", err), nil
 	}
 
 	b, err := json.Marshal(&files)

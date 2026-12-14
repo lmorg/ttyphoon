@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 
 	"github.com/lmorg/ttyphoon/config"
@@ -65,8 +64,7 @@ func (a *WApp) notesWindowHost(id notesWindowID) string {
 }
 
 func (a *WApp) openNotesDocumentWindow(path string, roots notes.FileContext, host string) (string, error) {
-	resolvedPath := a.filePathForContext(path, roots, "")
-	info, err := os.Stat(resolvedPath)
+	info, err := a.notesFileStatForContext(path, roots, "")
 	if err != nil {
 		return "", fmt.Errorf("open Notes document %q: %w", path, err)
 	}

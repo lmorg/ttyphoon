@@ -2,6 +2,7 @@ package mainwindow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -626,5 +627,53 @@ func TestNotesOpenTabsReadsSingleViewTabs(t *testing.T) {
 	}
 	if got := app.GetNotesOpenTabs(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("restored tabs = %+v, want %+v", got, want)
+	}
+}
+
+func TestNotesOpenTabsPreservesRemoteLocationsWithoutSessionIDs(t *testing.T) {
+	root := t.TempDir()
+	workspace := t.Name() + root
+	app := &WApp{projRoot: root, groupName: workspace, homeDir: t.TempDir()}
+	first := notes.FileContext{
+		PathProjectRoot: "/project", RemoteLocation: "secret-session-one",
+		RemoteHost: "first.example", RemoteHome: "/home/user", RemoteIdentity: "destination-one",
+	}
+	second := first
+	second.RemoteHost = "second.example"
+	second.RemoteLocation = "secret-session-two"
+	second.RemoteIdentity = "destination-two"
+	layout := NotesOpenLayoutT{Views: []NotesOpenViewT{{
+		ID: "view", Active: 1, Tabs: []NotesOpenTabT{
+			{Path: "$PROJECT/a.md", Project: "/project", Context: &first},
+			{Path: "$PROJECT/a.md", Project: "/project", Context: &second},
+			{Path: filepath.Join(root, "local.md")},
+		},
+	}}}
+	if !app.SetNotesOpenTabs(workspace, layout) {
+		t.Fatal("could not save tabs")
+	}
+	saved := notes.GetOpenTabs(workspace)
+	if len(saved.Views) != 1 || len(saved.Views[0].Tabs) != 3 {
+		t.Fatalf("saved views = %+v", saved.Views)
+	}
+	if got := saved.Views[0].Tabs; got[0].RemoteHost != first.RemoteHost ||
+		got[1].RemoteHost != second.RemoteHost || got[2].RemoteHost != "" ||
+		got[0].Project != "/project" || got[0].RemoteHome != first.RemoteHome ||
+		got[0].RemoteIdentity != first.RemoteIdentity {
+		t.Fatalf("saved tabs = %+v", got)
+	}
+	encoded, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "secret-session") {
+		t.Fatalf("persisted an ephemeral connection ID: %s", encoded)
+	}
+	got := app.GetNotesOpenTabs()
+	if len(got.Views) != 1 || len(got.Views[0].Tabs) != 3 ||
+		got.Views[0].Tabs[0].RemoteHost != first.RemoteHost ||
+		got.Views[0].Tabs[1].RemoteHost != second.RemoteHost ||
+		got.Views[0].Active != 1 {
+		t.Fatalf("restored tabs = %+v", got)
 	}
 }

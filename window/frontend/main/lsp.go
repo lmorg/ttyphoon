@@ -65,10 +65,21 @@ func (a *WApp) notesWindowLspPath(windowID, filePath string) (string, string, er
 	if !ok {
 		return "", "", fmt.Errorf("Notes window %q is not registered", windowID)
 	}
+	if roots.RemoteLocation != "" {
+		return "", "", fmt.Errorf("language services are unavailable in remote Notes")
+	}
 	if filePath == "" {
 		return "", "", fmt.Errorf("Notes LSP file path is empty")
 	}
 	return a.filePathForContext(filePath, roots, ""), roots.PathProjectRoot, nil
+}
+
+func (a *WApp) notesWindowLspClosePath(windowID, filePath string) (string, error) {
+	roots, ok := a.notesWindowContext(windowID)
+	if !ok {
+		return "", fmt.Errorf("Notes window %q is not registered", windowID)
+	}
+	return a.filePathForContext(filePath, roots, ""), nil
 }
 
 func notesLspPathKey(absPath string) string {
@@ -578,7 +589,7 @@ func (a *WApp) closeNotesLspDocument(absPath string) {
 func (a *WApp) NotesLspCloseDocumentForWindow(windowID, filePath string) error {
 	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
 	defer unlock()
-	absPath, _, err := a.notesWindowLspPath(windowID, filePath)
+	absPath, err := a.notesWindowLspClosePath(windowID, filePath)
 	if err != nil {
 		return err
 	}
@@ -787,7 +798,7 @@ func (a *WApp) closeNotesTyposDocument(absPath string) {
 func (a *WApp) NotesTyposCloseDocumentForWindow(windowID, filePath string) error {
 	unlock := a.lockNotesWindowLsp(notesWindowID(windowID))
 	defer unlock()
-	absPath, _, err := a.notesWindowLspPath(windowID, filePath)
+	absPath, err := a.notesWindowLspClosePath(windowID, filePath)
 	if err != nil {
 		return err
 	}

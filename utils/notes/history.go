@@ -163,6 +163,33 @@ func HistoryListRename(workspace, oldFile, newFile string) error {
 	return nil
 }
 
+// HistoryListRewrite changes location-encoded paths without treating their
+// encoded representation as a local filesystem path. An empty result deletes
+// the entry; the cursor keeps following the same surviving entry.
+func HistoryListRewrite(workspace string, rewrite func(string) (string, error)) error {
+	h := getHistoryList(workspace)
+	updated := make([]HistoryEntryT, 0, len(h.History))
+	index := h.Index
+	for i, entry := range h.History {
+		name, err := rewrite(entry.Filename)
+		if err != nil {
+			return err
+		}
+		if name == "" {
+			if i <= h.Index {
+				index--
+			}
+			continue
+		}
+		entry.Filename = name
+		updated = append(updated, entry)
+	}
+	h.History = updated
+	h.Index = max(0, min(index, len(updated)-1))
+	setHistoryList(workspace, h)
+	return nil
+}
+
 func HistoryListDelete(workspace, filename string) error {
 	if filename == "" {
 		return errors.New("no filename to delete from history")

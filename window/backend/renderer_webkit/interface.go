@@ -54,6 +54,7 @@ type webkitRender struct {
 	notesPwd        string
 	notesGroup      string
 	notesHost       string
+	notesCaptureKey string
 	auxTerminalTabs []types.TerminalPaneTab
 	glyphSize       *types.XY
 	windowCells     *types.XY

@@ -21,6 +21,7 @@ import (
 	"github.com/lmorg/ttyphoon/debug"
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/file"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 const (
@@ -56,6 +57,7 @@ func (t *GenerateImage) Enabled() bool { return t.enabled }
 func (t *GenerateImage) Toggle()       { t.enabled = !t.enabled }
 
 func (t *GenerateImage) Name() string        { return "generateImage" }
+func (t *GenerateImage) RequiresWorkspace()  {}
 func (t *GenerateImage) Path() string        { return "internal" }
 func (t *GenerateImage) Description() string { return generateImageDescription }
 func (t *GenerateImage) DefaultPermissions() aitypes.DefaultPermissions {
@@ -120,7 +122,6 @@ func (t *GenerateImage) generate(ctx context.Context, request *generateImageInpu
 	if strings.TrimSpace(request.Prompt) == "" {
 		return "ERROR: 'prompt' is required", nil
 	}
-
 	environment, err := t.agent.ImageGenerationEnvironment()
 	if err != nil {
 		return "", fmt.Errorf("resolve image service environment: %w", err)
@@ -139,14 +140,21 @@ func (t *GenerateImage) generate(ctx context.Context, request *generateImageInpu
 		}
 	}
 
-	relative, filename, err := t.resolveOutputPath(request.File)
+	workspace, err := t.workspaceContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	if workspace.Remote {
+		return "", fmt.Errorf("remote image generation is unavailable until remote assets can be safely confined")
+	}
+	relative, filename, err := t.resolveOutputPathInWorkspace(workspace, request.File)
 	if err != nil {
 		return t.fail(fmt.Sprintf("ERROR: %s", err)), nil
 	}
 
 	var inputImagePath string
 	if strings.TrimSpace(request.InputImage) != "" {
-		inputImagePath, err = t.resolveInputImagePath(request.InputImage)
+		inputImagePath, err = t.resolveInputImagePathInWorkspace(workspace, request.InputImage)
 		if err != nil {
 			return t.fail(fmt.Sprintf("ERROR: %s", err)), nil
 		}
@@ -171,17 +179,16 @@ func (t *GenerateImage) generate(ctx context.Context, request *generateImageInpu
 
 	if err = os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
 		return t.fail(fmt.Sprintf("ERROR '%s': %s", relative, err)), nil
-	}
-
-	// O_EXCL so a generated image can never clobber an existing file.
-	f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0664)
-	if err != nil {
-		return t.fail(fmt.Sprintf("ERROR '%s': %s", relative, err)), nil
-	}
-	defer f.Close()
-
-	if _, err = f.Write(b); err != nil {
-		return t.fail(fmt.Sprintf("ERROR '%s': %s", relative, err)), nil
+	} else {
+		// O_EXCL so a generated image can never clobber an existing file.
+		f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0664)
+		if err != nil {
+			return t.fail(fmt.Sprintf("ERROR '%s': %s", relative, err)), nil
+		}
+		defer f.Close()
+		if _, err = f.Write(b); err != nil {
+			return t.fail(fmt.Sprintf("ERROR '%s': %s", relative, err)), nil
+		}
 	}
 
 	result := fmt.Sprintf("INFO: image written to '%s' (%d bytes). Reference it in your reply as ![](%s)\n", relative, len(b), relative)
@@ -422,7 +429,41 @@ func downloadImage(ctx context.Context, url string) ([]byte, error) {
 // resolveOutputPath returns the path for the model to quote back, and the
 // absolute path to write to.
 func (t *GenerateImage) resolveOutputPath(name string) (relative string, absolute string, err error) {
+	return t.resolveOutputPathContext(context.Background(), name)
+}
+
+func (t *GenerateImage) workspaceContext(ctx context.Context) (*aitypes.WorkspaceContext, error) {
+	if provider, ok := t.agent.(aitypes.WorkspaceProvider); ok {
+		workspace, err := provider.WorkspaceContext(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if workspace == nil {
+			return nil, fmt.Errorf("image workspace is unavailable")
+		}
+		captured := *workspace
+		return &captured, nil
+	}
 	pwd := t.agent.ProjectRoot()
+	if strings.TrimSpace(pwd) == "" {
+		return nil, fmt.Errorf("project root is unavailable for the active terminal pane")
+	}
+	return &aitypes.WorkspaceContext{ProjectRoot: pwd, Filesystem: filesystem.Local()}, nil
+}
+
+func (t *GenerateImage) resolveOutputPathContext(ctx context.Context, name string) (relative string, absolute string, err error) {
+	workspace, err := t.workspaceContext(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return t.resolveOutputPathInWorkspace(workspace, name)
+}
+
+func (t *GenerateImage) resolveOutputPathInWorkspace(workspace *aitypes.WorkspaceContext, name string) (relative string, absolute string, err error) {
+	if workspace.Remote {
+		return "", "", fmt.Errorf("remote image generation is unavailable until remote assets can be safely confined")
+	}
+	pwd := workspace.ProjectRoot
 
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -459,7 +500,22 @@ func (t *GenerateImage) resolveOutputPath(name string) (relative string, absolut
 // writes generated images to, so the model can only ever hand back a file it
 // (or the user, from within the workspace) could already see.
 func (t *GenerateImage) resolveInputImagePath(name string) (string, error) {
-	pwd := t.agent.ProjectRoot()
+	return t.resolveInputImagePathContext(context.Background(), name)
+}
+
+func (t *GenerateImage) resolveInputImagePathContext(ctx context.Context, name string) (string, error) {
+	workspace, err := t.workspaceContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	return t.resolveInputImagePathInWorkspace(workspace, name)
+}
+
+func (t *GenerateImage) resolveInputImagePathInWorkspace(workspace *aitypes.WorkspaceContext, name string) (string, error) {
+	if workspace.Remote {
+		return "", fmt.Errorf("remote image inputs are unavailable until remote assets can be safely confined")
+	}
+	pwd := workspace.ProjectRoot
 
 	name = strings.TrimSpace(name)
 	absolute := name

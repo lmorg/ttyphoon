@@ -167,7 +167,7 @@ func (index *FileIndex) NotifyPaths(paths ...string) {
 	}
 	for root := range index.active {
 		for _, path := range paths {
-			path = indexRoot(path)
+			path = index.normalizeRoot(path)
 			if !ignoredIndexPath(root, path) {
 				index.recordChangeLocked(root, index.entries[root], dirwatch.Change{Path: path})
 			}

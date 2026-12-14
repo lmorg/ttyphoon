@@ -14,6 +14,36 @@
 #     Prefix: clipboard/images
 #     PublicBaseURL: https://cdn.example.com
 
+# Optional SSH overrides for OSC 7 hostnames. Unset fields use SSH config.
+# Remote:
+#   SSH:
+#     server.example:
+#       User: myuser
+#       Port: 2222
+#       Address: 192.0.2.10
+
+Remote:
+  Notes:
+    CaptureTimeout: 30s
+    PollInterval: 2s
+    PollDocumentLimit: 16
+    PollTimeout: 5s
+    RetryBackoff: 10s
+    CleanupTimeout: 3s
+    SFTPReconnectTimeout: 5s
+    SSHReconnectTimeout: 10s
+    MaxPollFileSizeMB: 16
+  Manager:
+    ReadyPollInterval: 100ms
+    ReadyTimeout: 1s
+    ShutdownTimeout: 3s
+    MaxDiagnosticSizeKB: 64
+  PromptTransport:
+    Timeout: 5s
+    MaxMessageSizeKB: 16
+  HomeDiscovery:
+    MaxOutputSizeKB: 32
+
 Tmux:
   # tmux is a terminal multiplexer. This terminal emulator supports tmux
   # integration via the tmux control plane.
@@ -223,6 +253,12 @@ Window:
   AlwaysOnTop: false
 
 AI:
+  Directory:
+    MaxEntries: 5000
+  Search:
+    MaxEntries: 5000
+    MaxFileSizeMB: 16
+    MaxLineSizeMB: 10
   # Set false to authenticate MCP servers in your external browser instead.
   OAuthUseBuiltinWebview: true
   MaxIterations: 10

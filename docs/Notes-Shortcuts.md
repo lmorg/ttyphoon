@@ -35,7 +35,9 @@ and history controls remain available.
 
 The sidebar shows the active terminal pane's OSC 7 host beneath the workspace
 name, when reported. Detached Notes windows retain the host captured when they
-were opened. Click the host or the status bar to open recent files.
+were opened. Click the host or the status bar to open recent files. For
+experimental remote file access and its limitations, see
+[Remote Notes and AI filesystems](Remote-Notes.md).
 
 The document tab context menu also offers **Close tab**, **Split right**, and
 **Split down**. Middle-click closes a tab. The command palette offers the tab

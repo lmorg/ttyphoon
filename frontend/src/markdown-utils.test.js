@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import mermaid from 'mermaid';
 
 const { getCustomRegexpMock, getImageMock, hyperlinkOpenWithDefaultMock, openURLInNewWindowMock,
     copyImageMock, copyTextMock, showLocalMenuMock } = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock('mermaid', () => ({
 
 import {
     applyMarkdownImageAltSizing, autoHyperlink, enableFullscreenMermaidDiagrams, notesAssetURL,
-    parseMarkdownImageAltSizing, processLinks, processWailsImages, renderMermaidDiagrams, setMermaidCopyErrorHandler,
+    parseMarkdownImageAltSizing, processLinks, processMarkdownContainer, processWailsImages, renderMermaidDiagrams, setMermaidCopyErrorHandler,
 } from './markdown-utils.js';
 import { initMarkdownModal, showMarkdownModal } from './markdown-modal.js';
 
@@ -87,6 +88,21 @@ describe('Mermaid diagram context menu', () => {
         enableFullscreenMermaidDiagrams(container);
         return container.querySelector('.mermaid-diagram');
     }
+
+    it('keeps remote Mermaid source as code without rendering resource-bearing SVG', async () => {
+        mermaid.render.mockClear();
+        const container = document.createElement('div');
+        const code = document.createElement('code');
+        code.className = 'language-mermaid';
+        code.textContent = source;
+        const pre = document.createElement('pre');
+        pre.append(code);
+        container.append(pre);
+        await processMarkdownContainer(container, { mermaid: false });
+        expect(mermaid.render).not.toHaveBeenCalled();
+        expect(container.querySelector('pre code').textContent).toBe(source);
+        expect(container.querySelector('svg')).toBeNull();
+    });
 
     it.each([
         ['Notes Markdown', 'notes-preview', false],

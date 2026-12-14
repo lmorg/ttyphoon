@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import * as swaggerUtils from './swagger-utils.js';
@@ -65,6 +65,7 @@ const notesTableRenderGraphMock = vi.fn(() => Promise.resolve({ svg: '<svg xmlns
 const notesTableDisposeAllMock = vi.fn(() => Promise.resolve());
 const getFileMock = vi.fn();
 const getFileForWindowMock = vi.fn();
+const getFileForContextMock = vi.fn((file) => getFileMock(file));
 const listFilesMock = vi.fn();
 const getNotesFilesSnapshotMock = vi.fn();
 const filterStringsMock = vi.fn((query, items) => {
@@ -78,9 +79,14 @@ const filterStringsMock = vi.fn((query, items) => {
     return Promise.resolve({ List: list, Error: null });
 });
 const saveFileMock = vi.fn(() => Promise.resolve());
+const saveFileForContextMock = vi.fn((file, contents, project) => saveFileMock(file, contents, project));
 const saveBinaryFileMock = vi.fn(() => Promise.resolve());
+const saveBinaryFileForContextMock = vi.fn((file, contents) => saveBinaryFileMock(file, contents));
 const deleteFileMock = vi.fn(() => Promise.resolve());
+const deleteFileForContextMock = vi.fn((file) => deleteFileMock(file));
 const renameFileMock = vi.fn(() => Promise.resolve());
+const renameFileForContextMock = vi.fn((oldPath, newPath) => renameFileMock(oldPath, newPath));
+const notesFileExistsForContextMock = vi.fn(() => Promise.resolve(false));
 const renameFileForWindowMock = vi.fn(() => Promise.resolve());
 const runNoteMock = vi.fn(() => Promise.resolve());
 const runNoteForWindowMock = vi.fn(() => Promise.resolve());
@@ -91,6 +97,7 @@ const watchNotesFilesMock = vi.fn(() => Promise.resolve());
 const getNotesOpenTabsMock = vi.fn(() => Promise.resolve({ workspace: '', views: [], layout: '', focused: '' }));
 const setNotesOpenTabsMock = vi.fn(() => Promise.resolve(true));
 const beginNotesDocumentMoveMock = vi.fn(() => Promise.resolve('destination'));
+const beginNotesDocumentMoveForContextMock = vi.fn((...args) => beginNotesDocumentMoveMock(...args.slice(0, 4)));
 const completeNotesDocumentMoveMock = vi.fn(() => Promise.resolve());
 const cancelNotesDocumentMoveMock = vi.fn(() => Promise.resolve());
 const openNotesDocumentWindowMock = vi.fn(() => Promise.resolve('destination'));
@@ -144,6 +151,7 @@ const clearAISessionHistoryMock = vi.fn(() => Promise.resolve({ activeSessionId:
 const getCurrentProjectMock = vi.fn(() => Promise.resolve(''));
 const getCurrentProjectForWindowMock = vi.fn(() => Promise.resolve(''));
 const getCurrentGroupNameMock = vi.fn(() => Promise.resolve(''));
+const getNotesContextMock = vi.fn();
 const getNotesHostMock = vi.fn(() => Promise.resolve('test-host'));
 const getGitStatusMock = vi.fn(() => Promise.resolve({ root: '', branch: '', ahead: 0, behind: 0, clean: true, files: [] }));
 const setGitStatusWatchMock = vi.fn(() => Promise.resolve());
@@ -213,7 +221,10 @@ const formatNotesContentForWindowMock = vi.fn(() => Promise.resolve({ Code: '', 
 const formatCodeBlockMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
 const formatNotesContentMock = vi.fn(() => Promise.resolve({ Code: '', FilePath: '', Err: '', HasFormatter: false }));
 const getImageMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
+const getImageForContextMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
+const getImageForWindowMock = vi.fn(() => Promise.resolve('data:image/png;base64,AAAA'));
 const resolveNoteLocationMock = vi.fn(() => Promise.resolve('$NOTES'));
+const resolveNoteLocationForContextMock = vi.fn((path) => resolveNoteLocationMock(path));
 const composeNoteLocationPathMock = vi.fn((location, name) => `${location}/${String(name || '').replace(/^\/+/, '')}`);
 const getHyperlinkMenuActionsMock = vi.fn(() => Promise.resolve([]));
 const runHyperlinkMenuActionMock = vi.fn(() => Promise.resolve());
@@ -249,6 +260,7 @@ const notesLspPrepareRenameMock = vi.fn(() => Promise.resolve({ canRename: true,
 const notesLspRenameMock = vi.fn(() => Promise.resolve({ changed: false, content: '' }));
 const notesRecentFilesMock = vi.fn(() => Promise.resolve([]));
 const notesRecentFilesForWindowMock = vi.fn(() => Promise.resolve([]));
+const notesRecentFilesForContextMock = vi.fn(() => Promise.resolve([]));
 const notesHistoryPreviousMock = vi.fn(() => Promise.resolve(''));
 const notesHistoryNextMock = vi.fn(() => Promise.resolve(''));
 const notesHistoryAddMock = vi.fn(() => Promise.resolve());
@@ -261,6 +273,10 @@ const notesHistoryPreviousPositionForWindowMock = vi.fn(() => Promise.resolve({ 
 const notesHistoryNextPositionForWindowMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
 const notesHistoryAddPositionForWindowMock = vi.fn(() => Promise.resolve());
 const notesHistoryCurrentPositionForWindowMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryPreviousPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryNextPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
+const notesHistoryAddPositionForContextMock = vi.fn(() => Promise.resolve());
+const notesHistoryCurrentPositionForContextMock = vi.fn(() => Promise.resolve({ file: '', line: 1 }));
 const notesGrepMock = vi.fn(() => Promise.resolve({ results: [], error: '' }));
 const notesGrepWithOptionsMock = vi.fn(() => Promise.resolve({ results: [], error: '' }));
 const notesGrepStreamMock = vi.fn(() => Promise.resolve());
@@ -274,6 +290,10 @@ const getDocumentCacheMock = vi.fn(() => Promise.resolve({ DocumentTab: '', Tool
 const getDocumentCacheForWindowMock = vi.fn(() => Promise.resolve({ DocumentTab: '', ToolsOpen: true, ToolsTab: 'ai' }));
 const setDocumentCacheMock = vi.fn(() => Promise.resolve());
 const setDocumentCacheForWindowMock = vi.fn(() => Promise.resolve());
+const getProjectCacheForContextMock = vi.fn(() => Promise.resolve({ FileListCollapsed: {} }));
+const setProjectCacheForContextMock = vi.fn(() => Promise.resolve());
+const getDocumentCacheForContextMock = vi.fn(() => Promise.resolve({ DocumentTab: '' }));
+const setDocumentCacheForContextMock = vi.fn(() => Promise.resolve());
 const resolveNoteLocationForWindowMock = vi.fn(() => Promise.resolve('$NOTES'));
 const getNotesFindFieldValuesMock = vi.fn(() => Promise.resolve([]));
 const addNotesFindFieldValueMock = vi.fn(() => Promise.resolve([]));
@@ -295,11 +315,14 @@ vi.mock('./wails-bindings.js', () => ({
     GetNotesLanguageReservedWords: getNotesLanguageReservedWordsMock,
     GetNotesColumnWidths: getNotesColumnWidthsMock,
     GetFile: getFileMock,
+    GetFileForContext: getFileForContextMock,
     GetFileForWindow: getFileForWindowMock,
     GetCurrentProjectForWindow: getCurrentProjectForWindowMock,
     GetFileMetaMarkdownForWindow: getFileMetaMarkdownForWindowMock,
     ResolveFilePathForWindow: resolveFilePathForWindowMock,
     GetImage: getImageMock,
+    GetImageForContext: getImageForContextMock,
+    GetImageForWindow: getImageForWindowMock,
     ListFiles: listFilesMock,
     ListFilesForContext: listFilesMock,
     GetNotesFilesSnapshot: getNotesFilesSnapshotMock,
@@ -338,19 +361,19 @@ vi.mock('./wails-bindings.js', () => ({
     RemoveGitWorktree: removeGitWorktreeMock,
     ShowGitWorktreeInfo: showGitWorktreeInfoMock,
     ShowGitRefInfo: showGitRefInfoMock,
-    GetNotesContext: vi.fn(async () => ({
-        projectRoot: await getCurrentProjectMock(),
-        groupName: await getCurrentGroupNameMock(),
-        globalNotes: '/notes/',
-        userNotes: '/notes/workspace/',
-    })),
+    GetNotesContext: getNotesContextMock,
     GetNotesHost: getNotesHostMock,
     FilterStrings: filterStringsMock,
     SaveFile: saveFileMock,
+    SaveFileForContext: saveFileForContextMock,
     SaveFileForWindow: saveFileForWindowMock,
     SaveBinaryFile: saveBinaryFileMock,
+    SaveBinaryFileForContext: saveBinaryFileForContextMock,
     DeleteFile: deleteFileMock,
+    DeleteFileForContext: deleteFileForContextMock,
     RenameFile: renameFileMock,
+    RenameFileForContext: renameFileForContextMock,
+    NotesFileExistsForContext: notesFileExistsForContextMock,
     RenameFileForWindow: renameFileForWindowMock,
     RunNote: runNoteMock,
     RunNoteForWindow: runNoteForWindowMock,
@@ -360,6 +383,7 @@ vi.mock('./wails-bindings.js', () => ({
     WatchNotesFiles: watchNotesFilesMock,
     WatchNotesFilesForWindow: watchNotesFilesForWindowMock,
     BeginNotesDocumentMove: beginNotesDocumentMoveMock,
+    BeginNotesDocumentMoveForContext: beginNotesDocumentMoveForContextMock,
     CompleteNotesDocumentMove: completeNotesDocumentMoveMock,
     CancelNotesDocumentMove: cancelNotesDocumentMoveMock,
     OpenNotesDocumentWindow: openNotesDocumentWindowMock,
@@ -416,6 +440,7 @@ vi.mock('./wails-bindings.js', () => ({
     ResolveFilePath: resolveFilePathMock,
     ComposeNoteLocationPath: composeNoteLocationPathMock,
     ResolveNoteLocation: resolveNoteLocationMock,
+    ResolveNoteLocationForContext: resolveNoteLocationForContextMock,
     ResolveNoteLocationForWindow: resolveNoteLocationForWindowMock,
     ResolveNotesLspLanguage: resolveNotesLspLanguageMock,
     NotesLspAvailableForRuntime: vi.fn(() => Promise.resolve(false)),
@@ -454,6 +479,8 @@ vi.mock('./wails-bindings.js', () => ({
     NotesLspRename: notesLspRenameMock,
     NotesRecentFiles: notesRecentFilesMock,
     NotesRecentFilesForWindow: notesRecentFilesForWindowMock,
+    NotesRecentFilesForContext: (context) => context.remoteLocation ? notesRecentFilesForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesRecentFilesForWindowMock(window.ttyphoonNotesWindow.id) : notesRecentFilesMock(),
     NotesHistoryPrevious: notesHistoryPreviousMock,
     NotesHistoryNext: notesHistoryNextMock,
     NotesHistoryAdd: notesHistoryAddMock,
@@ -466,6 +493,14 @@ vi.mock('./wails-bindings.js', () => ({
     NotesHistoryNextPositionForWindow: notesHistoryNextPositionForWindowMock,
     NotesHistoryAddPositionForWindow: notesHistoryAddPositionForWindowMock,
     NotesHistoryCurrentPositionForWindow: notesHistoryCurrentPositionForWindowMock,
+    NotesHistoryPreviousPositionForContext: (context) => context.remoteLocation ? notesHistoryPreviousPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryPreviousPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryPreviousPositionMock(),
+    NotesHistoryNextPositionForContext: (context) => context.remoteLocation ? notesHistoryNextPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryNextPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryNextPositionMock(),
+    NotesHistoryAddPositionForContext: (context, file, line) => context.remoteLocation ? notesHistoryAddPositionForContextMock(context, file, line)
+        : window.ttyphoonNotesWindow ? notesHistoryAddPositionForWindowMock(window.ttyphoonNotesWindow.id, file, line) : notesHistoryAddPositionMock(file, line),
+    NotesHistoryCurrentPositionForContext: (context) => context.remoteLocation ? notesHistoryCurrentPositionForContextMock(context)
+        : window.ttyphoonNotesWindow ? notesHistoryCurrentPositionForWindowMock(window.ttyphoonNotesWindow.id) : notesHistoryCurrentPositionMock(),
     NotesGrep: notesGrepMock,
     NotesGrepWithOptions: notesGrepWithOptionsMock,
     NotesGrepStream: notesGrepStreamMock,
@@ -474,12 +509,20 @@ vi.mock('./wails-bindings.js', () => ({
     CancelNotesListFiles: cancelNotesListFilesMock,
     GetProjectCache: getProjectCacheMock,
     GetProjectCacheForWindow: getProjectCacheForWindowMock,
+    GetProjectCacheForContext: (context) => context.remoteLocation ? getProjectCacheForContextMock(context)
+        : window.ttyphoonNotesWindow ? getProjectCacheForWindowMock(window.ttyphoonNotesWindow.id) : getProjectCacheMock(),
     SetProjectCache: setProjectCacheMock,
     SetProjectCacheForWindow: setProjectCacheForWindowMock,
+    SetProjectCacheForContext: (context, value) => context.remoteLocation ? setProjectCacheForContextMock(context, value)
+        : window.ttyphoonNotesWindow ? setProjectCacheForWindowMock(window.ttyphoonNotesWindow.id, value) : setProjectCacheMock(value),
     GetDocumentCache: getDocumentCacheMock,
     GetDocumentCacheForWindow: getDocumentCacheForWindowMock,
+    GetDocumentCacheForContext: (context, file) => context.remoteLocation ? getDocumentCacheForContextMock(context, file)
+        : window.ttyphoonNotesWindow ? getDocumentCacheForWindowMock(window.ttyphoonNotesWindow.id, file) : getDocumentCacheMock(file),
     SetDocumentCache: setDocumentCacheMock,
     SetDocumentCacheForWindow: setDocumentCacheForWindowMock,
+    SetDocumentCacheForContext: (context, file, value) => context.remoteLocation ? setDocumentCacheForContextMock(context, file, value)
+        : window.ttyphoonNotesWindow ? setDocumentCacheForWindowMock(window.ttyphoonNotesWindow.id, file, value) : setDocumentCacheMock(file, value),
     GetNotesFindFieldValues: getNotesFindFieldValuesMock,
     AddNotesFindFieldValue: addNotesFindFieldValueMock,
     FormatCodeBlock: formatCodeBlockMock,
@@ -657,9 +700,23 @@ function getEventHandler(eventName) {
 }
 
 describe('notes rendering', () => {
+    const timeouts = new Set();
+
     beforeEach(() => {
+        const scheduleTimeout = globalThis.setTimeout;
+        vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
+            const timeout = scheduleTimeout(callback, delay, ...args);
+            timeouts.add(timeout);
+            return timeout;
+        });
         document.body.innerHTML = '<div id="notes-status"></div><div id="app"></div>';
         delete window.ttyphoonNotesWindow;
+        getNotesContextMock.mockReset().mockImplementation(async () => ({
+            projectRoot: await getCurrentProjectMock(),
+            groupName: await getCurrentGroupNameMock(),
+            globalNotes: '/notes/',
+            userNotes: '/notes/workspace/',
+        }));
 
         if (typeof window.ResizeObserver === 'undefined') {
             window.ResizeObserver = class {
@@ -699,6 +756,7 @@ describe('notes rendering', () => {
         notesTableDisposeAllMock.mockReset();
         notesTableDisposeAllMock.mockResolvedValue();
         getFileMock.mockReset();
+        getFileForContextMock.mockReset().mockImplementation((file) => getFileMock(file));
         getFileForWindowMock.mockReset();
         getCurrentProjectForWindowMock.mockReset().mockResolvedValue('');
         getFileMetaMarkdownForWindowMock.mockReset().mockResolvedValue('');
@@ -709,12 +767,18 @@ describe('notes rendering', () => {
             context, files: await listFilesMock(), roots: [], state: 'ready', error: '', truncated: false,
         }));
         saveFileMock.mockReset();
+        saveFileForContextMock.mockReset().mockImplementation((file, contents, project) => saveFileMock(file, contents, project));
         saveFileForWindowMock.mockReset().mockResolvedValue();
         windowCloseMock.mockReset().mockResolvedValue();
         saveFileMock.mockImplementation(() => Promise.resolve());
         saveBinaryFileMock.mockClear();
+        saveBinaryFileForContextMock.mockReset().mockImplementation((file, contents) => saveBinaryFileMock(file, contents));
         deleteFileMock.mockClear();
+        deleteFileForContextMock.mockReset().mockImplementation((file) => deleteFileMock(file));
         renameFileMock.mockClear();
+        renameFileForContextMock.mockReset().mockImplementation((oldPath, newPath) => renameFileMock(oldPath, newPath));
+        resolveNoteLocationForContextMock.mockReset().mockImplementation((path) => resolveNoteLocationMock(path));
+        notesFileExistsForContextMock.mockReset().mockResolvedValue(false);
         renameFileForWindowMock.mockClear();
         runNoteMock.mockClear();
         runNoteForWindowMock.mockReset().mockResolvedValue();
@@ -728,6 +792,7 @@ describe('notes rendering', () => {
         watchNotesFilesMock.mockClear();
         watchNotesFilesForWindowMock.mockReset().mockResolvedValue();
         beginNotesDocumentMoveMock.mockReset().mockResolvedValue('destination');
+        beginNotesDocumentMoveForContextMock.mockClear();
         completeNotesDocumentMoveMock.mockReset().mockResolvedValue();
         cancelNotesDocumentMoveMock.mockReset().mockResolvedValue();
         openNotesDocumentWindowMock.mockReset().mockResolvedValue('destination');
@@ -975,6 +1040,18 @@ describe('notes rendering', () => {
         vi.mocked(swaggerUtils.extractPaths).mockReturnValue([]);
         clipboardSetTextMock.mockResolvedValue();
         runHyperlinkMenuActionMock.mockResolvedValue();
+    });
+
+    afterEach(() => {
+        if (vi.isFakeTimers()) {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        }
+        // Module resets do not cancel old document autosave callbacks.
+        for (const timeout of timeouts) {
+            clearTimeout(timeout);
+        }
+        timeouts.clear();
     });
 
     it('keeps denial links active until the user submits a reason', async () => {
@@ -2581,7 +2658,12 @@ describe('notes rendering', () => {
         }
     });
 
-    it('inserts clipboard images through the active editor surface', async () => {
+    it.each([false, true])('inserts clipboard images into local Notes (remote pane: %s)', async (remotePane) => {
+        if (remotePane) {
+            getNotesContextMock.mockResolvedValue({
+                projectRoot: '/remote/project', remoteLocation: 'remote', remoteHome: '/home/user',
+            });
+        }
         listFilesMock.mockResolvedValue(['$NOTES/todo list.md']);
         getFileMock.mockResolvedValue({ contents: '# Hello Notes', text: '', error: '' });
         getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
@@ -3450,7 +3532,7 @@ describe('notes rendering', () => {
         listFilesMock.mockResolvedValue(['$PROJECT/start.md']);
         getFileForWindowMock.mockResolvedValue({ contents: '# Start', text: '', error: '' });
         resolveFilePathForWindowMock.mockResolvedValue('/project-a/start.md');
-        resolveNoteLocationForWindowMock.mockResolvedValueOnce('$PROJECT');
+        resolveNoteLocationForWindowMock.mockResolvedValueOnce('$PROJECT/start.md');
         await importNotesModule();
         await vi.waitFor(() => expect(documentTab('$PROJECT/start.md')).not.toBeNull());
         document.querySelector('.notes-tab-viewer').click();
@@ -3474,6 +3556,7 @@ describe('notes rendering', () => {
         expect(fileMenu.options).not.toContain('Write file path to shell');
         fileMenu.onSelect(fileMenu.options.indexOf('Rename file'));
         await vi.waitFor(() => expect(document.getElementById('notes-modal').dataset.open).toBe('true'));
+        await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
         document.getElementById('notes-modal-input').value = 'renamed.md';
         document.getElementById('notes-modal-create').click();
         await vi.waitFor(() => expect(renameFileForWindowMock).toHaveBeenCalledWith(
@@ -5327,14 +5410,15 @@ describe('notes rendering', () => {
         document.querySelector(`[data-file="${second}"]`).click();
         await flushPromises();
         await flushPromises();
+        const context = { globalNotes: '/notes/', groupName: '', projectRoot: '', userNotes: '/notes/workspace/' };
         expect(watchNotesFilesMock.mock.calls.at(-1)[1]).toEqual([
-            { key: first, path: first, project: '' },
-            { key: second, path: second, project: '' },
+            { key: documentTab(first).dataset.docKey, path: first, project: '', context },
+            { key: second, path: second, project: '', context },
         ]);
 
         await closeDocumentTab(first);
         const [generation, files] = watchNotesFilesMock.mock.calls.at(-1);
-        expect(files).toEqual([{ key: second, path: second, project: '' }]);
+        expect(files).toEqual([{ key: second, path: second, project: '', context }]);
         expect(generation).toBeGreaterThan(watchNotesFilesMock.mock.calls.at(-2)[0]);
     });
 
@@ -5358,13 +5442,13 @@ describe('notes rendering', () => {
             // A change that matches the edits is not a conflict.
             editor.typeText('same ');
             disk.set(file, 'same start');
-            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [file] });
+            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
             expect(banner.hidden).toBe(true);
             expect(documentTab(file).dataset.dirty).toBe('false');
 
             editor.typeText('mine ');
             disk.set(file, 'theirs');
-            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [file] });
+            await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
             expect(banner.hidden).toBe(false);
             expect(documentTab(file).dataset.conflicted).toBe('true');
 
@@ -5385,7 +5469,7 @@ describe('notes rendering', () => {
 
         editor.typeText('mine ');
         disk.set(file, 'theirs again');
-        await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [file] });
+        await getEventHandler('notesFileChanged')({ path: '/notes/conflict.md', keys: [documentTab(file).dataset.docKey] });
         document.querySelector('.notes-doc-notice-keep').click();
         await flushPromises();
         expect(editor.getValue()).toContain('mine');
@@ -5418,7 +5502,7 @@ describe('notes rendering', () => {
 
         getFileMock.mockClear();
         disk.set(first, 'theirs');
-        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [first] });
+        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [documentTab(first).dataset.docKey] });
         expect(getFileMock).not.toHaveBeenCalled();
         expect(documentTab(first).dataset.conflicted).toBe('true');
         expect(document.querySelector('.notes-doc-notice').hidden).toBe(true);
@@ -5535,7 +5619,7 @@ describe('notes rendering', () => {
         try {
             editor.typeText('mine ');
             disk.delete(second);
-            await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [second], deleted: true });
+            await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [documentTab(second).dataset.docKey], deleted: true });
             expect(documentTab(second).dataset.deleted).toBe('true');
             expect(banner.hidden).toBe(false);
             saveFileMock.mockClear();
@@ -5555,7 +5639,7 @@ describe('notes rendering', () => {
 
         editor.typeText('again ');
         disk.delete(second);
-        await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [second], deleted: true });
+        await getEventHandler('notesFileChanged')({ path: '/notes/second.md', keys: [documentTab(second).dataset.docKey], deleted: true });
         saveFileMock.mockClear();
         document.querySelector('.notes-doc-notice-discard').click();
         await flushPromises();
@@ -5741,6 +5825,8 @@ describe('notes rendering', () => {
             panel.click();
             await vi.waitFor(() => expect(root.dataset.focused).toBe('true'));
             await vi.waitFor(() => expect(root.querySelector('.notes-tab-editor').getAttribute('aria-selected')).toBe('true'));
+            await flushPromises();
+            await flushPromises();
         };
 
         // The left view previews the document the right view edits.
@@ -5760,7 +5846,7 @@ describe('notes rendering', () => {
         await flushPromises();
         expect(viewTabTitles(rightRoot)).toContain(first);
         disk.set(second, 'changed on disk');
-        await getEventHandler('notesFileChanged')({ keys: [second] });
+        await getEventHandler('notesFileChanged')({ keys: [documentTab(second).dataset.docKey] });
         await vi.waitFor(() => expect(leftPreview()).toContain('changed on disk'));
     });
 
@@ -6135,6 +6221,80 @@ describe('notes rendering', () => {
         expect(savedTabs('Two')).toEqual([{ files: [third], active: 0 }]);
     });
 
+    it('retains a remote tab without reading a local path until its host is available', async () => {
+        const remotePath = '$PROJECT/a.md';
+        const localPath = '$NOTES/local.md';
+        const local = { projectRoot: '/project', groupName: 'One', globalNotes: '/notes', userNotes: '/notes/one' };
+        const remote = { ...local, remoteLocation: 'approved', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' };
+        let current = local;
+        getNotesContextMock.mockImplementation(async () => current);
+        getNotesOpenTabsMock.mockResolvedValue({
+            workspace: 'One',
+            views: [{ id: 'a', tabs: [
+                { path: remotePath, project: '/project', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' },
+                { path: localPath },
+            ], active: 0 }],
+        });
+        getFileForContextMock.mockImplementation(async (file, context) => ({
+            contents: file === localPath ? 'local contents' : `remote ${context.remoteHost}`,
+            error: '', binary: false,
+        }));
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(localPath)).not.toBeNull());
+        const pending = document.querySelector('.notes-doc-tab[data-unavailable="true"]');
+        expect(pending).not.toBeNull();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        pending.click();
+        await flushPromises();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('remote.example'),
+        }));
+        await vi.waitFor(() => expect(setNotesOpenTabsMock).toHaveBeenCalledWith('One', expect.objectContaining({
+            views: [expect.objectContaining({ tabs: expect.arrayContaining([
+                expect.objectContaining({
+                    path: remotePath,
+                    context: expect.objectContaining({ remoteHost: 'remote.example', remoteIdentity: 'destination-one' }),
+                }),
+            ]) })],
+        })));
+        expect(watchNotesFilesMock.mock.calls.at(-1)[1].some((file) => file.path === remotePath)).toBe(false);
+
+        current = { ...remote, remoteIdentity: 'different-destination' };
+        getEventHandler('notesContextChanged')(current);
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector('.notes-doc-tab[data-unavailable="true"]')).not.toBeNull();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === remotePath)).toBe(false);
+        current = remote;
+        getEventHandler('notesContextChanged')(remote);
+        await vi.waitFor(() => {
+            expect(documentTab(remotePath)).not.toBeNull();
+            expect(documentTab(remotePath).dataset.unavailable).toBeUndefined();
+        });
+        documentTab(remotePath).click();
+        await vi.waitFor(() => expect(getFileForContextMock).toHaveBeenCalledWith(remotePath, remote));
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('remote remote.example'));
+    });
+
+    it('keeps a remote-only restored tab offline without reading the matching local file', async () => {
+        const path = '/project/a.md';
+        getCurrentGroupNameMock.mockResolvedValue('One');
+        getNotesOpenTabsMock.mockResolvedValue({
+            workspace: 'One',
+            views: [{ id: 'a', tabs: [
+                { path, project: '/project', remoteHost: 'remote.example', remoteHome: '/home/user', remoteIdentity: 'destination-one' },
+            ], active: 0 }],
+        });
+        await importNotesModule();
+        await vi.waitFor(() => expect(documentTab(path)?.dataset.unavailable).toBe('true'));
+        documentTab(path).click();
+        await flushPromises();
+        expect(getFileForContextMock.mock.calls.some(([file]) => file === path)).toBe(false);
+        expect(getFileMock).not.toHaveBeenCalledWith(path);
+        expect(documentTab(path).textContent).toContain('offline');
+    });
+
     it('restores and saves each workspace\'s split views, their tabs and the focused view', async () => {
         const first = '$NOTES/first.md';
         const second = '$NOTES/second.md';
@@ -6198,7 +6358,7 @@ describe('notes rendering', () => {
         const editor = await openDocumentTabs(disk);
 
         disk.delete(first);
-        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [first], deleted: true });
+        await getEventHandler('notesFileChanged')({ path: '/notes/first.md', keys: [documentTab(first).dataset.docKey], deleted: true });
         await flushPromises();
         expect(tabTitles()).toEqual([second]);
         expect(editor.getValue()).toBe('second text');
@@ -6480,6 +6640,29 @@ describe('notes rendering', () => {
         expect(document.querySelector('[data-file="$PROJECT/recovered.md"]')).not.toBeNull();
         expect(getNotesFilesSnapshotMock).toHaveBeenCalledTimes(2);
         expect(getNotesFilesSnapshotMock.mock.calls[1][1]).toBe(false);
+    });
+
+    it('keeps remote and local index events separate when their root paths match', async () => {
+        const context = { projectRoot: '/same', userNotes: '/same', remoteLocation: 'first', groupName: 'one' };
+        getNotesContextMock.mockResolvedValue(context);
+        getNotesFilesSnapshotMock.mockResolvedValue({
+            files: ['$NOTES/local.md', '$PROJECT/remote.md'], state: 'ready',
+            roots: [
+                { root: '/same', files: ['local.md'], version: 1, revision: 1, state: 'ready' },
+                { root: '/same', location: 'first', files: ['remote.md'], version: 1, revision: 1, state: 'ready' },
+            ],
+        });
+        await importNotesModule();
+        const changed = getEventHandler('notesFileIndexChanged');
+        changed({ root: '/same', location: 'second', baseVersion: 1, version: 2, revision: 2,
+            added: ['wrong.md'], removed: [], state: 'ready' });
+        changed({ root: '/same', location: 'first', baseVersion: 1, version: 2, revision: 2,
+            added: ['new.md'], removed: ['remote.md'], state: 'ready' });
+        await flushPromises();
+        expect(document.querySelector('[data-file="$NOTES/local.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/new.md"]')).not.toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/local.md"]')).toBeNull();
+        expect(document.querySelector('[data-file="$PROJECT/wrong.md"]')).toBeNull();
     });
 
     it('shows a file parent folder context menu when a file is right-clicked', async () => {
@@ -6782,6 +6965,27 @@ describe('notes rendering', () => {
         expect(saveBinaryFileMock).toHaveBeenCalledWith('$NOTES/assets/clipboard.png', 'aW1hZ2U=');
     });
 
+    it('refuses clipboard images when creating a new remote file', async () => {
+        getNotesContextMock.mockResolvedValue({
+            projectRoot: '/work', remoteLocation: 'remote', remoteHome: '/home/user',
+        });
+        listFilesMock.mockResolvedValue(['$PROJECT/assets/readme.md']);
+        getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
+        await importNotesModule();
+        document.querySelector('.notes-tree-folder[data-folder-key="$PROJECT/assets"]')
+            .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Paste as new file...'));
+        await flushPromises();
+        document.getElementById('notes-modal-create').click();
+        await flushPromises();
+        expect(saveBinaryFileForContextMock).not.toHaveBeenCalled();
+        expect(saveBinaryFileMock).not.toHaveBeenCalled();
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('Remote image paste'),
+        }));
+    });
+
     it('shows a hyperlink context menu when right-clicking an anchor in the markdown preview', async () => {
         listFilesMock.mockResolvedValue(['$NOTES/guide.md']);
         getFileMock.mockResolvedValue({ contents: '# Guide', text: '', error: '' });
@@ -6871,6 +7075,55 @@ describe('notes rendering', () => {
 
         expect(deleteFileMock).toHaveBeenCalledWith('$NOTES/file with space.md.d/123.png');
         expect(editor.getValue()).not.toContain('![123]');
+    });
+
+    it('refuses remote note image deletion without touching local or remote files', async () => {
+        const file = '$PROJECT/guide.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        getNotesContextMock.mockResolvedValue(remote);
+        listFilesMock.mockResolvedValue([file]);
+        getFileForContextMock.mockResolvedValue({
+            contents: '![123](guide.md.d/123.png)', error: '', binary: false,
+        });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('![123]'));
+        const editor = mainEditorAdapter();
+        editor.moveCursor(0);
+        editor.contextMenu();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Delete image from disk'));
+        expect(deleteFileForContextMock).not.toHaveBeenCalled();
+        expect(deleteFileMock).not.toHaveBeenCalled();
+        expect(editor.getValue()).toContain('![123]');
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('remote notes'),
+        }));
+    });
+
+    it('refuses remote clipboard image paste before writing any file', async () => {
+        const file = '$PROJECT/guide.md';
+        getNotesContextMock.mockResolvedValue({
+            projectRoot: '/work', remoteLocation: 'remote', remoteHome: '/home/user',
+        });
+        listFilesMock.mockResolvedValue([file]);
+        getClipboardDataMock.mockResolvedValue({ text: '', image: 'aW1hZ2U=' });
+        getFileForContextMock.mockResolvedValue({ contents: '# Remote', error: '', binary: false });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('# Remote'));
+        document.querySelector('.notes-tab-editor').click();
+        const editor = mainEditorAdapter();
+        editor.contextMenu();
+        const menu = showLocalMenuMock.mock.calls.at(-1)[0];
+        await menu.onSelect(menu.options.indexOf('Paste'));
+        await flushPromises();
+        expect(saveBinaryFileMock).not.toHaveBeenCalled();
+        expect(saveBinaryFileForContextMock).not.toHaveBeenCalled();
+        expect(sendIpcMock).toHaveBeenCalledWith('terminal-notify', expect.objectContaining({
+            level: 'warn', message: expect.stringContaining('Remote image paste'),
+        }));
+        expect(mainEditorAdapter().getValue()).toBe('# Remote');
     });
 
     it('shows Ask AI in rendered preview context menu and sends current document content', async () => {
@@ -9511,9 +9764,193 @@ describe('notes rendering', () => {
         await flushPromises();
         await flushPromises();
 
-        expect(saveFileMock).toHaveBeenCalledTimes(1);
-        expect(saveFileMock).toHaveBeenCalledWith('$NOTES/a.md', '# a edited\n', '/work/one');
+        expect(saveFileMock.mock.calls).toEqual([['$NOTES/a.md', '# a edited\n', '/work/one']]);
         expect(mainEditorAdapter().getValue()).toBe('# $NOTES/b.md\n');
+    });
+
+    it('keeps same-path documents and saves bound to their captured locations', async () => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        const disk = new Map([['first', 'first contents'], ['second', 'second contents']]);
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: disk.get(context.remoteLocation), error: '', binary: false,
+        }));
+        saveFileForContextMock.mockImplementation(async (_file, contents, _project, context) => {
+            disk.set(context.remoteLocation, contents);
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first contents'));
+        document.querySelector('.notes-tab-editor').click();
+        mainEditorAdapter().setValue('first edited');
+
+        current = second;
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('second contents'));
+        expect(disk.get('first')).toBe('first edited');
+        expect(disk.get('second')).toBe('second contents');
+        const tabs = [...document.querySelectorAll('.notes-doc-tab')].filter((tab) => tab.title === file);
+        expect(tabs).toHaveLength(2);
+        tabs[0].click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first edited'));
+        expect(getFileForContextMock).toHaveBeenLastCalledWith(file, first);
+    });
+
+    it('does not use local services for a remote document after the pane changes', async () => {
+        const file = '$PROJECT/a.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one', remoteHome: '/home/user' };
+        let current = remote;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockResolvedValue({
+            contents: '# Remote note\n\n![private](/work/local.png)\n\n<img src=/__asset?path=private.png srcset="/work/other.png 2x">\n\n<style>body{background:url(/__asset?path=private.png)}</style>\n\n```python\nprint("remote")\n```',
+            error: '', binary: false,
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('print("remote")'));
+        await vi.waitFor(() => expect(document.querySelector('.notes-preview')?.textContent)
+            .toContain('Remote image unavailable'));
+        expect(document.querySelector('.notes-preview img')).toBeNull();
+        expect(document.querySelector('.notes-preview h1').textContent).toBe('Remote note');
+        expect(document.querySelector('.notes-preview style')).toBeNull();
+        current = { projectRoot: '/work', groupName: 'local' };
+        document.querySelector('.notes-tab-meta').click();
+        await flushPromises();
+        expect(getFileMetaMarkdownMock).not.toHaveBeenCalled();
+        expect(resolveFilePathMock).not.toHaveBeenCalledWith(file);
+        expect(notesLspOpenDocumentMock).not.toHaveBeenCalledWith(file, expect.anything(), expect.anything());
+        expect(notesTyposOpenDocumentMock).not.toHaveBeenCalledWith(file, expect.anything(), expect.anything());
+        expect(getGitFileHistoryMock).not.toHaveBeenCalled();
+        document.querySelector('.notes-tab-jupyter').click();
+        await vi.waitFor(() => expect(document.querySelector('.jupyter-run-notes')).not.toBeNull());
+        expect(document.querySelector('.notes-jupyter img')).toBeNull();
+        expect(document.querySelector('.notes-jupyter').textContent).toContain('Remote image unavailable');
+        document.querySelector('.jupyter-run-notes').click();
+        await flushPromises();
+        expect(runNoteMock).not.toHaveBeenCalled();
+        expect(formatCodeBlockMock).not.toHaveBeenCalled();
+        expect(getDocumentCacheForContextMock).toHaveBeenCalledWith(remote, file);
+    });
+
+    it('does not render a remote HTML document as local iframe content', async () => {
+        const file = '$PROJECT/page.html';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        getNotesContextMock.mockResolvedValue(remote);
+        getFileForContextMock.mockResolvedValue({
+            contents: '<img src=/work/local.png srcset="/work/other.png 2x"><style>body{background:url(/__asset?path=private.png)}</style><iframe src="/work/private.html"></iframe>',
+            error: '', binary: false,
+        });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-html-view-frame')?.srcdoc)
+            .toContain('Remote HTML previews are unavailable'));
+        expect(document.querySelector('.notes-html-view-frame').srcdoc).not.toContain('local.png');
+        expect(document.querySelector('.notes-html-view-frame').srcdoc).not.toContain('/__asset');
+    });
+
+    it('does not request remote image previews through a mutable local asset context', async () => {
+        const file = '$PROJECT/image.png';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        getNotesContextMock.mockResolvedValue(remote);
+        getFileForContextMock.mockResolvedValue({ contents: '', error: '', binary: true });
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-image-view-img')?.alt)
+            .toContain('Remote image previews are unavailable'));
+        expect(document.querySelector('.notes-image-view-img').getAttribute('src')).toBeNull();
+        expect(getImageMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['create', 'rename', 'delete'])('uses the prompt context when the pane changes before %s', async (action) => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: context.remoteLocation, error: '', binary: false,
+        }));
+        resolveNoteLocationForContextMock.mockImplementation(async (path) => path);
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first'));
+        if (action === 'create') {
+            document.getElementById('notes-new').click();
+            document.getElementById('notes-modal-location').textContent = '$PROJECT';
+            document.getElementById('notes-modal-input').value = 'new.md';
+        } else {
+            getEventHandler('fileActionDialog')({ action, filePath: file });
+            if (action === 'rename') {
+                await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
+                document.getElementById('notes-modal-input').value = 'renamed.md';
+            }
+        }
+        current = second;
+        if (action === 'delete') {
+            document.getElementById('notes-delete-confirm').click();
+            await vi.waitFor(() => expect(deleteFileForContextMock).toHaveBeenCalledWith(file, first));
+        } else {
+            document.getElementById('notes-modal-create').click();
+            if (action === 'rename') {
+                await vi.waitFor(() => expect(renameFileForContextMock).toHaveBeenCalledWith(file, '$PROJECT/renamed.md', first));
+            } else {
+                await vi.waitFor(() => expect(saveFileForContextMock).toHaveBeenCalledWith('$PROJECT/new.md', '', '', first));
+            }
+        }
+    });
+
+    it('renames only the open document belonging to the captured remote location', async () => {
+        const file = '$PROJECT/a.md';
+        const first = { projectRoot: '/work', remoteLocation: 'first', remoteHome: '/home/user' };
+        const second = { ...first, remoteLocation: 'second' };
+        let current = first;
+        getNotesContextMock.mockImplementation(async () => current);
+        getFileForContextMock.mockImplementation(async (_file, context) => ({
+            contents: context.remoteLocation, error: '', binary: false,
+        }));
+        resolveNoteLocationForContextMock.mockImplementation(async (path) => path);
+        listFilesMock.mockResolvedValue([file]);
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('first'));
+        current = second;
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe('second'));
+        current = first;
+        getEventHandler('fileActionDialog')({ action: 'rename', filePath: file });
+        await vi.waitFor(() => expect(document.getElementById('notes-modal-create').disabled).toBe(false));
+        document.getElementById('notes-modal-input').value = 'renamed.md';
+        document.getElementById('notes-modal-create').click();
+        await vi.waitFor(() => expect(tabTitles()).toEqual(['$PROJECT/renamed.md', file]));
+        expect(mainEditorAdapter().getValue()).toBe('second');
+    });
+
+    it('does not clear a different document selected while deletion is in flight', async () => {
+        const first = '$NOTES/first.md';
+        const second = '$NOTES/second.md';
+        listFilesMock.mockResolvedValue([first, second]);
+        getFileMock.mockImplementation(async (file) => ({ contents: file, error: '', binary: false }));
+        let finishDelete;
+        deleteFileForContextMock.mockImplementationOnce(() => new Promise((resolve) => { finishDelete = resolve; }));
+        await importNotesModule();
+        document.querySelector(`[data-file="${first}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe(first));
+        getEventHandler('fileActionDialog')({ action: 'delete', filePath: first });
+        document.getElementById('notes-delete-confirm').click();
+        await vi.waitFor(() => expect(finishDelete).toBeTypeOf('function'));
+        document.querySelector(`[data-file="${second}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toBe(second));
+        finishDelete();
+        await vi.waitFor(() => expect(documentTab(first)).toBeNull());
+        expect(mainEditorAdapter().getValue()).toBe(second);
     });
 
     it('keeps project-search results but shows the new document\'s own Find query when switching files', async () => {
@@ -11525,6 +11962,26 @@ describe('notes rendering', () => {
         const renderedCell = document.querySelector('.notes-jupyter tbody tr td');
         expect(renderedCell).toBeTruthy();
         expect(String(renderedCell.textContent || '')).toContain('5');
+    });
+
+    it('reports remote table functions as unavailable without running local code', async () => {
+        const file = '$PROJECT/table-fn.md';
+        const remote = { projectRoot: '/work', remoteLocation: 'first', remoteIdentity: 'destination-one' };
+        let current = remote;
+        getNotesContextMock.mockImplementation(async () => current);
+        listFilesMock.mockResolvedValue([file]);
+        getFileForContextMock.mockResolvedValue({
+            contents: '## Add\n\n```python\nprint(5)\n```\n\n| Expr |\n| --- |\n| =Add(2, 3) |',
+            error: '', binary: false,
+        });
+        await importNotesModule();
+        document.querySelector(`[data-file="${file}"]`).click();
+        await vi.waitFor(() => expect(mainEditorAdapter().getValue()).toContain('=Add'));
+        current = { projectRoot: '/work' };
+        document.querySelector('.notes-tab-jupyter').click();
+        await vi.waitFor(() => expect(document.querySelector('.notes-jupyter tbody tr td')?.textContent)
+            .toContain('#ERR Code execution is unavailable in remote Notes'));
+        expect(runFunctionMock).not.toHaveBeenCalled();
     });
 
     it('renders table function stderr as #ERR formatted cell value', async () => {

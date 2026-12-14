@@ -6,6 +6,7 @@ import (
 
 	"github.com/lmorg/ttyphoon/types"
 	"github.com/lmorg/ttyphoon/utils/envvars"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
 
 type Agent interface {
@@ -16,6 +17,24 @@ type Agent interface {
 	ServiceEnvironment() (*envvars.Environment, error)
 	ImageGenerationEnvironment() (*envvars.Environment, error)
 }
+
+type WorkspaceContext struct {
+	Filesystem  filesystem.Filesystem
+	ProjectRoot string
+	Location    string
+	Remote      bool
+}
+
+type WorkspaceProvider interface {
+	WorkspaceContext(context.Context) (*WorkspaceContext, error)
+}
+
+type WorkspaceTool interface {
+	Tool
+	RequiresWorkspace()
+}
+
+type WorkspaceProviderFunc func(context.Context) (*WorkspaceContext, error)
 
 type Tool interface {
 	New(Agent) (Tool, error)

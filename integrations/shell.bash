@@ -22,7 +22,7 @@
     }
 
     _ttyphoon_report_pwd() {
-        local LC_ALL=C _ttyphoon_rest="$PWD" _ttyphoon_char
+        local LC_ALL=C _ttyphoon_rest="$PWD" _ttyphoon_char _ttyphoon_byte
         local _ttyphoon_host="${HOSTNAME:-${HOST:-localhost}}"
         case "$_ttyphoon_host" in *[!a-zA-Z0-9._-]*|'') _ttyphoon_host=localhost ;; esac
         printf '\033]7;file://%s' "$_ttyphoon_host"
@@ -31,7 +31,11 @@
             _ttyphoon_rest=${_ttyphoon_rest#?}
             case "$_ttyphoon_char" in
                 [a-zA-Z0-9._~/-]) printf '%s' "$_ttyphoon_char" ;;
-                *) printf '%%%02X' "'$_ttyphoon_char" ;;
+                *)
+                    # Bash 3 can expose non-ASCII bytes as signed values.
+                    printf -v _ttyphoon_byte '%d' "'$_ttyphoon_char"
+                    printf '%%%02X' "$((_ttyphoon_byte & 255))"
+                    ;;
             esac
         done
         printf '\033\\'

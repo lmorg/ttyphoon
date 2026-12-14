@@ -3,10 +3,70 @@ package filetools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/lmorg/ttyphoon/ai/agent/aitypes"
+	"github.com/lmorg/ttyphoon/utils/filesystem"
 )
+
+type unreadableSearchFS struct{ filesystem.Filesystem }
+
+func (f unreadableSearchFS) OpenFile(string, int) (filesystem.File, error) {
+	return nil, errors.New("permission denied")
+}
+
+func TestGrepRejectsSamePathCacheFromAnotherRemoteLocation(t *testing.T) {
+	fs := aiRemoteMappedFS{Filesystem: filesystem.Local(), root: t.TempDir()}
+	workspace := &aitypes.WorkspaceContext{Filesystem: fs, Remote: true, Location: "one", ProjectRoot: "/project"}
+	if err := workspaceWriteFile(workspace, "/project/match.txt", []byte("needle")); err != nil {
+		t.Fatal(err)
+	}
+	agt := &pathTestAgent{workspace: workspace}
+	tool := &Grep{agent: agt}
+	if got := tool.newSearch(context.Background(), &grepInputT{Query: "needle"}); got.Error != "" || len(got.Results) != 1 {
+		t.Fatalf("initial search = %+v", got)
+	}
+	workspace.Location = "two"
+	if got := tool.getPage(&grepInputT{Page: 1}); got.Error == "" || len(got.Results) != 0 {
+		t.Fatalf("other host received cached results: %+v", got)
+	}
+}
+
+func TestGrepSurfacesUnreadableFilesAndInvalidFilters(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "match.txt"), []byte("needle"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	workspace := &aitypes.WorkspaceContext{Filesystem: unreadableSearchFS{filesystem.Local()}, ProjectRoot: root}
+	tool := &Grep{agent: &pathTestAgent{workspace: workspace}}
+	if got := tool.newSearch(context.Background(), &grepInputT{Query: "needle"}); !strings.Contains(got.Error, "permission denied") {
+		t.Fatalf("unreadable file silently omitted: %+v", got)
+	}
+	if got := tool.newSearch(context.Background(), &grepInputT{Query: "needle", Options: grepOptionsInputT{FileFilter: "rx ["}}); got.Error == "" {
+		t.Fatal("invalid filter silently ignored")
+	}
+}
+
+func TestGrepFailedNewSearchInvalidatesPreviousResults(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "match.txt"), []byte("needle"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tool := &Grep{agent: &pathTestAgent{projectRoot: root}}
+	if got := tool.newSearch(context.Background(), &grepInputT{Query: "needle"}); got.Error != "" || len(got.Results) != 1 {
+		t.Fatalf("initial search = %+v", got)
+	}
+	if got := tool.newSearch(context.Background(), &grepInputT{Query: "needle", Options: grepOptionsInputT{FileFilter: "rx ["}}); got.Error == "" {
+		t.Fatal("invalid search did not fail")
+	}
+	if got := tool.getPage(&grepInputT{Page: 1}); got.Error == "" || len(got.Results) != 0 {
+		t.Fatalf("failed search left earlier results available: %+v", got)
+	}
+}
 
 func TestGrepCallReturnsMatchingFiles(t *testing.T) {
 	root := t.TempDir()

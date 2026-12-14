@@ -131,6 +131,10 @@ Search terms can be highlighted to quickly find instances of that term
 
 ## IDE
 
+Notes and AI file tools have experimental SSH access to remote projects. See
+the [remote access guide](docs/Remote-Notes.md) for setup and important
+limitations.
+
 ### Programming Language Tools (LSP)
 
 See the [configuration reference](docs/Configuration.md#notes-language-servers-and-executable-notebooks)

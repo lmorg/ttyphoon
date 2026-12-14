@@ -94,6 +94,7 @@ type Term struct {
 
 	_apcStack                uint
 	pendingInteractiveAction *interactiveActionCompletion
+	pendingNotesRefresh      bool
 
 	// search
 	_searchHighlight  bool

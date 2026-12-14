@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/lmorg/ttyphoon/config"
-	"github.com/lmorg/ttyphoon/utils/file/watcher"
 	"github.com/lmorg/ttyphoon/utils/notes"
 	runtime "github.com/lmorg/ttyphoon/utils/wailsruntime"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -27,6 +25,7 @@ type notesDocumentMove struct {
 	path        string
 	project     string
 	roots       notes.FileContext
+	captured    bool
 	timeout     *time.Timer
 }
 
@@ -35,6 +34,7 @@ type notesDocumentMoveEvent struct {
 	DestinationWindowID string `json:"destinationWindowID"`
 	Path                string `json:"path"`
 	Project             string `json:"project"`
+	Location            string `json:"location,omitempty"`
 	Error               string `json:"error,omitempty"`
 }
 
@@ -42,6 +42,22 @@ type notesDocumentMoveEvent struct {
 // the document. Ownership stays with the source until the destination reports
 // that it has loaded and registered its watch.
 func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJSON string) (string, error) {
+	if a.notesWindows == nil {
+		return "", errors.New("Notes move runtime is not ready")
+	}
+	roots, exists := a.notesWindows.context(notesWindowID(sourceWindowID))
+	if !exists {
+		return "", errors.New("source Notes window is not registered")
+	}
+	return a.beginNotesDocumentMove(path, project, sourceWindowID, viewStateJSON, roots, false)
+}
+
+// BeginNotesDocumentMoveForContext moves a document using its captured context.
+func (a *WApp) BeginNotesDocumentMoveForContext(path, project, sourceWindowID, viewStateJSON string, roots notes.FileContext) (string, error) {
+	return a.beginNotesDocumentMove(path, project, sourceWindowID, viewStateJSON, roots, true)
+}
+
+func (a *WApp) beginNotesDocumentMove(path, project, sourceWindowID, viewStateJSON string, roots notes.FileContext, captured bool) (string, error) {
 	if a.wailsApp == nil || a.notesWindows == nil || path == "" || sourceWindowID == "" {
 		return "", errors.New("Notes move runtime is not ready")
 	}
@@ -54,9 +70,12 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 	}
 
 	source := notesWindowID(sourceWindowID)
-	roots, exists := a.notesWindows.context(source)
+	currentRoots, exists := a.notesWindows.context(source)
 	if !exists {
 		return "", errors.New("source Notes window is not registered")
+	}
+	if (!captured || source != "main") && currentRoots != roots {
+		return "", errors.New("source Notes context changed before the move could start")
 	}
 	documentID := a.notesDocumentIdentityWithProject(path, roots, project)
 	if documentID == "" {
@@ -65,8 +84,7 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 	if owner, owned := a.notesWindows.owner(documentID); !owned || owner != source {
 		return "", errors.New("source Notes window does not own this document")
 	}
-	resolvedPath := a.filePathForContext(path, roots, project)
-	info, err := os.Stat(resolvedPath)
+	info, err := a.notesFileStatForContext(path, roots, project)
 	if err != nil {
 		return "", fmt.Errorf("open Notes document %q: %w", path, err)
 	}
@@ -86,6 +104,9 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 		return "", err
 	}
 	host := a.notesWindowHost(source)
+	if captured {
+		host = roots.RemoteHost
+	}
 	a.notesWindows.setHost(id, host)
 
 	a.notesMoveMu.Lock()
@@ -112,6 +133,7 @@ func (a *WApp) BeginNotesDocumentMove(path, project, sourceWindowID, viewStateJS
 		path:        path,
 		project:     project,
 		roots:       roots,
+		captured:    captured,
 	}
 	a.notesMoves[id] = move
 	a.notesMoveMu.Unlock()
@@ -165,7 +187,7 @@ func (a *WApp) CompleteNotesDocumentMove(windowID, token string) error {
 		a.notesMoveMu.Unlock()
 		return errors.New("Notes move is no longer pending")
 	}
-	if roots, ok := a.notesWindows.context(move.source); !ok || roots != move.roots {
+	if roots, ok := a.notesWindows.context(move.source); !ok || (!move.captured && roots != move.roots) {
 		a.notesMoveMu.Unlock()
 		return errors.New("source Notes context changed before the move completed")
 	}
@@ -204,15 +226,10 @@ func (a *WApp) CancelNotesDocumentMove(windowID, token, reason string) error {
 }
 
 func (a *WApp) notesMoveDestinationReady(move notesDocumentMove) bool {
-	resolvedPath := watcher.CleanPath(a.filePathForContext(move.path, move.roots, move.project))
 	a.notesWatchMu.Lock()
 	defer a.notesWatchMu.Unlock()
-	for path := range a.notesWatchKeys[move.destination] {
-		if path == resolvedPath {
-			return true
-		}
-	}
-	return false
+	_, ready := a.notesWatchDocuments[move.destination][move.documentID]
+	return ready
 }
 
 func (a *WApp) pendingNotesMoveAllowsWatch(windowID notesWindowID, documentIDs []notesDocumentID) bool {
@@ -274,11 +291,16 @@ func (a *WApp) emitNotesDocumentMove(name string, move notesDocumentMove, messag
 	if a.ctx == nil {
 		return
 	}
+	location := ""
+	if isRemoteNotesPath(move.path, move.roots) {
+		location = move.roots.RemoteLocation
+	}
 	runtime.EventsEmit(a.ctx, name, notesDocumentMoveEvent{
 		SourceWindowID:      string(move.source),
 		DestinationWindowID: string(move.destination),
 		Path:                move.path,
 		Project:             move.project,
+		Location:            location,
 		Error:               message,
 	})
 }

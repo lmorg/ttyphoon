@@ -139,6 +139,61 @@ func TestNotesDocumentMoveTransfersOwnershipAfterDestinationWatch(t *testing.T) 
 	}
 }
 
+func TestCapturedRemoteMoveRemainsBoundAfterMainContextChanges(t *testing.T) {
+	roots := notes.FileContext{RemoteLocation: "remote", RemoteHome: "/home/user", PathProjectRoot: "/project"}
+	registry := newNotesWindowRegistry()
+	if err := registry.register("main", roots); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.register("destination", roots); err != nil {
+		t.Fatal(err)
+	}
+	app := &WApp{notesWindows: registry, notesMoves: map[notesWindowID]notesDocumentMove{}}
+	app.remoteNotesLocations.byID = map[string]*remoteNotesLocation{
+		"remote": {id: "remote", files: &remoteNotesFiles{filesystem: &trackedNotesFilesystem{}}},
+	}
+	documentID := app.notesDocumentIdentity("$PROJECT/README.md", roots)
+	if _, claimed, err := registry.claim("main", documentID); err != nil || !claimed {
+		t.Fatalf("claim source document = %t, %v", claimed, err)
+	}
+	app.notesMoves["destination"] = notesDocumentMove{
+		token: "move-token", source: "main", destination: "destination",
+		documentID: documentID, roots: roots, captured: true,
+	}
+	if err := registry.setContext("main", notes.FileContext{PathProjectRoot: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	files := []NotesWatchedFileT{{Key: "remote-key", Path: "$PROJECT/README.md", Context: &roots}}
+	if err := app.WatchNotesFilesForWindow("destination", 1, files); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.notesWatchKeys["destination"]) != 0 {
+		t.Fatal("remote document registered a local file watch")
+	}
+	if err := app.CompleteNotesDocumentMove("destination", "move-token"); err != nil {
+		t.Fatal(err)
+	}
+	if owner, ok := registry.owner(documentID); !ok || owner != "destination" {
+		t.Fatalf("owner after move = %q, %t; want destination", owner, ok)
+	}
+}
+
+func TestDetachedWatchRejectsDifferentCapturedContext(t *testing.T) {
+	roots := notes.FileContext{PathProjectRoot: t.TempDir()}
+	registry := newNotesWindowRegistry()
+	if err := registry.register("detached", roots); err != nil {
+		t.Fatal(err)
+	}
+	app := &WApp{notesWindows: registry}
+	other := notes.FileContext{PathProjectRoot: t.TempDir()}
+	err := app.WatchNotesFilesForWindow("detached", 1, []NotesWatchedFileT{
+		{Key: "file", Path: "$PROJECT/file.md", Context: &other},
+	})
+	if err == nil {
+		t.Fatal("accepted a document context from another window")
+	}
+}
+
 func TestCancelNotesDocumentMoveLeavesSourceOwner(t *testing.T) {
 	roots := notes.FileContext{PathProjectRoot: t.TempDir()}
 	registry := newNotesWindowRegistry()
